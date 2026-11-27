@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  gates:
+    name: Gates (Windows)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # No `toolchain` input: the action installs what rust-toolchain.toml pins
+      # (1.93.1 with rustfmt and clippy). rustflags is left unset so the gate
+      # runner, not RUSTFLAGS, controls warning levels.
+      - name: Install Rust toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          rustflags: ""
+
+      - name: Format
+        run: node tools/gate.mjs fmt
+
+      - name: Clippy
+        run: node tools/gate.mjs clippy
+
+      - name: Test
+        run: node tools/gate.mjs test
+        env:
+          DGF_NO_CRASH_DIALOG: "1"
+
+      - name: Release build
+        run: node tools/gate.mjs release
+
+      - name: Upload executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: DiscordGameForger-x86_64-windows
+          path: target/release/DiscordGameForger.exe
+          if-no-files-found: error
+
+  audit:
+    name: Security audit
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Audit dependencies
+        uses: rustsec/audit-check@v2.0.0
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
