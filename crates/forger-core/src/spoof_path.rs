@@ -295,6 +295,7 @@ mod tests {
         Game {
             id: id.to_owned(),
             name: "game".to_owned(),
+            aliases: Vec::new(),
             executables: names
                 .iter()
                 .map(|(name, arguments)| Executable {

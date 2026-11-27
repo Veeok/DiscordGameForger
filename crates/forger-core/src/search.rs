@@ -8,15 +8,23 @@ pub fn normalize_query(query: &str) -> String {
     query.trim().to_lowercase()
 }
 
-/// Catalog indices whose name contains `query`, in catalog order. An empty (or
-/// whitespace-only) query matches everything, like the C# `Contains("")`.
+/// Catalog indices whose name or any alias contains `query`, in catalog order.
+/// An empty (or whitespace-only) query matches everything, like the C#
+/// `Contains("")`.
 pub fn filter(catalog: &Catalog, query: &str) -> Vec<usize> {
     let needle = normalize_query(query);
     catalog
         .games()
         .iter()
         .enumerate()
-        .filter(|(index, _)| needle.is_empty() || catalog.lower_name(*index).contains(&needle))
+        .filter(|(index, _)| {
+            needle.is_empty()
+                || catalog.lower_name(*index).contains(&needle)
+                || catalog
+                    .lower_aliases(*index)
+                    .iter()
+                    .any(|alias| alias.contains(&needle))
+        })
         .map(|(index, _)| index)
         .collect()
 }
@@ -61,6 +69,21 @@ mod tests {
                     id: (*id).to_owned(),
                     name: (*name).to_owned(),
                     executables: vec![exe("game.exe", WIN32)],
+                    aliases: Vec::new(),
+                })
+                .collect(),
+        )
+    }
+
+    fn aliased_catalog(entries: &[(&str, &str, &[&str])]) -> Catalog {
+        Catalog::from_games(
+            entries
+                .iter()
+                .map(|(id, name, aliases)| Game {
+                    id: (*id).to_owned(),
+                    name: (*name).to_owned(),
+                    executables: vec![exe("game.exe", WIN32)],
+                    aliases: aliases.iter().map(|alias| (*alias).to_owned()).collect(),
                 })
                 .collect(),
         )
@@ -108,11 +131,31 @@ mod tests {
     }
 
     #[test]
+    fn matches_an_alias_as_well_as_the_name() {
+        let catalog = aliased_catalog(&[
+            ("1", "Five Nights at Freddy's", &["FNAF"]),
+            ("2", "Grand Theft Auto V", &["GTA V", "GTA5"]),
+        ]);
+        assert_eq!(filter(&catalog, "fnaf"), vec![0]);
+        assert_eq!(filter(&catalog, "gta v"), vec![1]);
+        assert_eq!(filter(&catalog, "five"), vec![0]);
+        assert_eq!(filter(&catalog, "zzz"), Vec::<usize>::new());
+    }
+
+    #[test]
+    fn alias_matches_do_not_duplicate_a_result() {
+        let catalog = aliased_catalog(&[("1", "Minecraft", &["minecraft", "MC"])]);
+        assert_eq!(filter(&catalog, "minecraft"), vec![0]);
+        assert_eq!(filter(&catalog, "mc"), vec![0]);
+    }
+
+    #[test]
     fn details_text_for_no_executables_is_the_csharp_placeholder() {
         let game = Game {
             id: "1".to_owned(),
             name: "Chess2".to_owned(),
             executables: Vec::new(),
+            aliases: Vec::new(),
         };
         assert_eq!(details_text(&game), "No executable details found.");
     }
@@ -123,6 +166,7 @@ mod tests {
             id: "1".to_owned(),
             name: "Mac Only".to_owned(),
             executables: vec![exe("Game.app", "darwin")],
+            aliases: Vec::new(),
         };
         assert_eq!(details_text(&game), "Executable paths:\n");
     }
@@ -137,6 +181,7 @@ mod tests {
                 exe("Portal2.app", "darwin"),
                 exe(">hl2.exe", WIN32),
             ],
+            aliases: Vec::new(),
         };
         assert_eq!(
             details_text(&game),

@@ -28,6 +28,9 @@ pub struct Game {
     pub name: String,
     #[serde(default, deserialize_with = "null_as_empty")]
     pub executables: Vec<Executable>,
+    /// Alternative names Discord users search for ("fnaf", "GTA V", …).
+    #[serde(default, deserialize_with = "null_as_empty")]
+    pub aliases: Vec<String>,
 }
 
 impl Game {
@@ -37,11 +40,13 @@ impl Game {
     }
 }
 
-fn null_as_empty<'de, D>(deserializer: D) -> Result<Vec<Executable>, D::Error>
+/// `serde(default)` only covers a missing field; the API also sends `null`.
+fn null_as_empty<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
 where
     D: Deserializer<'de>,
+    T: Deserialize<'de>,
 {
-    Ok(Option::<Vec<Executable>>::deserialize(deserializer)?.unwrap_or_default())
+    Ok(Option::<Vec<T>>::deserialize(deserializer)?.unwrap_or_default())
 }
 
 #[cfg(test)]
@@ -55,6 +60,18 @@ mod tests {
         )
         .unwrap();
         assert!(games.iter().all(|g| g.executables.is_empty()));
+    }
+
+    #[test]
+    fn aliases_default_to_empty_and_parse_when_present() {
+        let games: Vec<Game> = serde_json::from_str(
+            r#"[{"id":"1","name":"a"},{"id":"2","name":"b","aliases":null},
+                {"id":"3","name":"c","aliases":["Cee","see"]}]"#,
+        )
+        .unwrap();
+        assert!(games[0].aliases.is_empty());
+        assert!(games[1].aliases.is_empty());
+        assert_eq!(games[2].aliases, ["Cee", "see"]);
     }
 
     #[test]

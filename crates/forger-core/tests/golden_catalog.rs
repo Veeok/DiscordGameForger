@@ -123,6 +123,8 @@ fn check_search(catalog: &Catalog, golden: &Value) {
         .unwrap_or_else(|| panic!("golden has no queries array"));
 
     let mut failures: Vec<String> = Vec::new();
+    let mut alias_extras = 0usize;
+    let mut extra_ids: BTreeSet<String> = BTreeSet::new();
 
     for entry in queries {
         let query = entry["query"].as_str().expect("query text");
@@ -151,25 +153,77 @@ fn check_search(catalog: &Catalog, golden: &Value) {
                 !expected.is_empty(),
                 "C# lowers İ to i, so the golden query has hits"
             );
-            assert!(
-                actual.is_empty(),
-                "Rust lowercase of İ is i+U+0307, so it must not match ASCII names"
+            // C# lowers İ to plain "i" and so matches every name containing one.
+            // Rust keeps the combining dot, so only names or aliases actually
+            // spelled with İ can match; any hit here must be justified that way.
+            for id in &actual {
+                let game = catalog
+                    .games()
+                    .iter()
+                    .find(|game| game.id == *id)
+                    .expect("a hit belongs to the catalog");
+                let dotted = game.name.to_lowercase().contains("i\u{307}")
+                    || game
+                        .aliases
+                        .iter()
+                        .any(|alias| alias.to_lowercase().contains("i\u{307}"));
+                assert!(
+                    dotted,
+                    "{} ({id}) matched {query:?} without an İ in its name or aliases",
+                    game.name
+                );
+                alias_extras += 1;
+            }
+            eprintln!(
+                "search: {query:?} (İ) returns {} games, all spelled with İ",
+                actual.len()
             );
             continue;
         }
 
-        if actual.len() != expected.len() || sorted(actual.clone()) != sorted(expected.clone()) {
-            let our_set: BTreeSet<&str> = actual.iter().copied().collect();
-            let golden_set: BTreeSet<&str> = expected.iter().copied().collect();
-            let extra: Vec<&&str> = our_set.difference(&golden_set).collect();
-            let missing: Vec<&&str> = golden_set.difference(&our_set).collect();
+        let our_set: BTreeSet<&str> = actual.iter().copied().collect();
+        let golden_set: BTreeSet<&str> = expected.iter().copied().collect();
+        let missing: Vec<&&str> = golden_set.difference(&our_set).collect();
+        let extra: Vec<&&str> = our_set.difference(&golden_set).collect();
+
+        if !missing.is_empty() {
             failures.push(format!(
-                "query {query:?}: {} hits vs {} golden; extra {extra:?}; missing {missing:?}",
+                "query {query:?}: {} hits vs {} golden; missing {missing:?}",
                 actual.len(),
                 expected.len()
             ));
+            continue;
+        }
+
+        // Search may return more games than the C# app, but every extra must be
+        // reachable through an alias (C26), not through a looser name match.
+        let needle = search::normalize_query(query);
+        for id in extra {
+            alias_extras += 1;
+            extra_ids.insert((*id).to_owned());
+            let game = catalog
+                .games()
+                .iter()
+                .find(|game| game.id == *id)
+                .expect("an extra id belongs to the catalog");
+            let by_alias = game
+                .aliases
+                .iter()
+                .any(|alias| alias.to_lowercase().contains(&needle));
+            if !by_alias {
+                failures.push(format!(
+                    "query {query:?}: extra id {id} ({}) does not match through an alias",
+                    game.name
+                ));
+            }
         }
     }
+
+    eprintln!(
+        "search: {alias_extras} extra hits over {} golden queries, {} distinct games, all via aliases",
+        queries.len(),
+        extra_ids.len()
+    );
 
     assert!(
         failures.is_empty(),

@@ -4,12 +4,13 @@
 //! timeouts and the body limit cannot drift apart per call site. ureq has no
 //! timeout at all by default and truncates a body at 10 MiB (the Discord
 //! catalog is ~13.4 MiB decompressed), hence the explicit global timeout and
-//! the per-response limit applied in [`Fetcher::get`].
+//! the per-response limit applied in [`HttpFetcher`].
 
 use std::time::Duration;
 
-use ureq::Agent;
 use ureq::tls::{RootCerts, TlsConfig};
+use ureq::typestate::WithoutBody;
+use ureq::{Agent, RequestBuilder};
 
 use crate::config;
 
@@ -33,9 +34,28 @@ pub enum NetError {
     Body { url: String, source: ureq::Error },
 }
 
+/// Outcome of a conditional `GET`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Fetched {
+    /// The server sent a body; `etag` is its `ETag` header, when present.
+    Body { body: Vec<u8>, etag: Option<String> },
+    /// The server answered `304 Not Modified`; the cached body is still current.
+    NotModified,
+}
+
 /// Anything that can return a URL's bytes; tests substitute a fake.
 pub trait Fetcher: Send + Sync {
     fn get(&self, url: &str) -> Result<Vec<u8>, NetError>;
+
+    /// `GET` with `If-None-Match: <etag>` when `etag` is set, reporting a `304`
+    /// as [`Fetched::NotModified`]. The default implementation cannot send
+    /// request headers, so it degrades to an unconditional body fetch.
+    fn get_conditional(&self, url: &str, _etag: Option<&str>) -> Result<Fetched, NetError> {
+        Ok(Fetched::Body {
+            body: self.get(url)?,
+            etag: None,
+        })
+    }
 }
 
 pub struct HttpFetcher {
@@ -58,17 +78,12 @@ impl HttpFetcher {
             agent: Agent::from(config),
         }
     }
-}
 
-impl Default for HttpFetcher {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl Fetcher for HttpFetcher {
-    fn get(&self, url: &str) -> Result<Vec<u8>, NetError> {
-        let mut response = match self.agent.get(url).call() {
+    /// Sends `request` and classifies the answer. ureq reports 4xx/5xx through
+    /// `Error::StatusCode`; a 304 has no body, so it is returned as
+    /// [`Fetched::NotModified`] before any body read.
+    fn send(&self, request: RequestBuilder<WithoutBody>, url: &str) -> Result<Fetched, NetError> {
+        let mut response = match request.call() {
             Ok(response) => response,
             Err(ureq::Error::StatusCode(status)) => {
                 return Err(NetError::Status {
@@ -84,7 +99,17 @@ impl Fetcher for HttpFetcher {
             }
         };
 
-        response
+        if response.status().as_u16() == 304 {
+            return Ok(Fetched::NotModified);
+        }
+
+        let etag = response
+            .headers()
+            .get("etag")
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned);
+
+        let body = response
             .body_mut()
             .with_config()
             .limit(MAX_BODY_BYTES)
@@ -92,7 +117,40 @@ impl Fetcher for HttpFetcher {
             .map_err(|source| NetError::Body {
                 url: url.to_owned(),
                 source,
-            })
+            })?;
+
+        Ok(Fetched::Body { body, etag })
+    }
+}
+
+impl Default for HttpFetcher {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Fetcher for HttpFetcher {
+    fn get(&self, url: &str) -> Result<Vec<u8>, NetError> {
+        match self.send(self.agent.get(url), url)? {
+            Fetched::Body { body, .. } => Ok(body),
+            // No validator is sent here, so a 304 can only come from a proxy
+            // answering on the origin's behalf.
+            Fetched::NotModified => Err(NetError::Status {
+                url: url.to_owned(),
+                status: 304,
+            }),
+        }
+    }
+
+    fn get_conditional(&self, url: &str, etag: Option<&str>) -> Result<Fetched, NetError> {
+        // ureq 3.5.2 returns a 304 as a normal bodyless response: ureq-proto
+        // only treats a 3xx as a redirect when it carries a `Location`, which a
+        // 304 never does. So `If-None-Match` needs no special agent config.
+        let mut request = self.agent.get(url);
+        if let Some(etag) = etag {
+            request = request.header("If-None-Match", etag);
+        }
+        self.send(request, url)
     }
 }
 
@@ -113,6 +171,34 @@ mod tests {
     fn invalid_url_is_a_transport_error_not_a_panic() {
         let error = HttpFetcher::new().get("not a url").unwrap_err();
         assert!(matches!(error, NetError::Request { .. }), "{error}");
+    }
+
+    /// Live check that the real endpoint answers its own ETag with a 304, which
+    /// is what `cache.rs` relies on. Network dependent; run explicitly with
+    /// `cargo test -p forger-core -- --ignored live_`.
+    #[test]
+    #[ignore = "hits the live Discord endpoint"]
+    fn live_conditional_get_returns_304() {
+        let fetcher = HttpFetcher::new();
+        let etag = match fetcher
+            .get_conditional(config::DISCORD_DETECTABLE_URL, None)
+            .unwrap()
+        {
+            Fetched::Body { etag, .. } => {
+                etag.expect("the catalog response must carry an ETag header")
+            }
+            Fetched::NotModified => panic!("an unconditional GET cannot be not-modified"),
+        };
+        assert!(
+            etag.len() > 2 && etag.contains('"'),
+            "unexpected ETag {etag:?}"
+        );
+
+        let second = fetcher
+            .get_conditional(config::DISCORD_DETECTABLE_URL, Some(&etag))
+            .unwrap();
+
+        assert_eq!(second, Fetched::NotModified, "expected a 304 for {etag}");
     }
 
     /// Live check of the two endpoints the app actually uses. Network dependent;
