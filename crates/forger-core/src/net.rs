@@ -9,6 +9,7 @@
 use std::time::Duration;
 
 use ureq::Agent;
+use ureq::tls::{RootCerts, TlsConfig};
 
 use crate::config;
 
@@ -43,7 +44,12 @@ pub struct HttpFetcher {
 
 impl HttpFetcher {
     pub fn new() -> HttpFetcher {
+        // The Windows certificate store, so TLS-inspecting corporate proxies work.
+        let tls = TlsConfig::builder()
+            .root_certs(RootCerts::PlatformVerifier)
+            .build();
         let config = Agent::config_builder()
+            .tls_config(tls)
             .user_agent(config::user_agent())
             .timeout_connect(Some(CONNECT_TIMEOUT))
             .timeout_global(Some(TOTAL_TIMEOUT))

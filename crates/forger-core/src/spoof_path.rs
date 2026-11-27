@@ -100,38 +100,40 @@ pub fn resolve_spoof_path(games_root: &Path, exe_name: &str) -> Result<PathBuf, 
     Ok(candidate)
 }
 
-/// First executable in API order that yields a target (B7), or a `SelectError`.
+/// First plain executable in API order that yields a target (B7), so every game
+/// the C# app could start resolves to the same file. `>` entries (B6) are only a
+/// fallback for games that would otherwise have no valid path.
 pub fn select_launch_target(games_root: &Path, game: &Game) -> Result<LaunchTarget, SelectError> {
-    let mut has_win32 = false;
-    for executable in game.win32_executables() {
-        has_win32 = true;
+    if game.win32_executables().next().is_none() {
+        return Err(SelectError::NoWin32Executable);
+    }
 
-        if let Some(basename) = executable.name.strip_prefix('>') {
-            if let Some(target) = by_id_target(
+    let plain = game
+        .win32_executables()
+        .filter(|executable| !executable.name.starts_with('>'))
+        .find_map(|executable| {
+            let exe_path = resolve_spoof_path(games_root, &executable.name).ok()?;
+            Some(LaunchTarget {
+                exe_name: executable.name.clone(),
+                exe_path,
+                args: Vec::new(),
+            })
+        });
+    if let Some(target) = plain {
+        return Ok(target);
+    }
+
+    game.win32_executables()
+        .find_map(|executable| {
+            let basename = executable.name.strip_prefix('>')?;
+            by_id_target(
                 games_root,
                 &game.id,
                 basename,
                 executable.arguments.as_deref(),
-            ) {
-                return Ok(target);
-            }
-            continue;
-        }
-
-        if let Ok(exe_path) = resolve_spoof_path(games_root, &executable.name) {
-            return Ok(LaunchTarget {
-                exe_name: executable.name.clone(),
-                exe_path,
-                args: Vec::new(),
-            });
-        }
-    }
-
-    Err(if has_win32 {
-        SelectError::NoValidPath
-    } else {
-        SelectError::NoWin32Executable
-    })
+            )
+        })
+        .ok_or(SelectError::NoValidPath)
 }
 
 /// `>name` entries: one bare file name, its own folder per game so Garry's Mod,

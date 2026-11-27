@@ -3,10 +3,10 @@
 //!
 //! The goldens were produced by running the verbatim C# `startButton_Click`
 //! logic on `tests/fixtures/detectable_sample.json` with
-//! `gamePath = C:\DGF\app\bin\games`. The one intended difference is B6: a `>`
-//! entry (`>hl2.exe`) is now launched from `bin\games\by-id\<game id>\` with its
-//! arguments instead of being skipped, so those games resolve to a different
-//! path than C# chose. Everything else must match exactly.
+//! `gamePath = C:\DGF\app\bin\games`. Every game C# could start must resolve to
+//! exactly the same file. The one intended difference is B6: a game C# rejected
+//! may now launch a `>` entry (`>hl2.exe`) from `bin\games\by-id\<game id>\` with
+//! its arguments.
 
 use std::collections::HashMap;
 use std::env;
@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use serde::de::DeserializeOwned;
 
 use forger_core::model::{Executable, Game, WIN32};
-use forger_core::spoof_path::{BY_ID_DIR, SelectError, select_launch_target};
+use forger_core::spoof_path::{BY_ID_DIR, LaunchTarget, SelectError, select_launch_target};
 
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -114,73 +114,32 @@ fn classify(root: &Path, game: &Game, expected: &GoldenGame) -> Result<Outcome, 
     match expected.start_status.as_str() {
         "ok" => match outcome {
             Ok(target) => {
-                let by_id_dir = root.join(BY_ID_DIR).join(&game.id);
-                if target.exe_path.parent() == Some(by_id_dir.as_path()) {
-                    let entry = game
-                        .win32_executables()
-                        .find(|entry| {
-                            entry.name.strip_prefix('>') == Some(target.exe_name.as_str())
-                        })
-                        .ok_or_else(|| {
-                            format!(
-                                "{name}: {} has no matching '>' entry",
-                                target.exe_path.display()
-                            )
-                        })?;
-                    let expected_path = by_id_dir.join(&target.exe_name);
-                    if target.exe_path != expected_path {
-                        return Err(format!(
-                            "{name}: '>' path is {} instead of {}",
-                            target.exe_path.display(),
-                            expected_path.display()
-                        ));
-                    }
-                    let expected_args: Vec<String> = entry
-                        .arguments
-                        .as_deref()
-                        .map(|raw| raw.split_whitespace().map(str::to_owned).collect())
-                        .unwrap_or_default();
-                    if target.args != expected_args {
-                        return Err(format!(
-                            "{name}: arguments are {:?} instead of {expected_args:?}",
-                            target.args
-                        ));
-                    }
-                    Ok(Outcome::ById)
-                } else {
-                    let full = expected.full_exe_path.as_deref().ok_or_else(|| {
-                        format!("{name}: C# reported success without a full path")
-                    })?;
-                    if target.exe_path != Path::new(full) {
-                        return Err(format!(
-                            "{name}: {} instead of {full}",
-                            target.exe_path.display()
-                        ));
-                    }
-                    if Some(target.exe_name.as_str()) != expected.selected_exe.as_deref() {
-                        return Err(format!(
-                            "{name}: selected {:?} instead of {:?}",
-                            target.exe_name, expected.selected_exe
-                        ));
-                    }
-                    Ok(Outcome::ExactPath)
+                let full = expected
+                    .full_exe_path
+                    .as_deref()
+                    .ok_or_else(|| format!("{name}: C# reported success without a full path"))?;
+                if target.exe_path != Path::new(full) {
+                    return Err(format!(
+                        "{name}: {} instead of {full}",
+                        target.exe_path.display()
+                    ));
                 }
+                if Some(target.exe_name.as_str()) != expected.selected_exe.as_deref() {
+                    return Err(format!(
+                        "{name}: selected {:?} instead of {:?}",
+                        target.exe_name, expected.selected_exe
+                    ));
+                }
+                if !target.args.is_empty() {
+                    return Err(format!("{name}: unexpected arguments {:?}", target.args));
+                }
+                Ok(Outcome::ExactPath)
             }
             Err(error) => Err(format!("{name}: C# launched it, we returned {error}")),
         },
         "reject:no-valid-executable-path" => match outcome {
             Err(SelectError::NoValidPath) => Ok(Outcome::NoValidPath),
-            Ok(target) => {
-                let by_id_dir = root.join(BY_ID_DIR).join(&game.id);
-                if target.exe_path.parent() == Some(by_id_dir.as_path()) {
-                    Ok(Outcome::ById)
-                } else {
-                    Err(format!(
-                        "{name}: C# rejected it, we resolved to {}",
-                        target.exe_path.display()
-                    ))
-                }
-            }
+            Ok(target) => check_by_id(root, game, &target).map(|()| Outcome::ById),
             Err(error) => Err(format!(
                 "{name}: C# reported no valid path, we returned {error}"
             )),
@@ -195,17 +154,47 @@ fn classify(root: &Path, game: &Game, expected: &GoldenGame) -> Result<Outcome, 
     }
 }
 
-/// Games where the first win32 executable is a `>` entry: the only rows whose
-/// path may legitimately differ from C#'s choice.
+/// A `>` fallback must live in `by-id\<id>\<basename>` and carry the entry's arguments.
+fn check_by_id(root: &Path, game: &Game, target: &LaunchTarget) -> Result<(), String> {
+    let name = &game.name;
+    let entry = game
+        .win32_executables()
+        .find(|entry| entry.name.strip_prefix('>') == Some(target.exe_name.as_str()))
+        .ok_or_else(|| {
+            format!(
+                "{name}: C# rejected it, we resolved to {}",
+                target.exe_path.display()
+            )
+        })?;
+    let expected_path = root.join(BY_ID_DIR).join(&game.id).join(&target.exe_name);
+    if target.exe_path != expected_path {
+        return Err(format!(
+            "{name}: '>' path is {} instead of {}",
+            target.exe_path.display(),
+            expected_path.display()
+        ));
+    }
+    let expected_args: Vec<String> = entry
+        .arguments
+        .as_deref()
+        .map(|raw| raw.split_whitespace().map(str::to_owned).collect())
+        .unwrap_or_default();
+    if target.args != expected_args {
+        return Err(format!(
+            "{name}: arguments are {:?} instead of {expected_args:?}",
+            target.args
+        ));
+    }
+    Ok(())
+}
+
+/// Games C# rejected that have a `>` entry: the only rows allowed to launch one.
 fn expected_by_id(games: &[GoldenGame]) -> usize {
     games
         .iter()
         .filter(|game| {
-            game.start_status == "ok"
-                && game
-                    .win32_exes
-                    .first()
-                    .is_some_and(|name| name.starts_with('>'))
+            game.start_status == "reject:no-valid-executable-path"
+                && game.win32_exes.iter().any(|name| name.starts_with('>'))
                 && game.id.bytes().all(|byte| byte.is_ascii_alphanumeric())
         })
         .count()
@@ -262,15 +251,66 @@ fn sample_golden_games_resolve_like_csharp() {
         .filter(|game| game.start_status == "reject:no-windows-executable")
         .count();
 
+    let by_id = expected_by_id(&golden.games);
     assert_eq!(counts.total(), golden.games.len());
-    assert_eq!(counts.by_id, expected_by_id(&golden.games));
-    assert_eq!(counts.exact_path + counts.by_id, ok_games);
-    assert_eq!(counts.no_valid_path, rejected);
+    assert_eq!(counts.exact_path, ok_games);
+    assert_eq!(counts.by_id, by_id);
+    assert_eq!(counts.no_valid_path + counts.by_id, rejected);
     assert_eq!(counts.no_win32, no_win32);
-    assert_eq!(
-        counts.by_id, 3,
-        "Garry's Mod, Half-Life 2 and Team Fortress 2"
-    );
+}
+
+/// Garry's Mod, Half-Life 2 and Team Fortress 2 list `>hl2.exe` first; they must
+/// still launch the plain executable C# chose, not the `>` entry.
+#[test]
+fn arrow_entries_do_not_displace_csharp_choices() {
+    let golden: GoldenGames = read_json(&fixture("golden/golden_games.json"));
+    let arrow_first: Vec<&GoldenGame> = golden
+        .games
+        .iter()
+        .filter(|game| {
+            game.start_status == "ok"
+                && game
+                    .win32_exes
+                    .first()
+                    .is_some_and(|name| name.starts_with('>'))
+        })
+        .collect();
+    assert_eq!(arrow_first.len(), 3);
+    for game in arrow_first {
+        assert!(
+            game.selected_exe
+                .as_deref()
+                .is_some_and(|exe| !exe.starts_with('>')),
+            "{}",
+            game.name
+        );
+    }
+}
+
+#[test]
+fn arrow_entry_is_the_fallback_when_nothing_else_is_valid() {
+    let game = Game {
+        id: "356888577310851072".into(),
+        name: "Team Fortress 2".into(),
+        executables: vec![
+            Executable {
+                name: "tf?.exe".into(),
+                os: WIN32.into(),
+                is_launcher: false,
+                arguments: None,
+            },
+            Executable {
+                name: ">hl2.exe".into(),
+                os: WIN32.into(),
+                is_launcher: false,
+                arguments: Some("-game tf".into()),
+            },
+        ],
+    };
+    let root = PathBuf::from(r"C:\DGF\app\bin\games");
+    let target = select_launch_target(&root, &game).unwrap();
+    check_by_id(&root, &game, &target).unwrap();
+    assert_eq!(target.args, ["-game", "tf"]);
 }
 
 #[test]
@@ -404,8 +444,8 @@ fn full_dataset_matches_golden_paths() {
             .join("\n")
     );
     assert_eq!(counts.total(), golden.games.len());
+    assert_eq!(counts.exact_path, ok_games);
     assert_eq!(counts.by_id, by_id);
-    assert_eq!(counts.exact_path + counts.by_id, ok_games);
-    assert_eq!(counts.no_valid_path, rejected);
+    assert_eq!(counts.no_valid_path + counts.by_id, rejected);
     assert_eq!(counts.no_win32, no_win32);
 }

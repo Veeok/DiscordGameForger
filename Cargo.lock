@@ -777,6 +777,7 @@ dependencies = [
  "egui_kittest",
  "forger-core",
  "log",
+ "windows-sys 0.61.2",
  "winresource",
 ]
 
