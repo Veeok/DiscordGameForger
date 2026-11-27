@@ -32,5 +32,5 @@ Scope: Rust port of Discord Game Spoofer with approved changes B1–B12, buildin
 - [x] G6: Release app launches, loads the live catalog, starts and stops a spoof, and closing it kills all stubs (lead smoke test with screenshots/tasklist)
   EVIDENCE: 2026-11-27 tools/smoke.ps1 x3 on the final build: catalog "Loaded 25474 detectable games.", stub spawned at bin\games\<path> with the game name argument, "alive after close: False" each run; force-kill variant (DGF_SMOKE_KILL=1) also left no stub; screenshots reviewed (layout matches Form1.Designer.cs at 100% scale)
 
-- [ ] G7: Discord client shows "Playing <game>" for a spoofed game (owner, manual)
-  EVIDENCE: pending — requires the owner's Discord client
+- [x] G7: Discord client shows "Playing <game>" for a spoofed game (owner, manual)
+  EVIDENCE: 2026-11-27 owner test of the release build: Discord user panel showed playing "Where Winds Meet" (owner screenshot) after Start in Discord Game Forger
