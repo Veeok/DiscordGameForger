@@ -44,10 +44,11 @@ const gates = {
     return `passed=${passed}`;
   },
   "golden-full"() {
-    const base = join(tmpdir(), "dgf-research", "r5");
+    // Local, git-ignored copy of the full catalog and its C# oracle output (see README).
+    const base = join(root, "tests", "fixtures", "full");
     const env = {
-      DGF_FULL_SNAPSHOT: join(base, "scratch", "detectable.json"),
-      DGF_FULL_GOLDEN_DIR: join(base, "oracle", "golden"),
+      DGF_FULL_SNAPSHOT: process.env.DGF_FULL_SNAPSHOT || join(base, "detectable.json"),
+      DGF_FULL_GOLDEN_DIR: process.env.DGF_FULL_GOLDEN_DIR || join(base, "golden"),
     };
     if (!existsSync(env.DGF_FULL_SNAPSHOT)) fail(`missing ${env.DGF_FULL_SNAPSHOT}`);
     const out = run("cargo", ["test", "-p", "forger-core", "--locked", "--test", "golden_catalog", "--test", "golden_paths", "--", "--ignored"], env);

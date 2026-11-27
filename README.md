@@ -124,6 +124,15 @@ python -I tools/make_fixture.py <full-detectable.json> tests/fixtures/detectable
 dotnet run --project tools/golden-oracle -- tests/fixtures/detectable_sample.json tests/fixtures/golden
 ```
 
+`golden-full` reads a local, git-ignored copy of the full catalog and its oracle output
+from `tests/fixtures/full` (override with `DGF_FULL_SNAPSHOT` / `DGF_FULL_GOLDEN_DIR`).
+To create or refresh it:
+
+```
+curl -A DiscordGameForger -o tests/fixtures/full/detectable.json https://discord.com/api/v10/applications/detectable
+dotnet run --project tools/golden-oracle -- tests/fixtures/full/detectable.json tests/fixtures/full/golden
+```
+
 ## Project layout
 
 Three crates in one Cargo workspace:

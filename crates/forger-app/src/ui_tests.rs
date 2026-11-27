@@ -197,7 +197,14 @@ fn start_and_stop_a_real_spoof() {
     harness.run();
     assert!(harness.state().state.rows.is_empty());
     harness.state_mut().state.shutdown();
-    let _ = std::fs::remove_dir_all(&games);
+    // A just-killed stub's image can stay locked briefly (loader, antivirus scan).
+    for _ in 0..20 {
+        if std::fs::remove_dir_all(&games).is_ok() || !games.exists() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    assert!(!games.exists(), "temp dir left behind: {}", games.display());
 }
 
 fn tempfile_dir() -> std::path::PathBuf {
