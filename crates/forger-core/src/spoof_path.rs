@@ -6,6 +6,7 @@
 //! order stays C#'s - the first usable win32 executable wins - except that `>`
 //! entries, which name a bare file plus launch arguments, are now understood
 //! (B6) and placed in a per-game folder so two games can share a file name.
+//! Whatever entry wins, its `arguments` ride along on the command line (R03-F8).
 
 use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
@@ -101,8 +102,9 @@ pub fn resolve_spoof_path(games_root: &Path, exe_name: &str) -> Result<PathBuf, 
 }
 
 /// First plain executable in API order that yields a target (B7), so every game
-/// the C# app could start resolves to the same file. `>` entries (B6) are only a
-/// fallback for games that would otherwise have no valid path.
+/// the C# app could start resolves to the same file. A plain entry carries its
+/// own `arguments` too (R03-F8), so they reach the command line. `>` entries
+/// (B6) are only a fallback for games that would otherwise have no valid path.
 pub fn select_launch_target(games_root: &Path, game: &Game) -> Result<LaunchTarget, SelectError> {
     if game.win32_executables().next().is_none() {
         return Err(SelectError::NoWin32Executable);
@@ -116,7 +118,7 @@ pub fn select_launch_target(games_root: &Path, game: &Game) -> Result<LaunchTarg
             Some(LaunchTarget {
                 exe_name: executable.name.clone(),
                 exe_path,
-                args: Vec::new(),
+                args: split_arguments(executable.arguments.as_deref()),
             })
         });
     if let Some(target) = plain {
@@ -155,15 +157,21 @@ fn by_id_target(
         return None;
     }
 
-    let args = arguments
-        .map(|raw| raw.split_whitespace().map(str::to_owned).collect())
-        .unwrap_or_default();
+    let args = split_arguments(arguments);
 
     Some(LaunchTarget {
         exe_name: basename.to_owned(),
         exe_path,
         args,
     })
+}
+
+/// The command line an entry requires, split on whitespace. The dataset holds
+/// no quoted arguments (C31), so a plain split reproduces the string exactly.
+fn split_arguments(arguments: Option<&str>) -> Vec<String> {
+    arguments
+        .map(|raw| raw.split_whitespace().map(str::to_owned).collect())
+        .unwrap_or_default()
 }
 
 fn validate_segment(segment: &str) -> Result<(), PathError> {
@@ -489,6 +497,35 @@ mod tests {
         assert_eq!(selected.exe_name, "good/y.exe");
         assert_eq!(selected.exe_path, root().join("good").join("y.exe"));
         assert!(selected.args.is_empty());
+    }
+
+    #[test]
+    fn selection_passes_arguments_of_plain_executables() {
+        // Team Fortress 2: the plain entry, not the `>` one, is chosen and its
+        // arguments must survive (R03-F8).
+        let selected = select_launch_target(
+            &root(),
+            &game(
+                "356888577310851072",
+                &[
+                    (">hl2.exe", Some("-game tf")),
+                    ("hl2tf.exe", Some("-game tf")),
+                ],
+            ),
+        )
+        .unwrap();
+        assert_eq!(selected.exe_name, "hl2tf.exe");
+        assert_eq!(selected.exe_path, root().join("hl2tf.exe"));
+        assert_eq!(selected.args, ["-game", "tf"]);
+
+        // An entry with only whitespace for arguments still launches bare.
+        let bare = select_launch_target(
+            &root(),
+            &game("1", &[("other.exe", Some("   ")), ("game.exe", None)]),
+        )
+        .unwrap();
+        assert_eq!(bare.exe_name, "other.exe");
+        assert!(bare.args.is_empty());
     }
 
     #[test]

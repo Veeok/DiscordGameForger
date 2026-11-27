@@ -4,9 +4,10 @@
 //! The goldens were produced by running the verbatim C# `startButton_Click`
 //! logic on `tests/fixtures/detectable_sample.json` with
 //! `gamePath = C:\DGF\app\bin\games`. Every game C# could start must resolve to
-//! exactly the same file. The one intended difference is B6: a game C# rejected
-//! may now launch a `>` entry (`>hl2.exe`) from `bin\games\by-id\<game id>\` with
-//! its arguments.
+//! exactly the same file, and the chosen entry's `arguments` (split on
+//! whitespace, empty when absent) must reach the command line (R03-F8). The one
+//! intended difference is B6: a game C# rejected may now launch a `>` entry
+//! (`>hl2.exe`) from `bin\games\by-id\<game id>\` with its arguments.
 
 use std::collections::HashMap;
 use std::env;
@@ -130,8 +131,12 @@ fn classify(root: &Path, game: &Game, expected: &GoldenGame) -> Result<Outcome, 
                         target.exe_name, expected.selected_exe
                     ));
                 }
-                if !target.args.is_empty() {
-                    return Err(format!("{name}: unexpected arguments {:?}", target.args));
+                let expected_args = chosen_arguments(game, &target.exe_name, name)?;
+                if target.args != expected_args {
+                    return Err(format!(
+                        "{name}: arguments are {:?} instead of {expected_args:?}",
+                        target.args
+                    ));
                 }
                 Ok(Outcome::ExactPath)
             }
@@ -154,6 +159,23 @@ fn classify(root: &Path, game: &Game, expected: &GoldenGame) -> Result<Outcome, 
     }
 }
 
+/// The command line of the entry C# chose. Golden rows record paths only, so
+/// the snapshot entry itself is the source of truth for `arguments` (R03-F8):
+/// plain and `>` entries both carry them.
+fn chosen_arguments(game: &Game, exe_name: &str, name: &str) -> Result<Vec<String>, String> {
+    game.win32_executables()
+        .find(|entry| entry.name == exe_name)
+        .map(|entry| split_arguments(entry.arguments.as_deref()))
+        .ok_or_else(|| format!("{name}: no win32 entry named {exe_name}"))
+}
+
+/// `arguments` split exactly the way `select_launch_target` does.
+fn split_arguments(arguments: Option<&str>) -> Vec<String> {
+    arguments
+        .map(|raw| raw.split_whitespace().map(str::to_owned).collect())
+        .unwrap_or_default()
+}
+
 /// A `>` fallback must live in `by-id\<id>\<basename>` and carry the entry's arguments.
 fn check_by_id(root: &Path, game: &Game, target: &LaunchTarget) -> Result<(), String> {
     let name = &game.name;
@@ -174,11 +196,7 @@ fn check_by_id(root: &Path, game: &Game, target: &LaunchTarget) -> Result<(), St
             expected_path.display()
         ));
     }
-    let expected_args: Vec<String> = entry
-        .arguments
-        .as_deref()
-        .map(|raw| raw.split_whitespace().map(str::to_owned).collect())
-        .unwrap_or_default();
+    let expected_args = split_arguments(entry.arguments.as_deref());
     if target.args != expected_args {
         return Err(format!(
             "{name}: arguments are {:?} instead of {expected_args:?}",
@@ -311,6 +329,51 @@ fn arrow_entry_is_the_fallback_when_nothing_else_is_valid() {
     let target = select_launch_target(&root, &game).unwrap();
     check_by_id(&root, &game, &target).unwrap();
     assert_eq!(target.args, ["-game", "tf"]);
+}
+
+/// R03-F8: a plain entry's `arguments` reach the command line, and the golden
+/// harness compares them against the chosen entry instead of demanding none.
+#[test]
+fn plain_executable_carries_the_entry_arguments() {
+    let game = Game {
+        id: "356888577310851072".into(),
+        name: "Team Fortress 2".into(),
+        executables: vec![
+            Executable {
+                name: ">hl2.exe".into(),
+                os: WIN32.into(),
+                is_launcher: false,
+                arguments: Some("-game tf".into()),
+            },
+            Executable {
+                name: "hl2tf.exe".into(),
+                os: WIN32.into(),
+                is_launcher: false,
+                arguments: Some("-game tf".into()),
+            },
+        ],
+    };
+    let expected = GoldenGame {
+        id: game.id.clone(),
+        name: game.name.clone(),
+        win32_exes: vec![">hl2.exe".into(), "hl2tf.exe".into()],
+        start_status: "ok".into(),
+        selected_exe: Some("hl2tf.exe".into()),
+        full_exe_path: Some(r"C:\DGF\app\bin\games\hl2tf.exe".into()),
+    };
+    let root = PathBuf::from(r"C:\DGF\app\bin\games");
+    assert_eq!(classify(&root, &game, &expected), Ok(Outcome::ExactPath));
+
+    // The harness reads the command line off the chosen entry, split the way the
+    // launcher splits it, and reports an entry it cannot find instead of
+    // guessing. (A launcher that drops the arguments fails the sample and full
+    // golden runs, where TF2/HL2/L4D2 carry theirs.)
+    assert_eq!(
+        chosen_arguments(&game, "hl2tf.exe", "Team Fortress 2").unwrap(),
+        ["-game", "tf"]
+    );
+    let error = chosen_arguments(&game, "missing.exe", "Team Fortress 2").unwrap_err();
+    assert!(error.contains("no win32 entry"), "{error}");
 }
 
 #[test]
