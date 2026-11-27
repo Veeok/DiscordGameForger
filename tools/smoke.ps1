@@ -59,6 +59,7 @@ if ($hwnd -eq [IntPtr]::Zero) { throw 'window not found' }
 Start-Sleep -Milliseconds 400; Shot $hwnd '1-loading.png'
 Start-Sleep -Seconds 8; Shot $hwnd '2-loaded.png'
 
+Click $hwnd 450 200    # empty area: activate the window first (synthetic input has no prior hover)
 Click $hwnd 60 55      # first game row
 Click $hwnd 621 25     # Start
 Start-Sleep -Seconds 2; Shot $hwnd '3-running.png'
