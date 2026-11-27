@@ -1,0 +1,72 @@
+//! Wire model of Discord's `GET /applications/detectable` response.
+//!
+//! Only the fields the app uses are deserialized; unknown fields are ignored so
+//! additions to the API do not break parsing.
+
+use serde::{Deserialize, Deserializer};
+
+/// The `os` value of Windows executables.
+pub const WIN32: &str = "win32";
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Executable {
+    /// Path suffix Discord matches against, e.g. `"sea of stars/seaofstars.exe"`.
+    /// A leading `>` means "match the file name only, plus [`Executable::arguments`]".
+    pub name: String,
+    #[serde(default)]
+    pub os: String,
+    #[serde(default)]
+    pub is_launcher: bool,
+    /// Command-line substring Discord requires for `>` entries.
+    #[serde(default)]
+    pub arguments: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Game {
+    pub id: String,
+    pub name: String,
+    #[serde(default, deserialize_with = "null_as_empty")]
+    pub executables: Vec<Executable>,
+}
+
+impl Game {
+    /// Windows executables in API order.
+    pub fn win32_executables(&self) -> impl Iterator<Item = &Executable> + '_ {
+        self.executables.iter().filter(|e| e.os == WIN32)
+    }
+}
+
+fn null_as_empty<'de, D>(deserializer: D) -> Result<Vec<Executable>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    Ok(Option::<Vec<Executable>>::deserialize(deserializer)?.unwrap_or_default())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn null_and_missing_executables_are_empty() {
+        let games: Vec<Game> = serde_json::from_str(
+            r#"[{"id":"1","name":"a","executables":null},{"id":"2","name":"b","extra":1}]"#,
+        )
+        .unwrap();
+        assert!(games.iter().all(|g| g.executables.is_empty()));
+    }
+
+    #[test]
+    fn win32_filter_keeps_api_order() {
+        let game: Game = serde_json::from_str(
+            r#"{"id":"1","name":"g","executables":[
+                {"name":"b.exe","os":"win32"},{"name":"mac","os":"darwin"},
+                {"name":">hl2.exe","os":"win32","arguments":"-game tf","is_launcher":false}]}"#,
+        )
+        .unwrap();
+        let names: Vec<_> = game.win32_executables().map(|e| e.name.as_str()).collect();
+        assert_eq!(names, ["b.exe", ">hl2.exe"]);
+        assert_eq!(game.executables[2].arguments.as_deref(), Some("-game tf"));
+    }
+}

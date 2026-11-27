@@ -1,0 +1,61 @@
+{
+  "format": "hh\\:mm\\:ss",
+  "note": "hh is the HOURS COMPONENT of the TimeSpan (0-23), it wraps every 24h",
+  "samples": [
+    {
+      "seconds": 0,
+      "timeSpan": "00:00:00",
+      "formatted": "00:00:00"
+    },
+    {
+      "seconds": 59,
+      "timeSpan": "00:00:59",
+      "formatted": "00:00:59"
+    },
+    {
+      "seconds": 60,
+      "timeSpan": "00:01:00",
+      "formatted": "00:01:00"
+    },
+    {
+      "seconds": 3599,
+      "timeSpan": "00:59:59",
+      "formatted": "00:59:59"
+    },
+    {
+      "seconds": 3600,
+      "timeSpan": "01:00:00",
+      "formatted": "01:00:00"
+    },
+    {
+      "seconds": 86399,
+      "timeSpan": "23:59:59",
+      "formatted": "23:59:59"
+    },
+    {
+      "seconds": 86400,
+      "timeSpan": "1.00:00:00",
+      "formatted": "00:00:00"
+    },
+    {
+      "seconds": 90061,
+      "timeSpan": "1.01:01:01",
+      "formatted": "01:01:01"
+    },
+    {
+      "seconds": 172800,
+      "timeSpan": "2.00:00:00",
+      "formatted": "00:00:00"
+    },
+    {
+      "seconds": 176400,
+      "timeSpan": "2.01:00:00",
+      "formatted": "01:00:00"
+    },
+    {
+      "seconds": 360000,
+      "timeSpan": "4.04:00:00",
+      "formatted": "04:00:00"
+    }
+  ]
+}

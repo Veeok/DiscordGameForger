@@ -1,0 +1,7 @@
+{
+  "loadedGameCount": 209,
+  "namesWithNonAscii": 12,
+  "namesWhereCultureLowerDiffersFromInvariantLower": 0,
+  "note": "culture ToLower() is what the app uses; Rust to_lowercase() behaves like ToLowerInvariant()",
+  "divergences": []
+}

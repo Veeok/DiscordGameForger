@@ -1,0 +1,1053 @@
+{
+  "count": 209,
+  "apiGameCount": 484,
+  "comparison": "string.CompareTo(string) -> CurrentCulture, CompareOptions.None",
+  "culture": "en-US",
+  "games": [
+    {
+      "id": "451539129973604352",
+      "name": "AdVenture Communist",
+      "exeCount": 1
+    },
+    {
+      "id": "1124352833412681818",
+      "name": "Alice: Madness Returns",
+      "exeCount": 1
+    },
+    {
+      "id": "1124357757500403852",
+      "name": "Alicemare",
+      "exeCount": 1
+    },
+    {
+      "id": "1213636989765554177",
+      "name": "Alone in the Dark Prologue: Grace in the Dark",
+      "exeCount": 1
+    },
+    {
+      "id": "451547323596537866",
+      "name": "America's Army: Proving Grounds",
+      "exeCount": 2
+    },
+    {
+      "id": "1124353613590970388",
+      "name": "Animal Shelter Simulator",
+      "exeCount": 1
+    },
+    {
+      "id": "1124355428734742579",
+      "name": "ANOTHER EDEN",
+      "exeCount": 1
+    },
+    {
+      "id": "1369886594139553955",
+      "name": "Are You Smarter Than a 5th Grader?",
+      "exeCount": 1
+    },
+    {
+      "id": "1124354942841401404",
+      "name": "Attack on Titan",
+      "exeCount": 1
+    },
+    {
+      "id": "1124356571741310976",
+      "name": "Beat Me! Puppetonia Tournament",
+      "exeCount": 1
+    },
+    {
+      "id": "376180724291731472",
+      "name": "Bendy and the Ink Machine",
+      "exeCount": 1
+    },
+    {
+      "id": "1124356428098977792",
+      "name": "Big Bang Empire",
+      "exeCount": 1
+    },
+    {
+      "id": "1124357109442687016",
+      "name": "Binary Domain",
+      "exeCount": 1
+    },
+    {
+      "id": "1124356775915831326",
+      "name": "Blair Witch",
+      "exeCount": 1
+    },
+    {
+      "id": "504768003469082655",
+      "name": "BlazBlue: Continuum Shift Extend",
+      "exeCount": 1
+    },
+    {
+      "id": "1146247828658720768",
+      "name": "Bless Unleashed",
+      "exeCount": 1
+    },
+    {
+      "id": "496539411308216320",
+      "name": "Boid",
+      "exeCount": 1
+    },
+    {
+      "id": "1402418366488248361",
+      "name": "Borderlands 3",
+      "exeCount": 1
+    },
+    {
+      "id": "1445867340012195900",
+      "name": "Catch Me If You Can",
+      "exeCount": 1
+    },
+    {
+      "id": "1124353170890571796",
+      "name": "Caves of Qud",
+      "exeCount": 1
+    },
+    {
+      "id": "1402418683510522006",
+      "name": "Chess2",
+      "exeCount": 1
+    },
+    {
+      "id": "1349517399245717595",
+      "name": "Coloring Game 5",
+      "exeCount": 1
+    },
+    {
+      "id": "1124360541943644261",
+      "name": "Conan the mighty pig",
+      "exeCount": 1
+    },
+    {
+      "id": "1124355051813617917",
+      "name": "Cyber Hook",
+      "exeCount": 1
+    },
+    {
+      "id": "1124352500561096724",
+      "name": "Deadswitch 3",
+      "exeCount": 1
+    },
+    {
+      "id": "1124359255600939108",
+      "name": "Decay: The Mare",
+      "exeCount": 1
+    },
+    {
+      "id": "1314682894106497096",
+      "name": "Delta Force",
+      "exeCount": 5
+    },
+    {
+      "id": "1124359551416815707",
+      "name": "Desktop Dаnce",
+      "exeCount": 1
+    },
+    {
+      "id": "1124359152983101619",
+      "name": "Dice Legacy",
+      "exeCount": 1
+    },
+    {
+      "id": "1124359858204966963",
+      "name": "Dies Irae: Amantes Amentes",
+      "exeCount": 1
+    },
+    {
+      "id": "1124355550268903464",
+      "name": "Dino Run DX",
+      "exeCount": 1
+    },
+    {
+      "id": "1124352034078994663",
+      "name": "DJMAX RESPECT V",
+      "exeCount": 1
+    },
+    {
+      "id": "1356387629226135693",
+      "name": "DOKAPON! Sword of Fury",
+      "exeCount": 1
+    },
+    {
+      "id": "1284317750617051187",
+      "name": "Dollar",
+      "exeCount": 1
+    },
+    {
+      "id": "1402417029490938006",
+      "name": "Dota Underlords",
+      "exeCount": 2
+    },
+    {
+      "id": "1129504954948788395",
+      "name": "Dragon Quest XI S: Echoes of an Elusive Age - Definitive Edition",
+      "exeCount": 1
+    },
+    {
+      "id": "1278655643485470731",
+      "name": "Draw",
+      "exeCount": 1
+    },
+    {
+      "id": "1124354608987385886",
+      "name": "DRIFTCE",
+      "exeCount": 1
+    },
+    {
+      "id": "1124354260033875988",
+      "name": "Dungeons & Dragons: Dark Alliance",
+      "exeCount": 1
+    },
+    {
+      "id": "1124359594525868103",
+      "name": "Dynasty Warriors 7: Xtreme Legends - Definitive Edition",
+      "exeCount": 1
+    },
+    {
+      "id": "1231439291259949177",
+      "name": "Egg RTX",
+      "exeCount": 1
+    },
+    {
+      "id": "1124352268368629800",
+      "name": "Eraser",
+      "exeCount": 1
+    },
+    {
+      "id": "425437484735004682",
+      "name": "F.E.A.R.",
+      "exeCount": 3
+    },
+    {
+      "id": "1124354493094580414",
+      "name": "FAITH: The Unholy Trinity",
+      "exeCount": 1
+    },
+    {
+      "id": "1312146099141869690",
+      "name": "Fallen: Makina and the City of Ruins",
+      "exeCount": 1
+    },
+    {
+      "id": "1124355184995352689",
+      "name": "FarmD",
+      "exeCount": 1
+    },
+    {
+      "id": "363426921612181504",
+      "name": "Farming Simulator 17",
+      "exeCount": 1
+    },
+    {
+      "id": "496740139633213490",
+      "name": "FIFA 15",
+      "exeCount": 1
+    },
+    {
+      "id": "1124354829578424450",
+      "name": "Fire Pro Wrestling World",
+      "exeCount": 1
+    },
+    {
+      "id": "1299236054536032347",
+      "name": "Five Hearts Under One Roof",
+      "exeCount": 1
+    },
+    {
+      "id": "1124357552776429680",
+      "name": "Forged Battalion",
+      "exeCount": 1
+    },
+    {
+      "id": "1236014477149732885",
+      "name": "FOUNDRY",
+      "exeCount": 1
+    },
+    {
+      "id": "1124351896166076496",
+      "name": "Fuck Putin",
+      "exeCount": 1
+    },
+    {
+      "id": "1325584672138334268",
+      "name": "Furry Shades of Gay 3: Still Gayer",
+      "exeCount": 1
+    },
+    {
+      "id": "356879032584896512",
+      "name": "Garry's Mod",
+      "exeCount": 6
+    },
+    {
+      "id": "1124356318690562188",
+      "name": "GemCraft: Frostborn Wrath",
+      "exeCount": 1
+    },
+    {
+      "id": "1374809035882102965",
+      "name": "Golden Lap",
+      "exeCount": 1
+    },
+    {
+      "id": "1129504644759035934",
+      "name": "Granblue Fantasy: Versus",
+      "exeCount": 1
+    },
+    {
+      "id": "470282452674412564",
+      "name": "Guild Wars: Reforged",
+      "exeCount": 1
+    },
+    {
+      "id": "385537545276096522",
+      "name": "H1Z1",
+      "exeCount": 2
+    },
+    {
+      "id": "1124355989806792724",
+      "name": "H1Z1",
+      "exeCount": 1
+    },
+    {
+      "id": "359510373361254400",
+      "name": "Half-Life 2",
+      "exeCount": 3
+    },
+    {
+      "id": "1252759796688621632",
+      "name": "Hellbreach: Vegas",
+      "exeCount": 1
+    },
+    {
+      "id": "426526773694431233",
+      "name": "Hero Siege",
+      "exeCount": 1
+    },
+    {
+      "id": "1218936905526411384",
+      "name": "Hodgepodge Hunch",
+      "exeCount": 1
+    },
+    {
+      "id": "1263495618525925426",
+      "name": "Hoversteppers: Zone 1",
+      "exeCount": 1
+    },
+    {
+      "id": "1124360334967320648",
+      "name": "Hyperbolica",
+      "exeCount": 1
+    },
+    {
+      "id": "1124353774673211402",
+      "name": "Idle Research",
+      "exeCount": 1
+    },
+    {
+      "id": "1124356895721930904",
+      "name": "Idle Wasteland",
+      "exeCount": 1
+    },
+    {
+      "id": "1257335013104418836",
+      "name": "IN HEAT: Lustful Nights",
+      "exeCount": 1
+    },
+    {
+      "id": "1124359897614659665",
+      "name": "Interactive Horror Stories",
+      "exeCount": 1
+    },
+    {
+      "id": "1124359300542906418",
+      "name": "IRMÃO Grande & Brasileiro 2",
+      "exeCount": 1
+    },
+    {
+      "id": "1124358932157181952",
+      "name": "Iron Marines",
+      "exeCount": 1
+    },
+    {
+      "id": "1396115015861272707",
+      "name": "Islets",
+      "exeCount": 1
+    },
+    {
+      "id": "1124358092872765450",
+      "name": "Kawaii Neko Girls 2",
+      "exeCount": 1
+    },
+    {
+      "id": "1124357342394335324",
+      "name": "Kill la Kill: If",
+      "exeCount": 1
+    },
+    {
+      "id": "1378387773391765616",
+      "name": "Kitchen Wars: Appetiser",
+      "exeCount": 1
+    },
+    {
+      "id": "1124355763607973888",
+      "name": "Last Cloudia",
+      "exeCount": 1
+    },
+    {
+      "id": "356954277803065354",
+      "name": "Left 4 Dead 2",
+      "exeCount": 4
+    },
+    {
+      "id": "1248043106939703347",
+      "name": "Legend of Edda",
+      "exeCount": 2
+    },
+    {
+      "id": "505256510453186560",
+      "name": "Let It Die",
+      "exeCount": 2
+    },
+    {
+      "id": "484572816977428490",
+      "name": "LISA: The Painful",
+      "exeCount": 1
+    },
+    {
+      "id": "1124358297487687800",
+      "name": "Lonely Mountains: Downhill Demo",
+      "exeCount": 1
+    },
+    {
+      "id": "1124357653200654336",
+      "name": "Low Magic Age",
+      "exeCount": 1
+    },
+    {
+      "id": "1387069831546798120",
+      "name": "Luna's Fishing Garden",
+      "exeCount": 1
+    },
+    {
+      "id": "1320435727615393812",
+      "name": "Mash Box",
+      "exeCount": 1
+    },
+    {
+      "id": "1403588681792753664",
+      "name": "Mean Beans",
+      "exeCount": 1
+    },
+    {
+      "id": "1129505232502669322",
+      "name": "Mega Man X Legacy Collection 2",
+      "exeCount": 1
+    },
+    {
+      "id": "1192256095222251620",
+      "name": "Mega Man Zero/ZX: Legacy Collection",
+      "exeCount": 1
+    },
+    {
+      "id": "1124354145936232541",
+      "name": "Megaquarium",
+      "exeCount": 1
+    },
+    {
+      "id": "1294162617006297148",
+      "name": "Metaphor: ReFantazio",
+      "exeCount": 1
+    },
+    {
+      "id": "425458328278401044",
+      "name": "Metro Redux",
+      "exeCount": 1
+    },
+    {
+      "id": "1124359798557782128",
+      "name": "Mewnbase",
+      "exeCount": 1
+    },
+    {
+      "id": "1344368450386002001",
+      "name": "MILFs of Sunville - Season 2",
+      "exeCount": 1
+    },
+    {
+      "id": "1402418491272986635",
+      "name": "Minecraft",
+      "exeCount": 5
+    },
+    {
+      "id": "1242386422485225472",
+      "name": "Mini Airways: Prologue",
+      "exeCount": 1
+    },
+    {
+      "id": "1124358197138964573",
+      "name": "Miss Neko 3",
+      "exeCount": 1
+    },
+    {
+      "id": "1124352137330184192",
+      "name": "missed messages.",
+      "exeCount": 1
+    },
+    {
+      "id": "1134833229036257280",
+      "name": "MISTOVER",
+      "exeCount": 1
+    },
+    {
+      "id": "1124357223347408957",
+      "name": "Mod&Play",
+      "exeCount": 1
+    },
+    {
+      "id": "1124358505697132595",
+      "name": "Mojo XXX",
+      "exeCount": 1
+    },
+    {
+      "id": "1022248949865791588",
+      "name": "Monster Hunter Rise",
+      "exeCount": 1
+    },
+    {
+      "id": "1124352384089477210",
+      "name": "Monster Prom 2: Monster Camp",
+      "exeCount": 1
+    },
+    {
+      "id": "1124353053970157578",
+      "name": "Mortal Kombat 11",
+      "exeCount": 1
+    },
+    {
+      "id": "1163956401874403438",
+      "name": "Mount & Blade II: Bannerlord",
+      "exeCount": 2
+    },
+    {
+      "id": "1124360645744283699",
+      "name": "MXGP2: The Official Motocross Videogame",
+      "exeCount": 1
+    },
+    {
+      "id": "1129986104561512598",
+      "name": "Mythgard",
+      "exeCount": 1
+    },
+    {
+      "id": "497121061339529226",
+      "name": "Nekojishi",
+      "exeCount": 1
+    },
+    {
+      "id": "1363106914203996240",
+      "name": "New Day",
+      "exeCount": 1
+    },
+    {
+      "id": "1124354720983695471",
+      "name": "Nine Sols Demo",
+      "exeCount": 1
+    },
+    {
+      "id": "1129505620144431184",
+      "name": "Norland: Story Generating Strategy Demo",
+      "exeCount": 1
+    },
+    {
+      "id": "1470616226995765409",
+      "name": "NTE: Neverness to Everness",
+      "exeCount": 1
+    },
+    {
+      "id": "1124357766006456470",
+      "name": "Oh...Sir! The Hollywood Roast",
+      "exeCount": 1
+    },
+    {
+      "id": "503362822957432832",
+      "name": "Oh...Sir!! The Insult Simulator",
+      "exeCount": 1
+    },
+    {
+      "id": "1124358405402931210",
+      "name": "OneBit Adventure",
+      "exeCount": 1
+    },
+    {
+      "id": "1289270391524556921",
+      "name": "Only Up!",
+      "exeCount": 1
+    },
+    {
+      "id": "1124352613983473684",
+      "name": "Operation: Tango - Demo",
+      "exeCount": 1
+    },
+    {
+      "id": "1175480599239204874",
+      "name": "OTXO",
+      "exeCount": 1
+    },
+    {
+      "id": "1304475991455961109",
+      "name": "Our Adventurer Guild",
+      "exeCount": 1
+    },
+    {
+      "id": "1124355660793004132",
+      "name": "Out of the Park Baseball 22",
+      "exeCount": 1
+    },
+    {
+      "id": "356875221078245376",
+      "name": "Overwatch",
+      "exeCount": 1
+    },
+    {
+      "id": "425731299936960512",
+      "name": "Painkiller: Black Edition",
+      "exeCount": 1
+    },
+    {
+      "id": "1455002528545767452",
+      "name": "Passion Industry",
+      "exeCount": 1
+    },
+    {
+      "id": "1124353900623974441",
+      "name": "Per Aspera",
+      "exeCount": 1
+    },
+    {
+      "id": "1224750225315594362",
+      "name": "Pixel Gun 3D: PC Edition",
+      "exeCount": 1
+    },
+    {
+      "id": "501063306065346580",
+      "name": "pla_toon",
+      "exeCount": 1
+    },
+    {
+      "id": "1124360234652151908",
+      "name": "Project Warlock Arctic Attack",
+      "exeCount": 1
+    },
+    {
+      "id": "1124352899686871243",
+      "name": "Quèjī",
+      "exeCount": 1
+    },
+    {
+      "id": "1129504252381904987",
+      "name": "Resident Evil 3: Raccoon City Demo",
+      "exeCount": 1
+    },
+    {
+      "id": "443160369192632330",
+      "name": "Resident Evil 7: Biohazard",
+      "exeCount": 1
+    },
+    {
+      "id": "1170090042430075010",
+      "name": "RoboCop: Rogue City",
+      "exeCount": 1
+    },
+    {
+      "id": "1124355290863779850",
+      "name": "Roller Champions™",
+      "exeCount": 1
+    },
+    {
+      "id": "1124351761512157184",
+      "name": "Rounds",
+      "exeCount": 1
+    },
+    {
+      "id": "1124358821301735525",
+      "name": "Rune Factory 5",
+      "exeCount": 1
+    },
+    {
+      "id": "1391795973629415574",
+      "name": "Scary Teacher 3D",
+      "exeCount": 1
+    },
+    {
+      "id": "1161771169482014932",
+      "name": "Scribble It!",
+      "exeCount": 2
+    },
+    {
+      "id": "1124356197294813334",
+      "name": "Sea of Solitude",
+      "exeCount": 1
+    },
+    {
+      "id": "1124353615176421426",
+      "name": "Selene: Apoptosis",
+      "exeCount": 1
+    },
+    {
+      "id": "1124359341290565782",
+      "name": "Senran Kagura Bon Appétit!",
+      "exeCount": 1
+    },
+    {
+      "id": "1124354014314778634",
+      "name": "Shadows of Doubt",
+      "exeCount": 1
+    },
+    {
+      "id": "425441726736629760",
+      "name": "Shovel Knight",
+      "exeCount": 2
+    },
+    {
+      "id": "1124358304190185555",
+      "name": "Shovel Knight",
+      "exeCount": 1
+    },
+    {
+      "id": "1330250483696406528",
+      "name": "Sludge Life 2",
+      "exeCount": 1
+    },
+    {
+      "id": "1124353279615316059",
+      "name": "Sniper Fury",
+      "exeCount": 1
+    },
+    {
+      "id": "1124360012488257636",
+      "name": "Snowtopia: Ski Resort Builder",
+      "exeCount": 1
+    },
+    {
+      "id": "421858437039783936",
+      "name": "SoulWorker",
+      "exeCount": 1
+    },
+    {
+      "id": "505501322947199006",
+      "name": "SoulWorker",
+      "exeCount": 1
+    },
+    {
+      "id": "1124352946281398372",
+      "name": "Space Pirate Trainer",
+      "exeCount": 1
+    },
+    {
+      "id": "1124360441624285225",
+      "name": "Spaceship Looter",
+      "exeCount": 1
+    },
+    {
+      "id": "1269097438145155183",
+      "name": "Sparky Marky",
+      "exeCount": 1
+    },
+    {
+      "id": "1334665942537601145",
+      "name": "Spectre Divide",
+      "exeCount": 2
+    },
+    {
+      "id": "1358441169830281460",
+      "name": "Speed Stars",
+      "exeCount": 1
+    },
+    {
+      "id": "1402416860330201183",
+      "name": "Spellbreak",
+      "exeCount": 1
+    },
+    {
+      "id": "1383325126073782292",
+      "name": "SpyHunt",
+      "exeCount": 1
+    },
+    {
+      "id": "452295596917784577",
+      "name": "Star Citizen",
+      "exeCount": 1
+    },
+    {
+      "id": "1124358606201040947",
+      "name": "Star Wars: The Clone Wars - Republic Heroes",
+      "exeCount": 1
+    },
+    {
+      "id": "1183063100912574605",
+      "name": "SteamWorld Build",
+      "exeCount": 1
+    },
+    {
+      "id": "363408909962182683",
+      "name": "Stellaris",
+      "exeCount": 1
+    },
+    {
+      "id": "1273446085083271189",
+      "name": "Stray Cats in Cozy Town",
+      "exeCount": 1
+    },
+    {
+      "id": "1309337599235588226",
+      "name": "Strinova",
+      "exeCount": 1
+    },
+    {
+      "id": "1129505747529650206",
+      "name": "Summer: Life in the Countryside",
+      "exeCount": 1
+    },
+    {
+      "id": "451544150756556810",
+      "name": "SUPERHOT VR",
+      "exeCount": 1
+    },
+    {
+      "id": "504057675286315028",
+      "name": "Tales from the Borderlands",
+      "exeCount": 2
+    },
+    {
+      "id": "1400765041971822726",
+      "name": "Tales of Seikyu",
+      "exeCount": 1
+    },
+    {
+      "id": "356888577310851072",
+      "name": "Team Fortress 2",
+      "exeCount": 3
+    },
+    {
+      "id": "1466900963624353943",
+      "name": "Team Fortress 2 Classified",
+      "exeCount": 1
+    },
+    {
+      "id": "1200228630245159032",
+      "name": "TEKKEN 8",
+      "exeCount": 1
+    },
+    {
+      "id": "1124357003142246552",
+      "name": "The Anacrusis",
+      "exeCount": 1
+    },
+    {
+      "id": "1402416693933772830",
+      "name": "The Banner Saga 2",
+      "exeCount": 1
+    },
+    {
+      "id": "425454534907658240",
+      "name": "The Book of Unwritten Tales 2",
+      "exeCount": 1
+    },
+    {
+      "id": "1124359378733121646",
+      "name": "The Coin Game Demo",
+      "exeCount": 1
+    },
+    {
+      "id": "1443239971493515427",
+      "name": "The Legend of Heroes: Trails from Zero",
+      "exeCount": 1
+    },
+    {
+      "id": "1124357001678438522",
+      "name": "The Life and Suffering of Sir Brante — Chapter 1&2",
+      "exeCount": 1
+    },
+    {
+      "id": "1124355876891930814",
+      "name": "The Painscreek Killings",
+      "exeCount": 1
+    },
+    {
+      "id": "1124352147526537377",
+      "name": "The Room",
+      "exeCount": 1
+    },
+    {
+      "id": "1124358709137649796",
+      "name": "The Technomancer",
+      "exeCount": 1
+    },
+    {
+      "id": "1124353390835679272",
+      "name": "The Walking Dead: A New Frontier",
+      "exeCount": 1
+    },
+    {
+      "id": "492133608493023232",
+      "name": "The Walking Dead: The Final Season",
+      "exeCount": 1
+    },
+    {
+      "id": "1124356091891953727",
+      "name": "Thea 2: The Shattering",
+      "exeCount": 1
+    },
+    {
+      "id": "1124355324468543568",
+      "name": "Thief Simulator VR",
+      "exeCount": 1
+    },
+    {
+      "id": "460691329752629248",
+      "name": "Titan Souls",
+      "exeCount": 1
+    },
+    {
+      "id": "1124357991123144704",
+      "name": "TOEM",
+      "exeCount": 1
+    },
+    {
+      "id": "505505972899414046",
+      "name": "Tomoyo After: It's a Wonderful Life - Memorial Edition",
+      "exeCount": 1
+    },
+    {
+      "id": "1206630816692838514",
+      "name": "Toribash Next",
+      "exeCount": 1
+    },
+    {
+      "id": "1124359484106625054",
+      "name": "Tower 57",
+      "exeCount": 1
+    },
+    {
+      "id": "1124359040777080893",
+      "name": "Treasure Hunter Claire",
+      "exeCount": 1
+    },
+    {
+      "id": "1124354369794617365",
+      "name": "Trover Saves the Universe",
+      "exeCount": 1
+    },
+    {
+      "id": "1124355984425504778",
+      "name": "Truck World: Driving School",
+      "exeCount": 1
+    },
+    {
+      "id": "1124356395404374128",
+      "name": "Tvö",
+      "exeCount": 1
+    },
+    {
+      "id": "1124356671960010822",
+      "name": "Ultimate Admiral: Age of Sail",
+      "exeCount": 1
+    },
+    {
+      "id": "1124360121301094430",
+      "name": "Unboxing the Cryptic Killer",
+      "exeCount": 1
+    },
+    {
+      "id": "403373728290963478",
+      "name": "War Trigger 3",
+      "exeCount": 1
+    },
+    {
+      "id": "1129505453873831987",
+      "name": "War Trigger 3",
+      "exeCount": 1
+    },
+    {
+      "id": "1338630620129132676",
+      "name": "Withering Rooms",
+      "exeCount": 1
+    },
+    {
+      "id": "425441823754813455",
+      "name": "Wolcen: Lords of Mayhem",
+      "exeCount": 1
+    },
+    {
+      "id": "419272031960432651",
+      "name": "World of Tanks: Blitz",
+      "exeCount": 1
+    },
+    {
+      "id": "1124352726436954172",
+      "name": "Worms Clan Wars",
+      "exeCount": 1
+    },
+    {
+      "id": "1124357863536611380",
+      "name": "WWE 2K17",
+      "exeCount": 1
+    },
+    {
+      "id": "1124359694606155796",
+      "name": "Zelter",
+      "exeCount": 1
+    },
+    {
+      "id": "1124357444953460846",
+      "name": "Zetria",
+      "exeCount": 1
+    },
+    {
+      "id": "387375748262002710",
+      "name": "Zombidle: Remonstered",
+      "exeCount": 1
+    },
+    {
+      "id": "393178973129015328",
+      "name": "Zombidle: REMONSTERED",
+      "exeCount": 1
+    },
+    {
+      "id": "1124353496678940766",
+      "name": "Zup! X",
+      "exeCount": 1
+    },
+    {
+      "id": "505523904517898240",
+      "name": "Zwift",
+      "exeCount": 1
+    },
+    {
+      "id": "1124359673135517736",
+      "name": "유리세계",
+      "exeCount": 1
+    },
+    {
+      "id": "1124357137640996894",
+      "name": "프로젝트 랜타디: 멀티 대전 디펜스",
+      "exeCount": 1
+    },
+    {
+      "id": "1124359411297701959",
+      "name": "最後的克勞迪亞",
+      "exeCount": 1
+    },
+    {
+      "id": "1124359941709381782",
+      "name": "幻塔",
+      "exeCount": 1
+    },
+    {
+      "id": "1124359985200124026",
+      "name": "東方虹龍洞 ～ Unconnected Marketeers. Demo",
+      "exeCount": 1
+    }
+  ]
+}

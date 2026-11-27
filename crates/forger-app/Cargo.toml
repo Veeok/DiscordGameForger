@@ -1,0 +1,25 @@
+[package]
+name = "forger-app"
+description = "Discord Game Forger desktop application."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "DiscordGameForger"
+path = "src/main.rs"
+
+[dependencies]
+forger-core.workspace = true
+eframe.workspace = true
+log.workspace = true
+
+[build-dependencies]
+winresource.workspace = true
+
+[dev-dependencies]
+egui_kittest.workspace = true
+
+[lints]
+workspace = true

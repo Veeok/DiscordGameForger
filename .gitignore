@@ -1,0 +1,8 @@
+/target
+/dist
+/bin
+/logs
+.unlazy/
+.unlazy-hook-state.json
+.superpowers/
+*.pdb

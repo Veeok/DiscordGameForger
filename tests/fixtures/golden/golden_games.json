@@ -1,0 +1,3583 @@
+{
+  "count": 209,
+  "gamePath": "C:\\DGF\\app\\bin\\games",
+  "games": [
+    {
+      "id": "451539129973604352",
+      "name": "AdVenture Communist",
+      "detailsText": "Executable paths:\n - adventure-communist.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "adventure-communist.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "adventure-communist.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games",
+      "exePath": "C:\\DGF\\app\\bin\\games\\adventure-communist.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\adventure-communist.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games"
+    },
+    {
+      "id": "1124352833412681818",
+      "name": "Alice: Madness Returns",
+      "detailsText": "Executable paths:\n - win32/alicemadnessreturns.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "win32/alicemadnessreturns.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "win32/alicemadnessreturns.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\win32",
+      "exePath": "C:\\DGF\\app\\bin\\games\\win32\\alicemadnessreturns.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\win32\\alicemadnessreturns.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\win32"
+    },
+    {
+      "id": "1124357757500403852",
+      "name": "Alicemare",
+      "detailsText": "Executable paths:\n - alicemare/game.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "alicemare/game.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "alicemare/game.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\alicemare",
+      "exePath": "C:\\DGF\\app\\bin\\games\\alicemare\\game.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\alicemare\\game.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\alicemare"
+    },
+    {
+      "id": "1213636989765554177",
+      "name": "Alone in the Dark Prologue: Grace in the Dark",
+      "detailsText": "Executable paths:\n - win64/aitdprologue-win64-shipping.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "win64/aitdprologue-win64-shipping.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "win64/aitdprologue-win64-shipping.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\win64",
+      "exePath": "C:\\DGF\\app\\bin\\games\\win64\\aitdprologue-win64-shipping.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\win64\\aitdprologue-win64-shipping.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\win64"
+    },
+    {
+      "id": "451547323596537866",
+      "name": "America's Army: Proving Grounds",
+      "detailsText": "Executable paths:\n - aagame.exe\n - binaries/pbsvc_pg.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 2,
+      "win32Exes": [
+        "aagame.exe",
+        "binaries/pbsvc_pg.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "aagame.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games",
+      "exePath": "C:\\DGF\\app\\bin\\games\\aagame.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\aagame.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games"
+    },
+    {
+      "id": "1124353613590970388",
+      "name": "Animal Shelter Simulator",
+      "detailsText": "Executable paths:\n - animal shelter prologue/animal shelter.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "animal shelter prologue/animal shelter.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "animal shelter prologue/animal shelter.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\animal shelter prologue",
+      "exePath": "C:\\DGF\\app\\bin\\games\\animal shelter prologue\\animal shelter.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\animal shelter prologue\\animal shelter.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\animal shelter prologue"
+    },
+    {
+      "id": "1124355428734742579",
+      "name": "ANOTHER EDEN",
+      "detailsText": "Executable paths:\n - another eden/anothereden.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "another eden/anothereden.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "another eden/anothereden.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\another eden",
+      "exePath": "C:\\DGF\\app\\bin\\games\\another eden\\anothereden.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\another eden\\anothereden.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\another eden"
+    },
+    {
+      "id": "1369886594139553955",
+      "name": "Are You Smarter Than a 5th Grader?",
+      "detailsText": "Executable paths:\n - win64/fifthgrader-win64-shipping.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "win64/fifthgrader-win64-shipping.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "win64/fifthgrader-win64-shipping.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\win64",
+      "exePath": "C:\\DGF\\app\\bin\\games\\win64\\fifthgrader-win64-shipping.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\win64\\fifthgrader-win64-shipping.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\win64"
+    },
+    {
+      "id": "1124354942841401404",
+      "name": "Attack on Titan",
+      "detailsText": "Executable paths:\n - aot/aot.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "aot/aot.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "aot/aot.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\aot",
+      "exePath": "C:\\DGF\\app\\bin\\games\\aot\\aot.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\aot\\aot.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\aot"
+    },
+    {
+      "id": "1124356571741310976",
+      "name": "Beat Me! Puppetonia Tournament",
+      "detailsText": "Executable paths:\n - beat me! - puppetonia tournament/beat me - puppetonia tournament.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "beat me! - puppetonia tournament/beat me - puppetonia tournament.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "beat me! - puppetonia tournament/beat me - puppetonia tournament.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\beat me! - puppetonia tournament",
+      "exePath": "C:\\DGF\\app\\bin\\games\\beat me! - puppetonia tournament\\beat me - puppetonia tournament.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\beat me! - puppetonia tournament\\beat me - puppetonia tournament.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\beat me! - puppetonia tournament"
+    },
+    {
+      "id": "376180724291731472",
+      "name": "Bendy and the Ink Machine",
+      "detailsText": "Executable paths:\n - batim.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "batim.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "batim.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games",
+      "exePath": "C:\\DGF\\app\\bin\\games\\batim.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\batim.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games"
+    },
+    {
+      "id": "1124356428098977792",
+      "name": "Big Bang Empire",
+      "detailsText": "Executable paths:\n - big bang empire/big bang empire.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "big bang empire/big bang empire.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "big bang empire/big bang empire.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\big bang empire",
+      "exePath": "C:\\DGF\\app\\bin\\games\\big bang empire\\big bang empire.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\big bang empire\\big bang empire.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\big bang empire"
+    },
+    {
+      "id": "1124357109442687016",
+      "name": "Binary Domain",
+      "detailsText": "Executable paths:\n - binary domain/binarydomainconfiguration.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "binary domain/binarydomainconfiguration.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "binary domain/binarydomainconfiguration.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\binary domain",
+      "exePath": "C:\\DGF\\app\\bin\\games\\binary domain\\binarydomainconfiguration.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\binary domain\\binarydomainconfiguration.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\binary domain"
+    },
+    {
+      "id": "1124356775915831326",
+      "name": "Blair Witch",
+      "detailsText": "Executable paths:\n - win64/blairwitch-win64-shipping.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "win64/blairwitch-win64-shipping.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "win64/blairwitch-win64-shipping.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\win64",
+      "exePath": "C:\\DGF\\app\\bin\\games\\win64\\blairwitch-win64-shipping.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\win64\\blairwitch-win64-shipping.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\win64"
+    },
+    {
+      "id": "504768003469082655",
+      "name": "BlazBlue: Continuum Shift Extend",
+      "detailsText": "Executable paths:\n - bbcse.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "bbcse.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "bbcse.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games",
+      "exePath": "C:\\DGF\\app\\bin\\games\\bbcse.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\bbcse.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games"
+    },
+    {
+      "id": "1146247828658720768",
+      "name": "Bless Unleashed",
+      "detailsText": "Executable paths:\n - win64/bless.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "win64/bless.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "win64/bless.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\win64",
+      "exePath": "C:\\DGF\\app\\bin\\games\\win64\\bless.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\win64\\bless.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\win64"
+    },
+    {
+      "id": "496539411308216320",
+      "name": "Boid",
+      "detailsText": "Executable paths:\n - boid.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "boid.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "boid.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games",
+      "exePath": "C:\\DGF\\app\\bin\\games\\boid.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\boid.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games"
+    },
+    {
+      "id": "1402418366488248361",
+      "name": "Borderlands 3",
+      "detailsText": "Executable paths:\n - borderlands3.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "borderlands3.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "borderlands3.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games",
+      "exePath": "C:\\DGF\\app\\bin\\games\\borderlands3.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\borderlands3.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games"
+    },
+    {
+      "id": "1445867340012195900",
+      "name": "Catch Me If You Can",
+      "detailsText": "Executable paths:\n - catch me if you can/catchmeifyoucan.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "catch me if you can/catchmeifyoucan.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "catch me if you can/catchmeifyoucan.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\catch me if you can",
+      "exePath": "C:\\DGF\\app\\bin\\games\\catch me if you can\\catchmeifyoucan.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\catch me if you can\\catchmeifyoucan.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\catch me if you can"
+    },
+    {
+      "id": "1124353170890571796",
+      "name": "Caves of Qud",
+      "detailsText": "Executable paths:\n - caves of qud/coq.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "caves of qud/coq.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "caves of qud/coq.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\caves of qud",
+      "exePath": "C:\\DGF\\app\\bin\\games\\caves of qud\\coq.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\caves of qud\\coq.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\caves of qud"
+    },
+    {
+      "id": "1402418683510522006",
+      "name": "Chess2",
+      "detailsText": "Executable paths:\n",
+      "detailsMode": "no-win32-executables",
+      "win32ExeCount": 0,
+      "win32Exes": [],
+      "startStatus": "reject:no-windows-executable",
+      "selectedExe": null,
+      "fullDir": null,
+      "exePath": null,
+      "fullGamePath": null,
+      "fullExePath": null,
+      "safeGameDir": null
+    },
+    {
+      "id": "1349517399245717595",
+      "name": "Coloring Game 5",
+      "detailsText": "Executable paths:\n - coloring game 5/game.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "coloring game 5/game.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "coloring game 5/game.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\coloring game 5",
+      "exePath": "C:\\DGF\\app\\bin\\games\\coloring game 5\\game.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\coloring game 5\\game.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\coloring game 5"
+    },
+    {
+      "id": "1124360541943644261",
+      "name": "Conan the mighty pig",
+      "detailsText": "Executable paths:\n - conan the mighty pig/conan_the_mighty_pig1.0.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "conan the mighty pig/conan_the_mighty_pig1.0.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "conan the mighty pig/conan_the_mighty_pig1.0.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\conan the mighty pig",
+      "exePath": "C:\\DGF\\app\\bin\\games\\conan the mighty pig\\conan_the_mighty_pig1.0.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\conan the mighty pig\\conan_the_mighty_pig1.0.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\conan the mighty pig"
+    },
+    {
+      "id": "1124355051813617917",
+      "name": "Cyber Hook",
+      "detailsText": "Executable paths:\n - cyber hook/cyberhook.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "cyber hook/cyberhook.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "cyber hook/cyberhook.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\cyber hook",
+      "exePath": "C:\\DGF\\app\\bin\\games\\cyber hook\\cyberhook.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\cyber hook\\cyberhook.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\cyber hook"
+    },
+    {
+      "id": "1124352500561096724",
+      "name": "Deadswitch 3",
+      "detailsText": "Executable paths:\n - deadswitch 3/deadswitch3.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "deadswitch 3/deadswitch3.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "deadswitch 3/deadswitch3.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\deadswitch 3",
+      "exePath": "C:\\DGF\\app\\bin\\games\\deadswitch 3\\deadswitch3.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\deadswitch 3\\deadswitch3.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\deadswitch 3"
+    },
+    {
+      "id": "1124359255600939108",
+      "name": "Decay: The Mare",
+      "detailsText": "Executable paths:\n - decay - the mare/decay - the mare.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "decay - the mare/decay - the mare.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "decay - the mare/decay - the mare.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\decay - the mare",
+      "exePath": "C:\\DGF\\app\\bin\\games\\decay - the mare\\decay - the mare.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\decay - the mare\\decay - the mare.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\decay - the mare"
+    },
+    {
+      "id": "1314682894106497096",
+      "name": "Delta Force",
+      "detailsText": "Executable paths:\n - df_garena/deltaforceclient.exe\n - launcher/df_launcher_global.exe\n - deltaforceclient.exe\n - launcher/df_launcher.exe\n - win64/deltaforceclient-win64-shipping.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 5,
+      "win32Exes": [
+        "df_garena/deltaforceclient.exe",
+        "launcher/df_launcher_global.exe",
+        "deltaforceclient.exe",
+        "launcher/df_launcher.exe",
+        "win64/deltaforceclient-win64-shipping.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "df_garena/deltaforceclient.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\df_garena",
+      "exePath": "C:\\DGF\\app\\bin\\games\\df_garena\\deltaforceclient.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\df_garena\\deltaforceclient.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\df_garena"
+    },
+    {
+      "id": "1124359551416815707",
+      "name": "Desktop Dаnce",
+      "detailsText": "Executable paths:\n - desktop ricardo/desktopricardo.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "desktop ricardo/desktopricardo.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "desktop ricardo/desktopricardo.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\desktop ricardo",
+      "exePath": "C:\\DGF\\app\\bin\\games\\desktop ricardo\\desktopricardo.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\desktop ricardo\\desktopricardo.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\desktop ricardo"
+    },
+    {
+      "id": "1124359152983101619",
+      "name": "Dice Legacy",
+      "detailsText": "Executable paths:\n - win64/dicekingdom-win64-shipping.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "win64/dicekingdom-win64-shipping.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "win64/dicekingdom-win64-shipping.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\win64",
+      "exePath": "C:\\DGF\\app\\bin\\games\\win64\\dicekingdom-win64-shipping.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\win64\\dicekingdom-win64-shipping.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\win64"
+    },
+    {
+      "id": "1124359858204966963",
+      "name": "Dies Irae: Amantes Amentes",
+      "detailsText": "Executable paths:\n - dies irae ~amantes amentes~/malie.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "dies irae ~amantes amentes~/malie.exe"
+      ],
+      "startStatus": "reject:no-valid-executable-path",
+      "selectedExe": null,
+      "fullDir": null,
+      "exePath": null,
+      "fullGamePath": null,
+      "fullExePath": null,
+      "safeGameDir": null
+    },
+    {
+      "id": "1124355550268903464",
+      "name": "Dino Run DX",
+      "detailsText": "Executable paths:\n - dinorundx/dino run dx.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "dinorundx/dino run dx.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "dinorundx/dino run dx.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\dinorundx",
+      "exePath": "C:\\DGF\\app\\bin\\games\\dinorundx\\dino run dx.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\dinorundx\\dino run dx.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\dinorundx"
+    },
+    {
+      "id": "1124352034078994663",
+      "name": "DJMAX RESPECT V",
+      "detailsText": "Executable paths:\n - djmax respect v/djmax respect v.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "djmax respect v/djmax respect v.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "djmax respect v/djmax respect v.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\djmax respect v",
+      "exePath": "C:\\DGF\\app\\bin\\games\\djmax respect v\\djmax respect v.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\djmax respect v\\djmax respect v.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\djmax respect v"
+    },
+    {
+      "id": "1356387629226135693",
+      "name": "DOKAPON! Sword of Fury",
+      "detailsText": "Executable paths:\n - dokapon ~sword of fury~/dokapon! sword of fury.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "dokapon ~sword of fury~/dokapon! sword of fury.exe"
+      ],
+      "startStatus": "reject:no-valid-executable-path",
+      "selectedExe": null,
+      "fullDir": null,
+      "exePath": null,
+      "fullGamePath": null,
+      "fullExePath": null,
+      "safeGameDir": null
+    },
+    {
+      "id": "1284317750617051187",
+      "name": "Dollar",
+      "detailsText": "Executable paths:\n - dollar/dollar.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "dollar/dollar.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "dollar/dollar.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\dollar",
+      "exePath": "C:\\DGF\\app\\bin\\games\\dollar\\dollar.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\dollar\\dollar.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\dollar"
+    },
+    {
+      "id": "1402417029490938006",
+      "name": "Dota Underlords",
+      "detailsText": "Executable paths:\n - underlords.exe\n - win64/underlords.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 2,
+      "win32Exes": [
+        "underlords.exe",
+        "win64/underlords.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "underlords.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games",
+      "exePath": "C:\\DGF\\app\\bin\\games\\underlords.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\underlords.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games"
+    },
+    {
+      "id": "1129504954948788395",
+      "name": "Dragon Quest XI S: Echoes of an Elusive Age - Definitive Edition",
+      "detailsText": "Executable paths:\n - win64/dragon quest xi s.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "win64/dragon quest xi s.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "win64/dragon quest xi s.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\win64",
+      "exePath": "C:\\DGF\\app\\bin\\games\\win64\\dragon quest xi s.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\win64\\dragon quest xi s.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\win64"
+    },
+    {
+      "id": "1278655643485470731",
+      "name": "Draw",
+      "detailsText": "Executable paths:\n - draw/draw.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "draw/draw.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "draw/draw.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\draw",
+      "exePath": "C:\\DGF\\app\\bin\\games\\draw\\draw.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\draw\\draw.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\draw"
+    },
+    {
+      "id": "1124354608987385886",
+      "name": "DRIFTCE",
+      "detailsText": "Executable paths:\n - drift21/drift21.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "drift21/drift21.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "drift21/drift21.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\drift21",
+      "exePath": "C:\\DGF\\app\\bin\\games\\drift21\\drift21.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\drift21\\drift21.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\drift21"
+    },
+    {
+      "id": "1124354260033875988",
+      "name": "Dungeons & Dragons: Dark Alliance",
+      "detailsText": "Executable paths:\n - win64/darkalliance-win64-shipping.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "win64/darkalliance-win64-shipping.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "win64/darkalliance-win64-shipping.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\win64",
+      "exePath": "C:\\DGF\\app\\bin\\games\\win64\\darkalliance-win64-shipping.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\win64\\darkalliance-win64-shipping.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\win64"
+    },
+    {
+      "id": "1124359594525868103",
+      "name": "Dynasty Warriors 7: Xtreme Legends - Definitive Edition",
+      "detailsText": "Executable paths:\n - dynasty warriors 7 dx/sm6en.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "dynasty warriors 7 dx/sm6en.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "dynasty warriors 7 dx/sm6en.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\dynasty warriors 7 dx",
+      "exePath": "C:\\DGF\\app\\bin\\games\\dynasty warriors 7 dx\\sm6en.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\dynasty warriors 7 dx\\sm6en.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\dynasty warriors 7 dx"
+    },
+    {
+      "id": "1231439291259949177",
+      "name": "Egg RTX",
+      "detailsText": "Executable paths:\n - win64/egg-win64-shipping.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "win64/egg-win64-shipping.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "win64/egg-win64-shipping.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\win64",
+      "exePath": "C:\\DGF\\app\\bin\\games\\win64\\egg-win64-shipping.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\win64\\egg-win64-shipping.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\win64"
+    },
+    {
+      "id": "1124352268368629800",
+      "name": "Eraser",
+      "detailsText": "Executable paths:\n - eraser/eraser.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "eraser/eraser.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "eraser/eraser.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\eraser",
+      "exePath": "C:\\DGF\\app\\bin\\games\\eraser\\eraser.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\eraser\\eraser.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\eraser"
+    },
+    {
+      "id": "425437484735004682",
+      "name": "F.E.A.R.",
+      "detailsText": "Executable paths:\n - fearxp2/fearxp2.exe\n - fearxp.exe\n - fear.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 3,
+      "win32Exes": [
+        "fearxp2/fearxp2.exe",
+        "fearxp.exe",
+        "fear.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "fearxp2/fearxp2.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\fearxp2",
+      "exePath": "C:\\DGF\\app\\bin\\games\\fearxp2\\fearxp2.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\fearxp2\\fearxp2.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\fearxp2"
+    },
+    {
+      "id": "1124354493094580414",
+      "name": "FAITH: The Unholy Trinity",
+      "detailsText": "Executable paths:\n - faith/faith.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "faith/faith.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "faith/faith.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\faith",
+      "exePath": "C:\\DGF\\app\\bin\\games\\faith\\faith.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\faith\\faith.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\faith"
+    },
+    {
+      "id": "1312146099141869690",
+      "name": "Fallen: Makina and the City of Ruins",
+      "detailsText": "Executable paths:\n - fallen ~makina and the city of ruins~/nw.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "fallen ~makina and the city of ruins~/nw.exe"
+      ],
+      "startStatus": "reject:no-valid-executable-path",
+      "selectedExe": null,
+      "fullDir": null,
+      "exePath": null,
+      "fullGamePath": null,
+      "fullExePath": null,
+      "safeGameDir": null
+    },
+    {
+      "id": "1124355184995352689",
+      "name": "FarmD",
+      "detailsText": "Executable paths:\n - farmd/farmd.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "farmd/farmd.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "farmd/farmd.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\farmd",
+      "exePath": "C:\\DGF\\app\\bin\\games\\farmd\\farmd.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\farmd\\farmd.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\farmd"
+    },
+    {
+      "id": "363426921612181504",
+      "name": "Farming Simulator 17",
+      "detailsText": "Executable paths:\n - farmingsimulator2017game.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "farmingsimulator2017game.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "farmingsimulator2017game.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games",
+      "exePath": "C:\\DGF\\app\\bin\\games\\farmingsimulator2017game.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\farmingsimulator2017game.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games"
+    },
+    {
+      "id": "496740139633213490",
+      "name": "FIFA 15",
+      "detailsText": "Executable paths:\n - fifa15.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "fifa15.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "fifa15.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games",
+      "exePath": "C:\\DGF\\app\\bin\\games\\fifa15.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\fifa15.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games"
+    },
+    {
+      "id": "1124354829578424450",
+      "name": "Fire Pro Wrestling World",
+      "detailsText": "Executable paths:\n - fire prowrestling world/fireprowrestlingw.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "fire prowrestling world/fireprowrestlingw.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "fire prowrestling world/fireprowrestlingw.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\fire prowrestling world",
+      "exePath": "C:\\DGF\\app\\bin\\games\\fire prowrestling world\\fireprowrestlingw.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\fire prowrestling world\\fireprowrestlingw.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\fire prowrestling world"
+    },
+    {
+      "id": "1299236054536032347",
+      "name": "Five Hearts Under One Roof",
+      "detailsText": "Executable paths:\n - five hearts under one roof/milkgame.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "five hearts under one roof/milkgame.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "five hearts under one roof/milkgame.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\five hearts under one roof",
+      "exePath": "C:\\DGF\\app\\bin\\games\\five hearts under one roof\\milkgame.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\five hearts under one roof\\milkgame.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\five hearts under one roof"
+    },
+    {
+      "id": "1124357552776429680",
+      "name": "Forged Battalion",
+      "detailsText": "Executable paths:\n - forgedbattalion/clientg.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "forgedbattalion/clientg.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "forgedbattalion/clientg.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\forgedbattalion",
+      "exePath": "C:\\DGF\\app\\bin\\games\\forgedbattalion\\clientg.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\forgedbattalion\\clientg.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\forgedbattalion"
+    },
+    {
+      "id": "1236014477149732885",
+      "name": "FOUNDRY",
+      "detailsText": "Executable paths:\n - foundry/foundry.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "foundry/foundry.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "foundry/foundry.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\foundry",
+      "exePath": "C:\\DGF\\app\\bin\\games\\foundry\\foundry.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\foundry\\foundry.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\foundry"
+    },
+    {
+      "id": "1124351896166076496",
+      "name": "Fuck Putin",
+      "detailsText": "Executable paths:\n - win64/fp-win64-shipping.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "win64/fp-win64-shipping.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "win64/fp-win64-shipping.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\win64",
+      "exePath": "C:\\DGF\\app\\bin\\games\\win64\\fp-win64-shipping.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\win64\\fp-win64-shipping.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\win64"
+    },
+    {
+      "id": "1325584672138334268",
+      "name": "Furry Shades of Gay 3: Still Gayer",
+      "detailsText": "Executable paths:\n - furry shades of gay 3/shades of gay 3.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "furry shades of gay 3/shades of gay 3.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "furry shades of gay 3/shades of gay 3.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\furry shades of gay 3",
+      "exePath": "C:\\DGF\\app\\bin\\games\\furry shades of gay 3\\shades of gay 3.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\furry shades of gay 3\\shades of gay 3.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\furry shades of gay 3"
+    },
+    {
+      "id": "356879032584896512",
+      "name": "Garry's Mod",
+      "detailsText": "Executable paths:\n - >hl2.exe\n - win64/gmod.exe\n - bin/gmad.exe\n - garrysmod/hl2.exe\n - hl2.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 5,
+      "win32Exes": [
+        ">hl2.exe",
+        "win64/gmod.exe",
+        "bin/gmad.exe",
+        "garrysmod/hl2.exe",
+        "hl2.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "win64/gmod.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\win64",
+      "exePath": "C:\\DGF\\app\\bin\\games\\win64\\gmod.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\win64\\gmod.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\win64"
+    },
+    {
+      "id": "1124356318690562188",
+      "name": "GemCraft: Frostborn Wrath",
+      "detailsText": "Executable paths:\n - gemcraft frostborn wrath/gemcraft frostborn wrath.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "gemcraft frostborn wrath/gemcraft frostborn wrath.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "gemcraft frostborn wrath/gemcraft frostborn wrath.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\gemcraft frostborn wrath",
+      "exePath": "C:\\DGF\\app\\bin\\games\\gemcraft frostborn wrath\\gemcraft frostborn wrath.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\gemcraft frostborn wrath\\gemcraft frostborn wrath.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\gemcraft frostborn wrath"
+    },
+    {
+      "id": "1374809035882102965",
+      "name": "Golden Lap",
+      "detailsText": "Executable paths:\n - golden lap/goldenlap.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "golden lap/goldenlap.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "golden lap/goldenlap.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\golden lap",
+      "exePath": "C:\\DGF\\app\\bin\\games\\golden lap\\goldenlap.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\golden lap\\goldenlap.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\golden lap"
+    },
+    {
+      "id": "1129504644759035934",
+      "name": "Granblue Fantasy: Versus",
+      "detailsText": "Executable paths:\n - win64/gbvs-win64-shipping.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "win64/gbvs-win64-shipping.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "win64/gbvs-win64-shipping.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\win64",
+      "exePath": "C:\\DGF\\app\\bin\\games\\win64\\gbvs-win64-shipping.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\win64\\gbvs-win64-shipping.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\win64"
+    },
+    {
+      "id": "470282452674412564",
+      "name": "Guild Wars: Reforged",
+      "detailsText": "Executable paths:\n - gw.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "gw.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "gw.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games",
+      "exePath": "C:\\DGF\\app\\bin\\games\\gw.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\gw.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games"
+    },
+    {
+      "id": "385537545276096522",
+      "name": "H1Z1",
+      "detailsText": "Executable paths:\n - h1z1/h1z1_be.exe\n - h1z1/h1z1.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 2,
+      "win32Exes": [
+        "h1z1/h1z1_be.exe",
+        "h1z1/h1z1.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "h1z1/h1z1_be.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\h1z1",
+      "exePath": "C:\\DGF\\app\\bin\\games\\h1z1\\h1z1_be.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\h1z1\\h1z1_be.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\h1z1"
+    },
+    {
+      "id": "1124355989806792724",
+      "name": "H1Z1",
+      "detailsText": "Executable paths:\n - h1z1 king of the kill test server/h1z1_be.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "h1z1 king of the kill test server/h1z1_be.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "h1z1 king of the kill test server/h1z1_be.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\h1z1 king of the kill test server",
+      "exePath": "C:\\DGF\\app\\bin\\games\\h1z1 king of the kill test server\\h1z1_be.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\h1z1 king of the kill test server\\h1z1_be.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\h1z1 king of the kill test server"
+    },
+    {
+      "id": "359510373361254400",
+      "name": "Half-Life 2",
+      "detailsText": "Executable paths:\n - >hl2.exe\n - hl2hl2.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 2,
+      "win32Exes": [
+        ">hl2.exe",
+        "hl2hl2.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "hl2hl2.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games",
+      "exePath": "C:\\DGF\\app\\bin\\games\\hl2hl2.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\hl2hl2.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games"
+    },
+    {
+      "id": "1252759796688621632",
+      "name": "Hellbreach: Vegas",
+      "detailsText": "Executable paths:\n - win64/testing-win64-shipping.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "win64/testing-win64-shipping.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "win64/testing-win64-shipping.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\win64",
+      "exePath": "C:\\DGF\\app\\bin\\games\\win64\\testing-win64-shipping.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\win64\\testing-win64-shipping.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\win64"
+    },
+    {
+      "id": "426526773694431233",
+      "name": "Hero Siege",
+      "detailsText": "Executable paths:\n - hero_siege.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "hero_siege.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "hero_siege.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games",
+      "exePath": "C:\\DGF\\app\\bin\\games\\hero_siege.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\hero_siege.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games"
+    },
+    {
+      "id": "1218936905526411384",
+      "name": "Hodgepodge Hunch",
+      "detailsText": "Executable paths:\n - hodgepodge_hunch/herowolf.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "hodgepodge_hunch/herowolf.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "hodgepodge_hunch/herowolf.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\hodgepodge_hunch",
+      "exePath": "C:\\DGF\\app\\bin\\games\\hodgepodge_hunch\\herowolf.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\hodgepodge_hunch\\herowolf.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\hodgepodge_hunch"
+    },
+    {
+      "id": "1263495618525925426",
+      "name": "Hoversteppers: Zone 1",
+      "detailsText": "Executable paths:\n - hoversteppers zone 1/hoversteppers.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "hoversteppers zone 1/hoversteppers.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "hoversteppers zone 1/hoversteppers.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\hoversteppers zone 1",
+      "exePath": "C:\\DGF\\app\\bin\\games\\hoversteppers zone 1\\hoversteppers.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\hoversteppers zone 1\\hoversteppers.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\hoversteppers zone 1"
+    },
+    {
+      "id": "1124360334967320648",
+      "name": "Hyperbolica",
+      "detailsText": "Executable paths:\n - hyperbolica/hyperbolica.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "hyperbolica/hyperbolica.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "hyperbolica/hyperbolica.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\hyperbolica",
+      "exePath": "C:\\DGF\\app\\bin\\games\\hyperbolica\\hyperbolica.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\hyperbolica\\hyperbolica.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\hyperbolica"
+    },
+    {
+      "id": "1124353774673211402",
+      "name": "Idle Research",
+      "detailsText": "Executable paths:\n - idle research/idle research.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "idle research/idle research.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "idle research/idle research.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\idle research",
+      "exePath": "C:\\DGF\\app\\bin\\games\\idle research\\idle research.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\idle research\\idle research.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\idle research"
+    },
+    {
+      "id": "1124356895721930904",
+      "name": "Idle Wasteland",
+      "detailsText": "Executable paths:\n - idle wasteland/idle wasteland.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "idle wasteland/idle wasteland.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "idle wasteland/idle wasteland.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\idle wasteland",
+      "exePath": "C:\\DGF\\app\\bin\\games\\idle wasteland\\idle wasteland.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\idle wasteland\\idle wasteland.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\idle wasteland"
+    },
+    {
+      "id": "1257335013104418836",
+      "name": "IN HEAT: Lustful Nights",
+      "detailsText": "Executable paths:\n - in heat/in heat.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "in heat/in heat.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "in heat/in heat.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\in heat",
+      "exePath": "C:\\DGF\\app\\bin\\games\\in heat\\in heat.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\in heat\\in heat.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\in heat"
+    },
+    {
+      "id": "1124359897614659665",
+      "name": "Interactive Horror Stories",
+      "detailsText": "Executable paths:\n - interactive horror stories/interactive horror stories.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "interactive horror stories/interactive horror stories.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "interactive horror stories/interactive horror stories.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\interactive horror stories",
+      "exePath": "C:\\DGF\\app\\bin\\games\\interactive horror stories\\interactive horror stories.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\interactive horror stories\\interactive horror stories.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\interactive horror stories"
+    },
+    {
+      "id": "1124359300542906418",
+      "name": "IRMÃO Grande & Brasileiro 2",
+      "detailsText": "Executable paths:\n - igeb2/igeb2.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "igeb2/igeb2.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "igeb2/igeb2.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\igeb2",
+      "exePath": "C:\\DGF\\app\\bin\\games\\igeb2\\igeb2.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\igeb2\\igeb2.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\igeb2"
+    },
+    {
+      "id": "1124358932157181952",
+      "name": "Iron Marines",
+      "detailsText": "Executable paths:\n - iron marines/ironmarines.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "iron marines/ironmarines.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "iron marines/ironmarines.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\iron marines",
+      "exePath": "C:\\DGF\\app\\bin\\games\\iron marines\\ironmarines.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\iron marines\\ironmarines.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\iron marines"
+    },
+    {
+      "id": "1396115015861272707",
+      "name": "Islets",
+      "detailsText": "Executable paths:\n - islets/islets.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "islets/islets.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "islets/islets.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\islets",
+      "exePath": "C:\\DGF\\app\\bin\\games\\islets\\islets.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\islets\\islets.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\islets"
+    },
+    {
+      "id": "1124358092872765450",
+      "name": "Kawaii Neko Girls 2",
+      "detailsText": "Executable paths:\n - kawaii neko girls 2/kawaii neko girls 2.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "kawaii neko girls 2/kawaii neko girls 2.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "kawaii neko girls 2/kawaii neko girls 2.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\kawaii neko girls 2",
+      "exePath": "C:\\DGF\\app\\bin\\games\\kawaii neko girls 2\\kawaii neko girls 2.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\kawaii neko girls 2\\kawaii neko girls 2.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\kawaii neko girls 2"
+    },
+    {
+      "id": "1124357342394335324",
+      "name": "Kill la Kill: If",
+      "detailsText": "Executable paths:\n - kill la kill -if/killlakill_if.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "kill la kill -if/killlakill_if.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "kill la kill -if/killlakill_if.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\kill la kill -if",
+      "exePath": "C:\\DGF\\app\\bin\\games\\kill la kill -if\\killlakill_if.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\kill la kill -if\\killlakill_if.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\kill la kill -if"
+    },
+    {
+      "id": "1378387773391765616",
+      "name": "Kitchen Wars: Appetiser",
+      "detailsText": "Executable paths:\n - kitchenwarsappetizer/kitchen wars.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "kitchenwarsappetizer/kitchen wars.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "kitchenwarsappetizer/kitchen wars.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\kitchenwarsappetizer",
+      "exePath": "C:\\DGF\\app\\bin\\games\\kitchenwarsappetizer\\kitchen wars.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\kitchenwarsappetizer\\kitchen wars.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\kitchenwarsappetizer"
+    },
+    {
+      "id": "1124355763607973888",
+      "name": "Last Cloudia",
+      "detailsText": "Executable paths:\n - last cloudia/lastcloudia.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "last cloudia/lastcloudia.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "last cloudia/lastcloudia.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\last cloudia",
+      "exePath": "C:\\DGF\\app\\bin\\games\\last cloudia\\lastcloudia.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\last cloudia\\lastcloudia.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\last cloudia"
+    },
+    {
+      "id": "356954277803065354",
+      "name": "Left 4 Dead 2",
+      "detailsText": "Executable paths:\n - left4dead2.exe\n - bin/l4d2_workshop_manager.exe\n - left 4 dead 2/left4dead2.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 3,
+      "win32Exes": [
+        "left4dead2.exe",
+        "bin/l4d2_workshop_manager.exe",
+        "left 4 dead 2/left4dead2.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "left4dead2.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games",
+      "exePath": "C:\\DGF\\app\\bin\\games\\left4dead2.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\left4dead2.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games"
+    },
+    {
+      "id": "1248043106939703347",
+      "name": "Legend of Edda",
+      "detailsText": "Executable paths:\n - legend of edda pegasus/launcher.exe\n - legend of edda pegasus/client.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 2,
+      "win32Exes": [
+        "legend of edda pegasus/launcher.exe",
+        "legend of edda pegasus/client.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "legend of edda pegasus/launcher.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\legend of edda pegasus",
+      "exePath": "C:\\DGF\\app\\bin\\games\\legend of edda pegasus\\launcher.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\legend of edda pegasus\\launcher.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\legend of edda pegasus"
+    },
+    {
+      "id": "505256510453186560",
+      "name": "Let It Die",
+      "detailsText": "Executable paths:\n - brggame-steam.exe\n - win64/brggame-steam.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 2,
+      "win32Exes": [
+        "brggame-steam.exe",
+        "win64/brggame-steam.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "brggame-steam.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games",
+      "exePath": "C:\\DGF\\app\\bin\\games\\brggame-steam.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\brggame-steam.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games"
+    },
+    {
+      "id": "484572816977428490",
+      "name": "LISA: The Painful",
+      "detailsText": "Executable paths:\n - lisa.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "lisa.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "lisa.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games",
+      "exePath": "C:\\DGF\\app\\bin\\games\\lisa.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\lisa.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games"
+    },
+    {
+      "id": "1124358297487687800",
+      "name": "Lonely Mountains: Downhill Demo",
+      "detailsText": "Executable paths:\n - lonely mountains downhill - demo/lmd_demo_win_x64.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "lonely mountains downhill - demo/lmd_demo_win_x64.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "lonely mountains downhill - demo/lmd_demo_win_x64.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\lonely mountains downhill - demo",
+      "exePath": "C:\\DGF\\app\\bin\\games\\lonely mountains downhill - demo\\lmd_demo_win_x64.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\lonely mountains downhill - demo\\lmd_demo_win_x64.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\lonely mountains downhill - demo"
+    },
+    {
+      "id": "1124357653200654336",
+      "name": "Low Magic Age",
+      "detailsText": "Executable paths:\n - lowmagicage/low_magic_age.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "lowmagicage/low_magic_age.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "lowmagicage/low_magic_age.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\lowmagicage",
+      "exePath": "C:\\DGF\\app\\bin\\games\\lowmagicage\\low_magic_age.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\lowmagicage\\low_magic_age.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\lowmagicage"
+    },
+    {
+      "id": "1387069831546798120",
+      "name": "Luna's Fishing Garden",
+      "detailsText": "Executable paths:\n - luna's fishing garden/fishinggarden.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "luna's fishing garden/fishinggarden.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "luna's fishing garden/fishinggarden.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\luna's fishing garden",
+      "exePath": "C:\\DGF\\app\\bin\\games\\luna's fishing garden\\fishinggarden.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\luna's fishing garden\\fishinggarden.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\luna's fishing garden"
+    },
+    {
+      "id": "1320435727615393812",
+      "name": "Mash Box",
+      "detailsText": "Executable paths:\n - mash box/mash box.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "mash box/mash box.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "mash box/mash box.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\mash box",
+      "exePath": "C:\\DGF\\app\\bin\\games\\mash box\\mash box.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\mash box\\mash box.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\mash box"
+    },
+    {
+      "id": "1403588681792753664",
+      "name": "Mean Beans",
+      "detailsText": "Executable paths:\n - mean beans/mean beans.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "mean beans/mean beans.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "mean beans/mean beans.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\mean beans",
+      "exePath": "C:\\DGF\\app\\bin\\games\\mean beans\\mean beans.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\mean beans\\mean beans.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\mean beans"
+    },
+    {
+      "id": "1129505232502669322",
+      "name": "Mega Man X Legacy Collection 2",
+      "detailsText": "Executable paths:\n - mega man x legacy collection 2/rxc2.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "mega man x legacy collection 2/rxc2.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "mega man x legacy collection 2/rxc2.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\mega man x legacy collection 2",
+      "exePath": "C:\\DGF\\app\\bin\\games\\mega man x legacy collection 2\\rxc2.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\mega man x legacy collection 2\\rxc2.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\mega man x legacy collection 2"
+    },
+    {
+      "id": "1192256095222251620",
+      "name": "Mega Man Zero/ZX: Legacy Collection",
+      "detailsText": "Executable paths:\n - mzzxlc/mzzxlc.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "mzzxlc/mzzxlc.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "mzzxlc/mzzxlc.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\mzzxlc",
+      "exePath": "C:\\DGF\\app\\bin\\games\\mzzxlc\\mzzxlc.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\mzzxlc\\mzzxlc.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\mzzxlc"
+    },
+    {
+      "id": "1124354145936232541",
+      "name": "Megaquarium",
+      "detailsText": "Executable paths:\n - megaquarium/megaquarium.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "megaquarium/megaquarium.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "megaquarium/megaquarium.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\megaquarium",
+      "exePath": "C:\\DGF\\app\\bin\\games\\megaquarium\\megaquarium.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\megaquarium\\megaquarium.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\megaquarium"
+    },
+    {
+      "id": "1294162617006297148",
+      "name": "Metaphor: ReFantazio",
+      "detailsText": "Executable paths:\n - metaphor/metaphor.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "metaphor/metaphor.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "metaphor/metaphor.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\metaphor",
+      "exePath": "C:\\DGF\\app\\bin\\games\\metaphor\\metaphor.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\metaphor\\metaphor.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\metaphor"
+    },
+    {
+      "id": "425458328278401044",
+      "name": "Metro Redux",
+      "detailsText": "Executable paths:\n - metro 2033 redux/metro.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "metro 2033 redux/metro.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "metro 2033 redux/metro.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\metro 2033 redux",
+      "exePath": "C:\\DGF\\app\\bin\\games\\metro 2033 redux\\metro.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\metro 2033 redux\\metro.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\metro 2033 redux"
+    },
+    {
+      "id": "1124359798557782128",
+      "name": "Mewnbase",
+      "detailsText": "Executable paths:\n - mewnbase/mewnbase.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "mewnbase/mewnbase.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "mewnbase/mewnbase.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\mewnbase",
+      "exePath": "C:\\DGF\\app\\bin\\games\\mewnbase\\mewnbase.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\mewnbase\\mewnbase.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\mewnbase"
+    },
+    {
+      "id": "1344368450386002001",
+      "name": "MILFs of Sunville - Season 2",
+      "detailsText": "Executable paths:\n - milfs of sunville season 2/milfsofsunville2.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "milfs of sunville season 2/milfsofsunville2.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "milfs of sunville season 2/milfsofsunville2.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\milfs of sunville season 2",
+      "exePath": "C:\\DGF\\app\\bin\\games\\milfs of sunville season 2\\milfsofsunville2.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\milfs of sunville season 2\\milfsofsunville2.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\milfs of sunville season 2"
+    },
+    {
+      "id": "1402418491272986635",
+      "name": "Minecraft",
+      "detailsText": "Executable paths:\n - minecraft.windows.exe\n - minecraft/runtime/jre-x64/1.8.0_25/bin/javaw.exe\n - >javaw.exe\n - content/minecraft.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 4,
+      "win32Exes": [
+        "minecraft.windows.exe",
+        "minecraft/runtime/jre-x64/1.8.0_25/bin/javaw.exe",
+        ">javaw.exe",
+        "content/minecraft.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "minecraft.windows.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games",
+      "exePath": "C:\\DGF\\app\\bin\\games\\minecraft.windows.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\minecraft.windows.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games"
+    },
+    {
+      "id": "1242386422485225472",
+      "name": "Mini Airways: Prologue",
+      "detailsText": "Executable paths:\n - mini airways prologue/miniairways.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "mini airways prologue/miniairways.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "mini airways prologue/miniairways.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\mini airways prologue",
+      "exePath": "C:\\DGF\\app\\bin\\games\\mini airways prologue\\miniairways.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\mini airways prologue\\miniairways.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\mini airways prologue"
+    },
+    {
+      "id": "1124358197138964573",
+      "name": "Miss Neko 3",
+      "detailsText": "Executable paths:\n - miss neko 3/miss neko 3.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "miss neko 3/miss neko 3.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "miss neko 3/miss neko 3.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\miss neko 3",
+      "exePath": "C:\\DGF\\app\\bin\\games\\miss neko 3\\miss neko 3.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\miss neko 3\\miss neko 3.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\miss neko 3"
+    },
+    {
+      "id": "1124352137330184192",
+      "name": "missed messages.",
+      "detailsText": "Executable paths:\n - missedmessageswindows/missed messages..exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "missedmessageswindows/missed messages..exe"
+      ],
+      "startStatus": "reject:no-valid-executable-path",
+      "selectedExe": null,
+      "fullDir": null,
+      "exePath": null,
+      "fullGamePath": null,
+      "fullExePath": null,
+      "safeGameDir": null
+    },
+    {
+      "id": "1134833229036257280",
+      "name": "MISTOVER",
+      "detailsText": "Executable paths:\n - mistover demo/mistover demo.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "mistover demo/mistover demo.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "mistover demo/mistover demo.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\mistover demo",
+      "exePath": "C:\\DGF\\app\\bin\\games\\mistover demo\\mistover demo.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\mistover demo\\mistover demo.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\mistover demo"
+    },
+    {
+      "id": "1124357223347408957",
+      "name": "Mod&Play",
+      "detailsText": "Executable paths:\n - win64/modandplay-win64-shipping.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "win64/modandplay-win64-shipping.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "win64/modandplay-win64-shipping.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\win64",
+      "exePath": "C:\\DGF\\app\\bin\\games\\win64\\modandplay-win64-shipping.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\win64\\modandplay-win64-shipping.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\win64"
+    },
+    {
+      "id": "1124358505697132595",
+      "name": "Mojo XXX",
+      "detailsText": "Executable paths:\n - mojo xxx/game.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "mojo xxx/game.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "mojo xxx/game.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\mojo xxx",
+      "exePath": "C:\\DGF\\app\\bin\\games\\mojo xxx\\game.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\mojo xxx\\game.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\mojo xxx"
+    },
+    {
+      "id": "1022248949865791588",
+      "name": "Monster Hunter Rise",
+      "detailsText": "Executable paths:\n - monsterhunterrise/monsterhunterrise.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "monsterhunterrise/monsterhunterrise.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "monsterhunterrise/monsterhunterrise.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\monsterhunterrise",
+      "exePath": "C:\\DGF\\app\\bin\\games\\monsterhunterrise\\monsterhunterrise.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\monsterhunterrise\\monsterhunterrise.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\monsterhunterrise"
+    },
+    {
+      "id": "1124352384089477210",
+      "name": "Monster Prom 2: Monster Camp",
+      "detailsText": "Executable paths:\n - monster prom 2 - monster camp/monstercamp.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "monster prom 2 - monster camp/monstercamp.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "monster prom 2 - monster camp/monstercamp.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\monster prom 2 - monster camp",
+      "exePath": "C:\\DGF\\app\\bin\\games\\monster prom 2 - monster camp\\monstercamp.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\monster prom 2 - monster camp\\monstercamp.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\monster prom 2 - monster camp"
+    },
+    {
+      "id": "1124353053970157578",
+      "name": "Mortal Kombat 11",
+      "detailsText": "Executable paths:\n - retail/mk11_dx12.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "retail/mk11_dx12.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "retail/mk11_dx12.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\retail",
+      "exePath": "C:\\DGF\\app\\bin\\games\\retail\\mk11_dx12.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\retail\\mk11_dx12.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\retail"
+    },
+    {
+      "id": "1163956401874403438",
+      "name": "Mount & Blade II: Bannerlord",
+      "detailsText": "Executable paths:\n - win64_shipping_client/bannerlord.exe\n - win64_shipping_client/taleworlds.mountandblade.launcher.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 2,
+      "win32Exes": [
+        "win64_shipping_client/bannerlord.exe",
+        "win64_shipping_client/taleworlds.mountandblade.launcher.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "win64_shipping_client/bannerlord.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\win64_shipping_client",
+      "exePath": "C:\\DGF\\app\\bin\\games\\win64_shipping_client\\bannerlord.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\win64_shipping_client\\bannerlord.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\win64_shipping_client"
+    },
+    {
+      "id": "1124360645744283699",
+      "name": "MXGP2: The Official Motocross Videogame",
+      "detailsText": "Executable paths:\n - mxgp2 - the official motocross videogame/mxgp_2x64.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "mxgp2 - the official motocross videogame/mxgp_2x64.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "mxgp2 - the official motocross videogame/mxgp_2x64.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\mxgp2 - the official motocross videogame",
+      "exePath": "C:\\DGF\\app\\bin\\games\\mxgp2 - the official motocross videogame\\mxgp_2x64.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\mxgp2 - the official motocross videogame\\mxgp_2x64.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\mxgp2 - the official motocross videogame"
+    },
+    {
+      "id": "1129986104561512598",
+      "name": "Mythgard",
+      "detailsText": "Executable paths:\n - mythgard/mythgard.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "mythgard/mythgard.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "mythgard/mythgard.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\mythgard",
+      "exePath": "C:\\DGF\\app\\bin\\games\\mythgard\\mythgard.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\mythgard\\mythgard.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\mythgard"
+    },
+    {
+      "id": "497121061339529226",
+      "name": "Nekojishi",
+      "detailsText": "Executable paths:\n - nekojishi.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "nekojishi.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "nekojishi.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games",
+      "exePath": "C:\\DGF\\app\\bin\\games\\nekojishi.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\nekojishi.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games"
+    },
+    {
+      "id": "1363106914203996240",
+      "name": "New Day",
+      "detailsText": "Executable paths:\n - new day/new day.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "new day/new day.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "new day/new day.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\new day",
+      "exePath": "C:\\DGF\\app\\bin\\games\\new day\\new day.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\new day\\new day.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\new day"
+    },
+    {
+      "id": "1124354720983695471",
+      "name": "Nine Sols Demo",
+      "detailsText": "Executable paths:\n - nine sols demo/ninesols.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "nine sols demo/ninesols.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "nine sols demo/ninesols.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\nine sols demo",
+      "exePath": "C:\\DGF\\app\\bin\\games\\nine sols demo\\ninesols.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\nine sols demo\\ninesols.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\nine sols demo"
+    },
+    {
+      "id": "1129505620144431184",
+      "name": "Norland: Story Generating Strategy Demo",
+      "detailsText": "Executable paths:\n - norland - story generating strategy - demo/norland.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "norland - story generating strategy - demo/norland.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "norland - story generating strategy - demo/norland.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\norland - story generating strategy - demo",
+      "exePath": "C:\\DGF\\app\\bin\\games\\norland - story generating strategy - demo\\norland.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\norland - story generating strategy - demo\\norland.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\norland - story generating strategy - demo"
+    },
+    {
+      "id": "1470616226995765409",
+      "name": "NTE: Neverness to Everness",
+      "detailsText": "Executable paths:\n - htgame.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "htgame.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "htgame.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games",
+      "exePath": "C:\\DGF\\app\\bin\\games\\htgame.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\htgame.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games"
+    },
+    {
+      "id": "1124357766006456470",
+      "name": "Oh...Sir! The Hollywood Roast",
+      "detailsText": "Executable paths:\n - oh...sir! the hollywood roast/ohsirthr.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "oh...sir! the hollywood roast/ohsirthr.exe"
+      ],
+      "startStatus": "reject:no-valid-executable-path",
+      "selectedExe": null,
+      "fullDir": null,
+      "exePath": null,
+      "fullGamePath": null,
+      "fullExePath": null,
+      "safeGameDir": null
+    },
+    {
+      "id": "503362822957432832",
+      "name": "Oh...Sir!! The Insult Simulator",
+      "detailsText": "Executable paths:\n - oh...sir! the insult simulator/ohsir.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "oh...sir! the insult simulator/ohsir.exe"
+      ],
+      "startStatus": "reject:no-valid-executable-path",
+      "selectedExe": null,
+      "fullDir": null,
+      "exePath": null,
+      "fullGamePath": null,
+      "fullExePath": null,
+      "safeGameDir": null
+    },
+    {
+      "id": "1124358405402931210",
+      "name": "OneBit Adventure",
+      "detailsText": "Executable paths:\n - onebit adventure/onebit adventure.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "onebit adventure/onebit adventure.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "onebit adventure/onebit adventure.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\onebit adventure",
+      "exePath": "C:\\DGF\\app\\bin\\games\\onebit adventure\\onebit adventure.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\onebit adventure\\onebit adventure.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\onebit adventure"
+    },
+    {
+      "id": "1289270391524556921",
+      "name": "Only Up!",
+      "detailsText": "Executable paths:\n - win64/advancedlocomotionsystemv-win64-shipping.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "win64/advancedlocomotionsystemv-win64-shipping.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "win64/advancedlocomotionsystemv-win64-shipping.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\win64",
+      "exePath": "C:\\DGF\\app\\bin\\games\\win64\\advancedlocomotionsystemv-win64-shipping.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\win64\\advancedlocomotionsystemv-win64-shipping.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\win64"
+    },
+    {
+      "id": "1124352613983473684",
+      "name": "Operation: Tango - Demo",
+      "detailsText": "Executable paths:\n - operation tango - demo/operation tango.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "operation tango - demo/operation tango.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "operation tango - demo/operation tango.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\operation tango - demo",
+      "exePath": "C:\\DGF\\app\\bin\\games\\operation tango - demo\\operation tango.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\operation tango - demo\\operation tango.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\operation tango - demo"
+    },
+    {
+      "id": "1175480599239204874",
+      "name": "OTXO",
+      "detailsText": "Executable paths:\n - otxo/otxo_release.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "otxo/otxo_release.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "otxo/otxo_release.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\otxo",
+      "exePath": "C:\\DGF\\app\\bin\\games\\otxo\\otxo_release.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\otxo\\otxo_release.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\otxo"
+    },
+    {
+      "id": "1304475991455961109",
+      "name": "Our Adventurer Guild",
+      "detailsText": "Executable paths:\n - our adventurer guild/our adventuring guild.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "our adventurer guild/our adventuring guild.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "our adventurer guild/our adventuring guild.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\our adventurer guild",
+      "exePath": "C:\\DGF\\app\\bin\\games\\our adventurer guild\\our adventuring guild.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\our adventurer guild\\our adventuring guild.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\our adventurer guild"
+    },
+    {
+      "id": "1124355660793004132",
+      "name": "Out of the Park Baseball 22",
+      "detailsText": "Executable paths:\n - out of the park baseball 22/ootp22_x64.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "out of the park baseball 22/ootp22_x64.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "out of the park baseball 22/ootp22_x64.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\out of the park baseball 22",
+      "exePath": "C:\\DGF\\app\\bin\\games\\out of the park baseball 22\\ootp22_x64.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\out of the park baseball 22\\ootp22_x64.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\out of the park baseball 22"
+    },
+    {
+      "id": "356875221078245376",
+      "name": "Overwatch",
+      "detailsText": "Executable paths:\n - overwatch.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "overwatch.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "overwatch.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games",
+      "exePath": "C:\\DGF\\app\\bin\\games\\overwatch.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\overwatch.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games"
+    },
+    {
+      "id": "425731299936960512",
+      "name": "Painkiller: Black Edition",
+      "detailsText": "Executable paths:\n - painkiller.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "painkiller.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "painkiller.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games",
+      "exePath": "C:\\DGF\\app\\bin\\games\\painkiller.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\painkiller.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games"
+    },
+    {
+      "id": "1455002528545767452",
+      "name": "Passion Industry",
+      "detailsText": "Executable paths:\n - passion industry/passionindustry.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "passion industry/passionindustry.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "passion industry/passionindustry.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\passion industry",
+      "exePath": "C:\\DGF\\app\\bin\\games\\passion industry\\passionindustry.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\passion industry\\passionindustry.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\passion industry"
+    },
+    {
+      "id": "1124353900623974441",
+      "name": "Per Aspera",
+      "detailsText": "Executable paths:\n - per aspera/per aspera.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "per aspera/per aspera.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "per aspera/per aspera.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\per aspera",
+      "exePath": "C:\\DGF\\app\\bin\\games\\per aspera\\per aspera.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\per aspera\\per aspera.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\per aspera"
+    },
+    {
+      "id": "1224750225315594362",
+      "name": "Pixel Gun 3D: PC Edition",
+      "detailsText": "Executable paths:\n - pixel gun 3d pc edition/pixel gun 3d.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "pixel gun 3d pc edition/pixel gun 3d.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "pixel gun 3d pc edition/pixel gun 3d.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\pixel gun 3d pc edition",
+      "exePath": "C:\\DGF\\app\\bin\\games\\pixel gun 3d pc edition\\pixel gun 3d.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\pixel gun 3d pc edition\\pixel gun 3d.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\pixel gun 3d pc edition"
+    },
+    {
+      "id": "501063306065346580",
+      "name": "pla_toon",
+      "detailsText": "Executable paths:\n - pla_toon-win64-shipping.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "pla_toon-win64-shipping.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "pla_toon-win64-shipping.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games",
+      "exePath": "C:\\DGF\\app\\bin\\games\\pla_toon-win64-shipping.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\pla_toon-win64-shipping.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games"
+    },
+    {
+      "id": "1124360234652151908",
+      "name": "Project Warlock Arctic Attack",
+      "detailsText": "Executable paths:\n - project warlock arctic attack/pw_aa_x64.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "project warlock arctic attack/pw_aa_x64.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "project warlock arctic attack/pw_aa_x64.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\project warlock arctic attack",
+      "exePath": "C:\\DGF\\app\\bin\\games\\project warlock arctic attack\\pw_aa_x64.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\project warlock arctic attack\\pw_aa_x64.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\project warlock arctic attack"
+    },
+    {
+      "id": "1124352899686871243",
+      "name": "Quèjī",
+      "detailsText": "Executable paths:\n - sparrowhime/game.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "sparrowhime/game.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "sparrowhime/game.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\sparrowhime",
+      "exePath": "C:\\DGF\\app\\bin\\games\\sparrowhime\\game.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\sparrowhime\\game.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\sparrowhime"
+    },
+    {
+      "id": "1129504252381904987",
+      "name": "Resident Evil 3: Raccoon City Demo",
+      "detailsText": "Executable paths:\n - re3demo/re3demo.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "re3demo/re3demo.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "re3demo/re3demo.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\re3demo",
+      "exePath": "C:\\DGF\\app\\bin\\games\\re3demo\\re3demo.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\re3demo\\re3demo.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\re3demo"
+    },
+    {
+      "id": "443160369192632330",
+      "name": "Resident Evil 7: Biohazard",
+      "detailsText": "Executable paths:\n - re7.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "re7.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "re7.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games",
+      "exePath": "C:\\DGF\\app\\bin\\games\\re7.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\re7.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games"
+    },
+    {
+      "id": "1170090042430075010",
+      "name": "RoboCop: Rogue City",
+      "detailsText": "Executable paths:\n - win64/robocop-win64-shipping.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "win64/robocop-win64-shipping.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "win64/robocop-win64-shipping.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\win64",
+      "exePath": "C:\\DGF\\app\\bin\\games\\win64\\robocop-win64-shipping.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\win64\\robocop-win64-shipping.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\win64"
+    },
+    {
+      "id": "1124355290863779850",
+      "name": "Roller Champions™",
+      "detailsText": "Executable paths:\n - rollerchampions/roller.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "rollerchampions/roller.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "rollerchampions/roller.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\rollerchampions",
+      "exePath": "C:\\DGF\\app\\bin\\games\\rollerchampions\\roller.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\rollerchampions\\roller.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\rollerchampions"
+    },
+    {
+      "id": "1124351761512157184",
+      "name": "Rounds",
+      "detailsText": "Executable paths:\n - rounds/rounds.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "rounds/rounds.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "rounds/rounds.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\rounds",
+      "exePath": "C:\\DGF\\app\\bin\\games\\rounds\\rounds.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\rounds\\rounds.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\rounds"
+    },
+    {
+      "id": "1124358821301735525",
+      "name": "Rune Factory 5",
+      "detailsText": "Executable paths:\n - rune factory 5/rune factory 5.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "rune factory 5/rune factory 5.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "rune factory 5/rune factory 5.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\rune factory 5",
+      "exePath": "C:\\DGF\\app\\bin\\games\\rune factory 5\\rune factory 5.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\rune factory 5\\rune factory 5.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\rune factory 5"
+    },
+    {
+      "id": "1391795973629415574",
+      "name": "Scary Teacher 3D",
+      "detailsText": "Executable paths:\n - scary teacher 3d/scary teacher 3d.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "scary teacher 3d/scary teacher 3d.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "scary teacher 3d/scary teacher 3d.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\scary teacher 3d",
+      "exePath": "C:\\DGF\\app\\bin\\games\\scary teacher 3d\\scary teacher 3d.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\scary teacher 3d\\scary teacher 3d.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\scary teacher 3d"
+    },
+    {
+      "id": "1161771169482014932",
+      "name": "Scribble It!",
+      "detailsText": "Executable paths:\n - win64/scribbleit-win64-shipping.exe\n - scribble it!/scribbleit.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 2,
+      "win32Exes": [
+        "win64/scribbleit-win64-shipping.exe",
+        "scribble it!/scribbleit.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "win64/scribbleit-win64-shipping.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\win64",
+      "exePath": "C:\\DGF\\app\\bin\\games\\win64\\scribbleit-win64-shipping.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\win64\\scribbleit-win64-shipping.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\win64"
+    },
+    {
+      "id": "1124356197294813334",
+      "name": "Sea of Solitude",
+      "detailsText": "Executable paths:\n - seaofsolitude/seaofsolitude.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "seaofsolitude/seaofsolitude.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "seaofsolitude/seaofsolitude.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\seaofsolitude",
+      "exePath": "C:\\DGF\\app\\bin\\games\\seaofsolitude\\seaofsolitude.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\seaofsolitude\\seaofsolitude.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\seaofsolitude"
+    },
+    {
+      "id": "1124353615176421426",
+      "name": "Selene: Apoptosis",
+      "detailsText": "Executable paths:\n - selene ~apoptosis~/selene.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "selene ~apoptosis~/selene.exe"
+      ],
+      "startStatus": "reject:no-valid-executable-path",
+      "selectedExe": null,
+      "fullDir": null,
+      "exePath": null,
+      "fullGamePath": null,
+      "fullExePath": null,
+      "safeGameDir": null
+    },
+    {
+      "id": "1124359341290565782",
+      "name": "Senran Kagura Bon Appétit!",
+      "detailsText": "Executable paths:\n - senran kagura bon appetit/skbonappetit.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "senran kagura bon appetit/skbonappetit.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "senran kagura bon appetit/skbonappetit.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\senran kagura bon appetit",
+      "exePath": "C:\\DGF\\app\\bin\\games\\senran kagura bon appetit\\skbonappetit.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\senran kagura bon appetit\\skbonappetit.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\senran kagura bon appetit"
+    },
+    {
+      "id": "1124354014314778634",
+      "name": "Shadows of Doubt",
+      "detailsText": "Executable paths:\n - shadows of doubt/shadows of doubt.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "shadows of doubt/shadows of doubt.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "shadows of doubt/shadows of doubt.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\shadows of doubt",
+      "exePath": "C:\\DGF\\app\\bin\\games\\shadows of doubt\\shadows of doubt.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\shadows of doubt\\shadows of doubt.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\shadows of doubt"
+    },
+    {
+      "id": "425441726736629760",
+      "name": "Shovel Knight",
+      "detailsText": "Executable paths:\n - shovelknight.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "shovelknight.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "shovelknight.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games",
+      "exePath": "C:\\DGF\\app\\bin\\games\\shovelknight.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\shovelknight.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games"
+    },
+    {
+      "id": "1124358304190185555",
+      "name": "Shovel Knight",
+      "detailsText": "Executable paths:\n - shovel knight - shovel of hope/shovelofhope.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "shovel knight - shovel of hope/shovelofhope.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "shovel knight - shovel of hope/shovelofhope.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\shovel knight - shovel of hope",
+      "exePath": "C:\\DGF\\app\\bin\\games\\shovel knight - shovel of hope\\shovelofhope.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\shovel knight - shovel of hope\\shovelofhope.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\shovel knight - shovel of hope"
+    },
+    {
+      "id": "1330250483696406528",
+      "name": "Sludge Life 2",
+      "detailsText": "Executable paths:\n - sludge life 2/sludgelife2.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "sludge life 2/sludgelife2.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "sludge life 2/sludgelife2.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\sludge life 2",
+      "exePath": "C:\\DGF\\app\\bin\\games\\sludge life 2\\sludgelife2.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\sludge life 2\\sludgelife2.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\sludge life 2"
+    },
+    {
+      "id": "1124353279615316059",
+      "name": "Sniper Fury",
+      "detailsText": "Executable paths:\n - sniper fury/mcfw.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "sniper fury/mcfw.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "sniper fury/mcfw.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\sniper fury",
+      "exePath": "C:\\DGF\\app\\bin\\games\\sniper fury\\mcfw.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\sniper fury\\mcfw.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\sniper fury"
+    },
+    {
+      "id": "1124360012488257636",
+      "name": "Snowtopia: Ski Resort Builder",
+      "detailsText": "Executable paths:\n - snowtopia/snowtopia.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "snowtopia/snowtopia.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "snowtopia/snowtopia.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\snowtopia",
+      "exePath": "C:\\DGF\\app\\bin\\games\\snowtopia\\snowtopia.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\snowtopia\\snowtopia.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\snowtopia"
+    },
+    {
+      "id": "421858437039783936",
+      "name": "SoulWorker",
+      "detailsText": "Executable paths:\n - soulworker.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "soulworker.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "soulworker.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games",
+      "exePath": "C:\\DGF\\app\\bin\\games\\soulworker.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\soulworker.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games"
+    },
+    {
+      "id": "505501322947199006",
+      "name": "SoulWorker",
+      "detailsText": "Executable paths:\n - soulworker100.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "soulworker100.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "soulworker100.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games",
+      "exePath": "C:\\DGF\\app\\bin\\games\\soulworker100.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\soulworker100.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games"
+    },
+    {
+      "id": "1124352946281398372",
+      "name": "Space Pirate Trainer",
+      "detailsText": "Executable paths:\n - space pirate trainer vr/spacepiratevr.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "space pirate trainer vr/spacepiratevr.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "space pirate trainer vr/spacepiratevr.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\space pirate trainer vr",
+      "exePath": "C:\\DGF\\app\\bin\\games\\space pirate trainer vr\\spacepiratevr.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\space pirate trainer vr\\spacepiratevr.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\space pirate trainer vr"
+    },
+    {
+      "id": "1124360441624285225",
+      "name": "Spaceship Looter",
+      "detailsText": "Executable paths:\n - spaceship looter/spaceship_looter.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "spaceship looter/spaceship_looter.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "spaceship looter/spaceship_looter.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\spaceship looter",
+      "exePath": "C:\\DGF\\app\\bin\\games\\spaceship looter\\spaceship_looter.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\spaceship looter\\spaceship_looter.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\spaceship looter"
+    },
+    {
+      "id": "1269097438145155183",
+      "name": "Sparky Marky",
+      "detailsText": "Executable paths:\n - win64/onlinehorror-win64-shipping.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "win64/onlinehorror-win64-shipping.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "win64/onlinehorror-win64-shipping.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\win64",
+      "exePath": "C:\\DGF\\app\\bin\\games\\win64\\onlinehorror-win64-shipping.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\win64\\onlinehorror-win64-shipping.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\win64"
+    },
+    {
+      "id": "1334665942537601145",
+      "name": "Spectre Divide",
+      "detailsText": "Executable paths:\n - win64/spectreclient_be.exe\n - win64/spectreclient-win64-shipping.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 2,
+      "win32Exes": [
+        "win64/spectreclient_be.exe",
+        "win64/spectreclient-win64-shipping.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "win64/spectreclient_be.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\win64",
+      "exePath": "C:\\DGF\\app\\bin\\games\\win64\\spectreclient_be.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\win64\\spectreclient_be.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\win64"
+    },
+    {
+      "id": "1358441169830281460",
+      "name": "Speed Stars",
+      "detailsText": "Executable paths:\n - speed stars/speed stars.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "speed stars/speed stars.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "speed stars/speed stars.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\speed stars",
+      "exePath": "C:\\DGF\\app\\bin\\games\\speed stars\\speed stars.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\speed stars\\speed stars.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\speed stars"
+    },
+    {
+      "id": "1402416860330201183",
+      "name": "Spellbreak",
+      "detailsText": "Executable paths:\n - spellbreak.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "spellbreak.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "spellbreak.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games",
+      "exePath": "C:\\DGF\\app\\bin\\games\\spellbreak.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\spellbreak.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games"
+    },
+    {
+      "id": "1383325126073782292",
+      "name": "SpyHunt",
+      "detailsText": "Executable paths:\n - win64/spyfall-win64-shipping.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "win64/spyfall-win64-shipping.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "win64/spyfall-win64-shipping.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\win64",
+      "exePath": "C:\\DGF\\app\\bin\\games\\win64\\spyfall-win64-shipping.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\win64\\spyfall-win64-shipping.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\win64"
+    },
+    {
+      "id": "452295596917784577",
+      "name": "Star Citizen",
+      "detailsText": "Executable paths:\n - starcitizen.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "starcitizen.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "starcitizen.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games",
+      "exePath": "C:\\DGF\\app\\bin\\games\\starcitizen.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\starcitizen.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games"
+    },
+    {
+      "id": "1124358606201040947",
+      "name": "Star Wars: The Clone Wars - Republic Heroes",
+      "detailsText": "Executable paths:\n - star wars the clone wars/republic heroes.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "star wars the clone wars/republic heroes.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "star wars the clone wars/republic heroes.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\star wars the clone wars",
+      "exePath": "C:\\DGF\\app\\bin\\games\\star wars the clone wars\\republic heroes.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\star wars the clone wars\\republic heroes.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\star wars the clone wars"
+    },
+    {
+      "id": "1183063100912574605",
+      "name": "SteamWorld Build",
+      "detailsText": "Executable paths:\n - steamworld build/steamworld build.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "steamworld build/steamworld build.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "steamworld build/steamworld build.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\steamworld build",
+      "exePath": "C:\\DGF\\app\\bin\\games\\steamworld build\\steamworld build.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\steamworld build\\steamworld build.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\steamworld build"
+    },
+    {
+      "id": "363408909962182683",
+      "name": "Stellaris",
+      "detailsText": "Executable paths:\n - stellaris.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "stellaris.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "stellaris.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games",
+      "exePath": "C:\\DGF\\app\\bin\\games\\stellaris.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\stellaris.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games"
+    },
+    {
+      "id": "1273446085083271189",
+      "name": "Stray Cats in Cozy Town",
+      "detailsText": "Executable paths:\n - stray cats in cozy town/stray.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "stray cats in cozy town/stray.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "stray cats in cozy town/stray.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\stray cats in cozy town",
+      "exePath": "C:\\DGF\\app\\bin\\games\\stray cats in cozy town\\stray.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\stray cats in cozy town\\stray.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\stray cats in cozy town"
+    },
+    {
+      "id": "1309337599235588226",
+      "name": "Strinova",
+      "detailsText": "Executable paths:\n - strinova.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "strinova.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "strinova.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games",
+      "exePath": "C:\\DGF\\app\\bin\\games\\strinova.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\strinova.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games"
+    },
+    {
+      "id": "1129505747529650206",
+      "name": "Summer: Life in the Countryside",
+      "detailsText": "Executable paths:\n - summer~life in the countryside~/summer.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "summer~life in the countryside~/summer.exe"
+      ],
+      "startStatus": "reject:no-valid-executable-path",
+      "selectedExe": null,
+      "fullDir": null,
+      "exePath": null,
+      "fullGamePath": null,
+      "fullExePath": null,
+      "safeGameDir": null
+    },
+    {
+      "id": "451544150756556810",
+      "name": "SUPERHOT VR",
+      "detailsText": "Executable paths:\n - superhotvr.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "superhotvr.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "superhotvr.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games",
+      "exePath": "C:\\DGF\\app\\bin\\games\\superhotvr.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\superhotvr.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games"
+    },
+    {
+      "id": "504057675286315028",
+      "name": "Tales from the Borderlands",
+      "detailsText": "Executable paths:\n - tales from the borderlands/borderlands.exe\n - b24f49f9-d7fe-40b6-8f4d-65b0c6bf6a6b/borderlands.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 2,
+      "win32Exes": [
+        "tales from the borderlands/borderlands.exe",
+        "b24f49f9-d7fe-40b6-8f4d-65b0c6bf6a6b/borderlands.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "tales from the borderlands/borderlands.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\tales from the borderlands",
+      "exePath": "C:\\DGF\\app\\bin\\games\\tales from the borderlands\\borderlands.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\tales from the borderlands\\borderlands.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\tales from the borderlands"
+    },
+    {
+      "id": "1400765041971822726",
+      "name": "Tales of Seikyu",
+      "detailsText": "Executable paths:\n - tales of seikyu/tales of seikyu.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "tales of seikyu/tales of seikyu.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "tales of seikyu/tales of seikyu.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\tales of seikyu",
+      "exePath": "C:\\DGF\\app\\bin\\games\\tales of seikyu\\tales of seikyu.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\tales of seikyu\\tales of seikyu.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\tales of seikyu"
+    },
+    {
+      "id": "356888577310851072",
+      "name": "Team Fortress 2",
+      "detailsText": "Executable paths:\n - >hl2.exe\n - hl2tf.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 2,
+      "win32Exes": [
+        ">hl2.exe",
+        "hl2tf.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "hl2tf.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games",
+      "exePath": "C:\\DGF\\app\\bin\\games\\hl2tf.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\hl2tf.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games"
+    },
+    {
+      "id": "1466900963624353943",
+      "name": "Team Fortress 2 Classified",
+      "detailsText": "Executable paths:\n - team fortress 2 classified/tf2classified_win64.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "team fortress 2 classified/tf2classified_win64.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "team fortress 2 classified/tf2classified_win64.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\team fortress 2 classified",
+      "exePath": "C:\\DGF\\app\\bin\\games\\team fortress 2 classified\\tf2classified_win64.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\team fortress 2 classified\\tf2classified_win64.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\team fortress 2 classified"
+    },
+    {
+      "id": "1200228630245159032",
+      "name": "TEKKEN 8",
+      "detailsText": "Executable paths:\n - tekken 8/polaris/binaries/win64/polaris-win64-shipping.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "tekken 8/polaris/binaries/win64/polaris-win64-shipping.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "tekken 8/polaris/binaries/win64/polaris-win64-shipping.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\tekken 8\\polaris\\binaries\\win64",
+      "exePath": "C:\\DGF\\app\\bin\\games\\tekken 8\\polaris\\binaries\\win64\\polaris-win64-shipping.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\tekken 8\\polaris\\binaries\\win64\\polaris-win64-shipping.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\tekken 8\\polaris\\binaries\\win64"
+    },
+    {
+      "id": "1124357003142246552",
+      "name": "The Anacrusis",
+      "detailsText": "Executable paths:\n - win64/anacrusis-win64-shipping.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "win64/anacrusis-win64-shipping.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "win64/anacrusis-win64-shipping.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\win64",
+      "exePath": "C:\\DGF\\app\\bin\\games\\win64\\anacrusis-win64-shipping.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\win64\\anacrusis-win64-shipping.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\win64"
+    },
+    {
+      "id": "1402416693933772830",
+      "name": "The Banner Saga 2",
+      "detailsText": "Executable paths:\n - the banner saga 2.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "the banner saga 2.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "the banner saga 2.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games",
+      "exePath": "C:\\DGF\\app\\bin\\games\\the banner saga 2.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\the banner saga 2.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games"
+    },
+    {
+      "id": "425454534907658240",
+      "name": "The Book of Unwritten Tales 2",
+      "detailsText": "Executable paths:\n - bout2.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "bout2.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "bout2.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games",
+      "exePath": "C:\\DGF\\app\\bin\\games\\bout2.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\bout2.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games"
+    },
+    {
+      "id": "1124359378733121646",
+      "name": "The Coin Game Demo",
+      "detailsText": "Executable paths:\n - the coin game demo/thecoingamedemo.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "the coin game demo/thecoingamedemo.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "the coin game demo/thecoingamedemo.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\the coin game demo",
+      "exePath": "C:\\DGF\\app\\bin\\games\\the coin game demo\\thecoingamedemo.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\the coin game demo\\thecoingamedemo.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\the coin game demo"
+    },
+    {
+      "id": "1443239971493515427",
+      "name": "The Legend of Heroes: Trails from Zero",
+      "detailsText": "Executable paths:\n - the legend of heroes trails from zero/zero.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "the legend of heroes trails from zero/zero.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "the legend of heroes trails from zero/zero.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\the legend of heroes trails from zero",
+      "exePath": "C:\\DGF\\app\\bin\\games\\the legend of heroes trails from zero\\zero.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\the legend of heroes trails from zero\\zero.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\the legend of heroes trails from zero"
+    },
+    {
+      "id": "1124357001678438522",
+      "name": "The Life and Suffering of Sir Brante — Chapter 1&2",
+      "detailsText": "Executable paths:\n - the life and suffering of sir brante prologue/brante_demo.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "the life and suffering of sir brante prologue/brante_demo.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "the life and suffering of sir brante prologue/brante_demo.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\the life and suffering of sir brante prologue",
+      "exePath": "C:\\DGF\\app\\bin\\games\\the life and suffering of sir brante prologue\\brante_demo.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\the life and suffering of sir brante prologue\\brante_demo.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\the life and suffering of sir brante prologue"
+    },
+    {
+      "id": "1124355876891930814",
+      "name": "The Painscreek Killings",
+      "detailsText": "Executable paths:\n - the painscreek killings/painscreek.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "the painscreek killings/painscreek.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "the painscreek killings/painscreek.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\the painscreek killings",
+      "exePath": "C:\\DGF\\app\\bin\\games\\the painscreek killings\\painscreek.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\the painscreek killings\\painscreek.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\the painscreek killings"
+    },
+    {
+      "id": "1124352147526537377",
+      "name": "The Room",
+      "detailsText": "Executable paths:\n - theroom/theroom.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "theroom/theroom.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "theroom/theroom.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\theroom",
+      "exePath": "C:\\DGF\\app\\bin\\games\\theroom\\theroom.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\theroom\\theroom.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\theroom"
+    },
+    {
+      "id": "1124358709137649796",
+      "name": "The Technomancer",
+      "detailsText": "Executable paths:\n - the technomancer/thetechnomancer.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "the technomancer/thetechnomancer.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "the technomancer/thetechnomancer.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\the technomancer",
+      "exePath": "C:\\DGF\\app\\bin\\games\\the technomancer\\thetechnomancer.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\the technomancer\\thetechnomancer.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\the technomancer"
+    },
+    {
+      "id": "1124353390835679272",
+      "name": "The Walking Dead: A New Frontier",
+      "detailsText": "Executable paths:\n - the walking dead - a new frontier (season 3)/walkingdead3.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "the walking dead - a new frontier (season 3)/walkingdead3.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "the walking dead - a new frontier (season 3)/walkingdead3.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\the walking dead - a new frontier (season 3)",
+      "exePath": "C:\\DGF\\app\\bin\\games\\the walking dead - a new frontier (season 3)\\walkingdead3.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\the walking dead - a new frontier (season 3)\\walkingdead3.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\the walking dead - a new frontier (season 3)"
+    },
+    {
+      "id": "492133608493023232",
+      "name": "The Walking Dead: The Final Season",
+      "detailsText": "Executable paths:\n - walkingdead4.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "walkingdead4.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "walkingdead4.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games",
+      "exePath": "C:\\DGF\\app\\bin\\games\\walkingdead4.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\walkingdead4.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games"
+    },
+    {
+      "id": "1124356091891953727",
+      "name": "Thea 2: The Shattering",
+      "detailsText": "Executable paths:\n - thea 2 the shattering/thea2.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "thea 2 the shattering/thea2.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "thea 2 the shattering/thea2.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\thea 2 the shattering",
+      "exePath": "C:\\DGF\\app\\bin\\games\\thea 2 the shattering\\thea2.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\thea 2 the shattering\\thea2.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\thea 2 the shattering"
+    },
+    {
+      "id": "1124355324468543568",
+      "name": "Thief Simulator VR",
+      "detailsText": "Executable paths:\n - thief simulator vr/thiefsimulatorvr.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "thief simulator vr/thiefsimulatorvr.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "thief simulator vr/thiefsimulatorvr.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\thief simulator vr",
+      "exePath": "C:\\DGF\\app\\bin\\games\\thief simulator vr\\thiefsimulatorvr.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\thief simulator vr\\thiefsimulatorvr.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\thief simulator vr"
+    },
+    {
+      "id": "460691329752629248",
+      "name": "Titan Souls",
+      "detailsText": "Executable paths:\n - titan souls/titan.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "titan souls/titan.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "titan souls/titan.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\titan souls",
+      "exePath": "C:\\DGF\\app\\bin\\games\\titan souls\\titan.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\titan souls\\titan.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\titan souls"
+    },
+    {
+      "id": "1124357991123144704",
+      "name": "TOEM",
+      "detailsText": "Executable paths:\n - toem/toem.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "toem/toem.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "toem/toem.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\toem",
+      "exePath": "C:\\DGF\\app\\bin\\games\\toem\\toem.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\toem\\toem.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\toem"
+    },
+    {
+      "id": "505505972899414046",
+      "name": "Tomoyo After: It's a Wonderful Life - Memorial Edition",
+      "detailsText": "Executable paths:\n - tomoyo after ~it's a wonderful life~ english edition/realliveen.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "tomoyo after ~it's a wonderful life~ english edition/realliveen.exe"
+      ],
+      "startStatus": "reject:no-valid-executable-path",
+      "selectedExe": null,
+      "fullDir": null,
+      "exePath": null,
+      "fullGamePath": null,
+      "fullExePath": null,
+      "safeGameDir": null
+    },
+    {
+      "id": "1206630816692838514",
+      "name": "Toribash Next",
+      "detailsText": "Executable paths:\n - toribash next/toribashnext.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "toribash next/toribashnext.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "toribash next/toribashnext.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\toribash next",
+      "exePath": "C:\\DGF\\app\\bin\\games\\toribash next\\toribashnext.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\toribash next\\toribashnext.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\toribash next"
+    },
+    {
+      "id": "1124359484106625054",
+      "name": "Tower 57",
+      "detailsText": "Executable paths:\n - tower 57/tower57.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "tower 57/tower57.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "tower 57/tower57.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\tower 57",
+      "exePath": "C:\\DGF\\app\\bin\\games\\tower 57\\tower57.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\tower 57\\tower57.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\tower 57"
+    },
+    {
+      "id": "1124359040777080893",
+      "name": "Treasure Hunter Claire",
+      "detailsText": "Executable paths:\n - treasure hunter claire/game.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "treasure hunter claire/game.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "treasure hunter claire/game.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\treasure hunter claire",
+      "exePath": "C:\\DGF\\app\\bin\\games\\treasure hunter claire\\game.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\treasure hunter claire\\game.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\treasure hunter claire"
+    },
+    {
+      "id": "1124354369794617365",
+      "name": "Trover Saves the Universe",
+      "detailsText": "Executable paths:\n - win64/trover-win64-shipping.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "win64/trover-win64-shipping.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "win64/trover-win64-shipping.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\win64",
+      "exePath": "C:\\DGF\\app\\bin\\games\\win64\\trover-win64-shipping.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\win64\\trover-win64-shipping.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\win64"
+    },
+    {
+      "id": "1124355984425504778",
+      "name": "Truck World: Driving School",
+      "detailsText": "Executable paths:\n - win64/twds-win64-shipping.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "win64/twds-win64-shipping.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "win64/twds-win64-shipping.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\win64",
+      "exePath": "C:\\DGF\\app\\bin\\games\\win64\\twds-win64-shipping.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\win64\\twds-win64-shipping.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\win64"
+    },
+    {
+      "id": "1124356395404374128",
+      "name": "Tvö",
+      "detailsText": "Executable paths:\n - tvo/tvo.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "tvo/tvo.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "tvo/tvo.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\tvo",
+      "exePath": "C:\\DGF\\app\\bin\\games\\tvo\\tvo.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\tvo\\tvo.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\tvo"
+    },
+    {
+      "id": "1124356671960010822",
+      "name": "Ultimate Admiral: Age of Sail",
+      "detailsText": "Executable paths:\n - ultimate admiral age of sail/build.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "ultimate admiral age of sail/build.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "ultimate admiral age of sail/build.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\ultimate admiral age of sail",
+      "exePath": "C:\\DGF\\app\\bin\\games\\ultimate admiral age of sail\\build.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\ultimate admiral age of sail\\build.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\ultimate admiral age of sail"
+    },
+    {
+      "id": "1124360121301094430",
+      "name": "Unboxing the Cryptic Killer",
+      "detailsText": "Executable paths:\n - unboxing the cryptic killer/unboxingthecryptickiller.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "unboxing the cryptic killer/unboxingthecryptickiller.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "unboxing the cryptic killer/unboxingthecryptickiller.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\unboxing the cryptic killer",
+      "exePath": "C:\\DGF\\app\\bin\\games\\unboxing the cryptic killer\\unboxingthecryptickiller.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\unboxing the cryptic killer\\unboxingthecryptickiller.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\unboxing the cryptic killer"
+    },
+    {
+      "id": "403373728290963478",
+      "name": "War Trigger 3",
+      "detailsText": "Executable paths:\n - red crucible firestorm/red crucible.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "red crucible firestorm/red crucible.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "red crucible firestorm/red crucible.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\red crucible firestorm",
+      "exePath": "C:\\DGF\\app\\bin\\games\\red crucible firestorm\\red crucible.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\red crucible firestorm\\red crucible.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\red crucible firestorm"
+    },
+    {
+      "id": "1129505453873831987",
+      "name": "War Trigger 3",
+      "detailsText": "Executable paths:\n - war trigger 3/war trigger 3.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "war trigger 3/war trigger 3.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "war trigger 3/war trigger 3.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\war trigger 3",
+      "exePath": "C:\\DGF\\app\\bin\\games\\war trigger 3\\war trigger 3.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\war trigger 3\\war trigger 3.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\war trigger 3"
+    },
+    {
+      "id": "1338630620129132676",
+      "name": "Withering Rooms",
+      "detailsText": "Executable paths:\n - withering rooms/withering rooms.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "withering rooms/withering rooms.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "withering rooms/withering rooms.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\withering rooms",
+      "exePath": "C:\\DGF\\app\\bin\\games\\withering rooms\\withering rooms.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\withering rooms\\withering rooms.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\withering rooms"
+    },
+    {
+      "id": "425441823754813455",
+      "name": "Wolcen: Lords of Mayhem",
+      "detailsText": "Executable paths:\n - wolcen.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "wolcen.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "wolcen.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games",
+      "exePath": "C:\\DGF\\app\\bin\\games\\wolcen.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\wolcen.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games"
+    },
+    {
+      "id": "419272031960432651",
+      "name": "World of Tanks: Blitz",
+      "detailsText": "Executable paths:\n - wotblitz.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "wotblitz.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "wotblitz.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games",
+      "exePath": "C:\\DGF\\app\\bin\\games\\wotblitz.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\wotblitz.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games"
+    },
+    {
+      "id": "1124352726436954172",
+      "name": "Worms Clan Wars",
+      "detailsText": "Executable paths:\n - worms clan wars/wormsclanwars.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "worms clan wars/wormsclanwars.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "worms clan wars/wormsclanwars.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\worms clan wars",
+      "exePath": "C:\\DGF\\app\\bin\\games\\worms clan wars\\wormsclanwars.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\worms clan wars\\wormsclanwars.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\worms clan wars"
+    },
+    {
+      "id": "1124357863536611380",
+      "name": "WWE 2K17",
+      "detailsText": "Executable paths:\n - wwe2k17/wwe2k17_x64.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "wwe2k17/wwe2k17_x64.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "wwe2k17/wwe2k17_x64.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\wwe2k17",
+      "exePath": "C:\\DGF\\app\\bin\\games\\wwe2k17\\wwe2k17_x64.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\wwe2k17\\wwe2k17_x64.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\wwe2k17"
+    },
+    {
+      "id": "1124359694606155796",
+      "name": "Zelter",
+      "detailsText": "Executable paths:\n - zelter/zelter.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "zelter/zelter.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "zelter/zelter.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\zelter",
+      "exePath": "C:\\DGF\\app\\bin\\games\\zelter\\zelter.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\zelter\\zelter.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\zelter"
+    },
+    {
+      "id": "1124357444953460846",
+      "name": "Zetria",
+      "detailsText": "Executable paths:\n - zetria/zetria.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "zetria/zetria.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "zetria/zetria.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\zetria",
+      "exePath": "C:\\DGF\\app\\bin\\games\\zetria\\zetria.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\zetria\\zetria.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\zetria"
+    },
+    {
+      "id": "387375748262002710",
+      "name": "Zombidle: Remonstered",
+      "detailsText": "Executable paths:\n - zombidle.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "zombidle.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "zombidle.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games",
+      "exePath": "C:\\DGF\\app\\bin\\games\\zombidle.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\zombidle.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games"
+    },
+    {
+      "id": "393178973129015328",
+      "name": "Zombidle: REMONSTERED",
+      "detailsText": "Executable paths:\n - zombidle.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "zombidle.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "zombidle.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games",
+      "exePath": "C:\\DGF\\app\\bin\\games\\zombidle.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\zombidle.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games"
+    },
+    {
+      "id": "1124353496678940766",
+      "name": "Zup! X",
+      "detailsText": "Executable paths:\n - zup! x/zup! x.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "zup! x/zup! x.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "zup! x/zup! x.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\zup! x",
+      "exePath": "C:\\DGF\\app\\bin\\games\\zup! x\\zup! x.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\zup! x\\zup! x.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\zup! x"
+    },
+    {
+      "id": "505523904517898240",
+      "name": "Zwift",
+      "detailsText": "Executable paths:\n - zwiftapp.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "zwiftapp.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "zwiftapp.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games",
+      "exePath": "C:\\DGF\\app\\bin\\games\\zwiftapp.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\zwiftapp.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games"
+    },
+    {
+      "id": "1124359673135517736",
+      "name": "유리세계",
+      "detailsText": "Executable paths:\n - glass/glass.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "glass/glass.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "glass/glass.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\glass",
+      "exePath": "C:\\DGF\\app\\bin\\games\\glass\\glass.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\glass\\glass.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\glass"
+    },
+    {
+      "id": "1124357137640996894",
+      "name": "프로젝트 랜타디: 멀티 대전 디펜스",
+      "detailsText": "Executable paths:\n - project rtd/rtd.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "project rtd/rtd.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "project rtd/rtd.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\project rtd",
+      "exePath": "C:\\DGF\\app\\bin\\games\\project rtd\\rtd.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\project rtd\\rtd.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\project rtd"
+    },
+    {
+      "id": "1124359411297701959",
+      "name": "最後的克勞迪亞",
+      "detailsText": "Executable paths:\n - lastcloudiatc/lastcloudia.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "lastcloudiatc/lastcloudia.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "lastcloudiatc/lastcloudia.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\lastcloudiatc",
+      "exePath": "C:\\DGF\\app\\bin\\games\\lastcloudiatc\\lastcloudia.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\lastcloudiatc\\lastcloudia.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\lastcloudiatc"
+    },
+    {
+      "id": "1124359941709381782",
+      "name": "幻塔",
+      "detailsText": "Executable paths:\n - wmgplaunch/wmgpmobilegame.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "wmgplaunch/wmgpmobilegame.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "wmgplaunch/wmgpmobilegame.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\wmgplaunch",
+      "exePath": "C:\\DGF\\app\\bin\\games\\wmgplaunch\\wmgpmobilegame.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\wmgplaunch\\wmgpmobilegame.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\wmgplaunch"
+    },
+    {
+      "id": "1124359985200124026",
+      "name": "東方虹龍洞 ～ Unconnected Marketeers. Demo",
+      "detailsText": "Executable paths:\n - th18tr/th18.exe\n",
+      "detailsMode": "executable-list",
+      "win32ExeCount": 1,
+      "win32Exes": [
+        "th18tr/th18.exe"
+      ],
+      "startStatus": "ok",
+      "selectedExe": "th18tr/th18.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\th18tr",
+      "exePath": "C:\\DGF\\app\\bin\\games\\th18tr\\th18.exe",
+      "fullGamePath": "C:\\DGF\\app\\bin\\games\\",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\th18tr\\th18.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\th18tr"
+    }
+  ]
+}

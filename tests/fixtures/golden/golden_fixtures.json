@@ -1,0 +1,344 @@
+{
+  "note": "synthetic cases exercising startButton_Click path validation; same verbatim code as in golden_games.json",
+  "gamePath": "C:\\DGF\\app\\bin\\games",
+  "fixtures": [
+    {
+      "id": "fixture-simple",
+      "name": "simple",
+      "exes": [
+        "overwatch.exe"
+      ],
+      "selectedExe": "overwatch.exe",
+      "splitParts": "overwatch.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games",
+      "exePath": "C:\\DGF\\app\\bin\\games\\overwatch.exe",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\overwatch.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games",
+      "status": "ok"
+    },
+    {
+      "id": "fixture-subdir",
+      "name": "subdir",
+      "exes": [
+        "sub/dir/game.exe"
+      ],
+      "selectedExe": "sub/dir/game.exe",
+      "splitParts": "sub | dir | game.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\sub\\dir",
+      "exePath": "C:\\DGF\\app\\bin\\games\\sub\\dir\\game.exe",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\sub\\dir\\game.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\sub\\dir",
+      "status": "ok"
+    },
+    {
+      "id": "fixture-deep-subdir",
+      "name": "deep-subdir",
+      "exes": [
+        "a/b/c/d/game.exe"
+      ],
+      "selectedExe": "a/b/c/d/game.exe",
+      "splitParts": "a | b | c | d | game.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\a\\b\\c\\d",
+      "exePath": "C:\\DGF\\app\\bin\\games\\a\\b\\c\\d\\game.exe",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\a\\b\\c\\d\\game.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\a\\b\\c\\d",
+      "status": "ok"
+    },
+    {
+      "id": "fixture-rooted-drive",
+      "name": "rooted-drive",
+      "exes": [
+        "C:/Windows/System32/calc.exe"
+      ],
+      "selectedExe": "C:/Windows/System32/calc.exe",
+      "splitParts": "C: | Windows | System32 | calc.exe",
+      "fullDir": "C:\\Windows\\System32",
+      "exePath": "C:\\Windows\\System32\\calc.exe",
+      "fullExePath": "C:\\Windows\\System32\\calc.exe",
+      "safeGameDir": null,
+      "status": "reject:blocked-unsafe-path"
+    },
+    {
+      "id": "fixture-rooted-slash",
+      "name": "rooted-slash",
+      "exes": [
+        "/abs/game.exe"
+      ],
+      "selectedExe": "/abs/game.exe",
+      "splitParts": " | abs | game.exe",
+      "fullDir": "\\abs",
+      "exePath": "\\abs\\game.exe",
+      "fullExePath": "C:\\abs\\game.exe",
+      "safeGameDir": null,
+      "status": "reject:blocked-unsafe-path"
+    },
+    {
+      "id": "fixture-unc",
+      "name": "unc",
+      "exes": [
+        "\\\\server\\share\\game.exe"
+      ],
+      "selectedExe": null,
+      "splitParts": "",
+      "fullDir": null,
+      "exePath": null,
+      "fullExePath": null,
+      "safeGameDir": null,
+      "status": "reject:no-valid-executable-path"
+    },
+    {
+      "id": "fixture-unc-forward",
+      "name": "unc-forward",
+      "exes": [
+        "//server/share/game.exe"
+      ],
+      "selectedExe": "//server/share/game.exe",
+      "splitParts": " |  | server | share | game.exe",
+      "fullDir": "\\\\server\\share",
+      "exePath": "\\\\server\\share\\game.exe",
+      "fullExePath": "\\\\server\\share\\game.exe",
+      "safeGameDir": null,
+      "status": "reject:blocked-unsafe-path"
+    },
+    {
+      "id": "fixture-backslash",
+      "name": "backslash",
+      "exes": [
+        "sub\\game.exe"
+      ],
+      "selectedExe": null,
+      "splitParts": "",
+      "fullDir": null,
+      "exePath": null,
+      "fullExePath": null,
+      "safeGameDir": null,
+      "status": "reject:no-valid-executable-path"
+    },
+    {
+      "id": "fixture-tilde-in-dir",
+      "name": "tilde-in-dir",
+      "exes": [
+        "dokapon ~sword of fury~/game.exe"
+      ],
+      "selectedExe": null,
+      "splitParts": "",
+      "fullDir": null,
+      "exePath": null,
+      "fullExePath": null,
+      "safeGameDir": null,
+      "status": "reject:no-valid-executable-path"
+    },
+    {
+      "id": "fixture-tilde-in-file",
+      "name": "tilde-in-file",
+      "exes": [
+        "sub/game~1.exe"
+      ],
+      "selectedExe": null,
+      "splitParts": "",
+      "fullDir": null,
+      "exePath": null,
+      "fullExePath": null,
+      "safeGameDir": null,
+      "status": "reject:no-valid-executable-path"
+    },
+    {
+      "id": "fixture-dotdot-in-dir",
+      "name": "dotdot-in-dir",
+      "exes": [
+        "../escape.exe"
+      ],
+      "selectedExe": null,
+      "splitParts": "",
+      "fullDir": null,
+      "exePath": null,
+      "fullExePath": null,
+      "safeGameDir": null,
+      "status": "reject:no-valid-executable-path"
+    },
+    {
+      "id": "fixture-dotdot-mid",
+      "name": "dotdot-mid",
+      "exes": [
+        "a/../../b/x.exe"
+      ],
+      "selectedExe": null,
+      "splitParts": "",
+      "fullDir": null,
+      "exePath": null,
+      "fullExePath": null,
+      "safeGameDir": null,
+      "status": "reject:no-valid-executable-path"
+    },
+    {
+      "id": "fixture-dotdot-in-name",
+      "name": "dotdot-in-name",
+      "exes": [
+        "sub/missed messages..exe"
+      ],
+      "selectedExe": null,
+      "splitParts": "",
+      "fullDir": null,
+      "exePath": null,
+      "fullExePath": null,
+      "safeGameDir": null,
+      "status": "reject:no-valid-executable-path"
+    },
+    {
+      "id": "fixture-pipe",
+      "name": "pipe",
+      "exes": [
+        "a|b/x.exe"
+      ],
+      "selectedExe": null,
+      "splitParts": "",
+      "fullDir": null,
+      "exePath": null,
+      "fullExePath": null,
+      "safeGameDir": null,
+      "status": "reject:no-valid-executable-path"
+    },
+    {
+      "id": "fixture-quote",
+      "name": "quote",
+      "exes": [
+        "a\"b/x.exe"
+      ],
+      "selectedExe": null,
+      "splitParts": "",
+      "fullDir": null,
+      "exePath": null,
+      "fullExePath": null,
+      "safeGameDir": null,
+      "status": "reject:no-valid-executable-path"
+    },
+    {
+      "id": "fixture-star",
+      "name": "star",
+      "exes": [
+        "a*b/x.exe"
+      ],
+      "selectedExe": null,
+      "splitParts": "",
+      "fullDir": null,
+      "exePath": null,
+      "fullExePath": null,
+      "safeGameDir": null,
+      "status": "reject:no-valid-executable-path"
+    },
+    {
+      "id": "fixture-question",
+      "name": "question",
+      "exes": [
+        "a?b/x.exe"
+      ],
+      "selectedExe": null,
+      "splitParts": "",
+      "fullDir": null,
+      "exePath": null,
+      "fullExePath": null,
+      "safeGameDir": null,
+      "status": "reject:no-valid-executable-path"
+    },
+    {
+      "id": "fixture-angle",
+      "name": "angle",
+      "exes": [
+        "<a>/x.exe"
+      ],
+      "selectedExe": null,
+      "splitParts": "",
+      "fullDir": null,
+      "exePath": null,
+      "fullExePath": null,
+      "safeGameDir": null,
+      "status": "reject:no-valid-executable-path"
+    },
+    {
+      "id": "fixture-trailing-slash",
+      "name": "trailing-slash",
+      "exes": [
+        "sub/"
+      ],
+      "selectedExe": "sub/",
+      "splitParts": "sub | ",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\sub",
+      "exePath": "C:\\DGF\\app\\bin\\games\\sub",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\sub",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games",
+      "status": "ok"
+    },
+    {
+      "id": "fixture-empty-name",
+      "name": "empty-name",
+      "exes": [
+        ""
+      ],
+      "selectedExe": "",
+      "splitParts": "",
+      "fullDir": "C:\\DGF\\app\\bin\\games",
+      "exePath": "C:\\DGF\\app\\bin\\games",
+      "fullExePath": "C:\\DGF\\app\\bin\\games",
+      "safeGameDir": null,
+      "status": "reject:blocked-unsafe-path"
+    },
+    {
+      "id": "fixture-drive-relative",
+      "name": "drive-relative",
+      "exes": [
+        "c:game.exe"
+      ],
+      "selectedExe": "c:game.exe",
+      "splitParts": "c:game.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games",
+      "exePath": "c:game.exe",
+      "fullExePath": "C:\\Users\\user\\Desktop\\VS Projects\\DiscordGamePresnce\\game.exe",
+      "safeGameDir": null,
+      "status": "reject:blocked-unsafe-path"
+    },
+    {
+      "id": "fixture-first-invalid-second-valid",
+      "name": "first-invalid-second-valid",
+      "exes": [
+        "bad~name/x.exe",
+        "good/y.exe"
+      ],
+      "selectedExe": "good/y.exe",
+      "splitParts": "good | y.exe",
+      "fullDir": "C:\\DGF\\app\\bin\\games\\good",
+      "exePath": "C:\\DGF\\app\\bin\\games\\good\\y.exe",
+      "fullExePath": "C:\\DGF\\app\\bin\\games\\good\\y.exe",
+      "safeGameDir": "C:\\DGF\\app\\bin\\games\\good",
+      "status": "ok"
+    },
+    {
+      "id": "fixture-all-invalid",
+      "name": "all-invalid",
+      "exes": [
+        "bad~1/x.exe",
+        "bad~2/y.exe"
+      ],
+      "selectedExe": null,
+      "splitParts": "",
+      "fullDir": null,
+      "exePath": null,
+      "fullExePath": null,
+      "safeGameDir": null,
+      "status": "reject:no-valid-executable-path"
+    },
+    {
+      "id": "fixture-darwin-only",
+      "name": "darwin-only",
+      "exes": [
+        "Game.app"
+      ],
+      "selectedExe": null,
+      "splitParts": "",
+      "fullDir": null,
+      "exePath": null,
+      "fullExePath": null,
+      "safeGameDir": null,
+      "status": "reject:no-windows-executable"
+    }
+  ]
+}

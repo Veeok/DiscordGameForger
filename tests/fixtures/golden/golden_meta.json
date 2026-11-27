@@ -1,0 +1,171 @@
+{
+  "generatedUtc": "2026-11-27T15:59:25.1055470Z",
+  "culture": "en-US",
+  "compareInfoName": "en-US",
+  "sortVersionFullVersion": "31,129.00",
+  "sortVersionId": "00007999000000000000000000000409",
+  "framework": ".NET 8.0.34",
+  "osVersion": "Microsoft Windows NT 10.0.26300.0",
+  "dotnet": "8.0.34",
+  "apiGameCount": 484,
+  "loadedGameCount": 209,
+  "droppedNoExecutables": 275,
+  "snapshotSha256": "c7661e4e485336795341fd5ad50a6f0317c3484ea34f220a2de02d29b0b4f6b4",
+  "sortDivergence": {
+    "positionsDifferingVsOrdinal": 144,
+    "adjacentPairsDifferingVsOrdinal": 21,
+    "examples": [
+      {
+        "prev": "Animal Shelter Simulator",
+        "next": "ANOTHER EDEN",
+        "cultureCmp": -1,
+        "ordinalCmp": 32
+      },
+      {
+        "prev": "Dino Run DX",
+        "next": "DJMAX RESPECT V",
+        "cultureCmp": -1,
+        "ordinalCmp": 31
+      },
+      {
+        "prev": "Draw",
+        "next": "DRIFTCE",
+        "cultureCmp": -1,
+        "ordinalCmp": 32
+      },
+      {
+        "prev": "Farming Simulator 17",
+        "next": "FIFA 15",
+        "cultureCmp": -1,
+        "ordinalCmp": 24
+      },
+      {
+        "prev": "Forged Battalion",
+        "next": "FOUNDRY",
+        "cultureCmp": -1,
+        "ordinalCmp": 32
+      },
+      {
+        "prev": "Idle Wasteland",
+        "next": "IN HEAT: Lustful Nights",
+        "cultureCmp": -1,
+        "ordinalCmp": 22
+      },
+      {
+        "prev": "Interactive Horror Stories",
+        "next": "IRMÃO Grande & Brasileiro 2",
+        "cultureCmp": -1,
+        "ordinalCmp": 28
+      },
+      {
+        "prev": "Let It Die",
+        "next": "LISA: The Painful",
+        "cultureCmp": -1,
+        "ordinalCmp": 28
+      },
+      {
+        "prev": "Mewnbase",
+        "next": "MILFs of Sunville - Season 2",
+        "cultureCmp": -1,
+        "ordinalCmp": 28
+      },
+      {
+        "prev": "missed messages.",
+        "next": "MISTOVER",
+        "cultureCmp": -1,
+        "ordinalCmp": 32
+      },
+      {
+        "prev": "Mount & Blade II: Bannerlord",
+        "next": "MXGP2: The Official Motocross Videogame",
+        "cultureCmp": -1,
+        "ordinalCmp": 23
+      },
+      {
+        "prev": "Norland: Story Generating Strategy Demo",
+        "next": "NTE: Neverness to Everness",
+        "cultureCmp": -1,
+        "ordinalCmp": 27
+      },
+      {
+        "prev": "Operation: Tango - Demo",
+        "next": "OTXO",
+        "cultureCmp": -1,
+        "ordinalCmp": 28
+      },
+      {
+        "prev": "pla_toon",
+        "next": "Project Warlock Arctic Attack",
+        "cultureCmp": -1,
+        "ordinalCmp": 32
+      },
+      {
+        "prev": "Summer: Life in the Countryside",
+        "next": "SUPERHOT VR",
+        "cultureCmp": -1,
+        "ordinalCmp": 32
+      },
+      {
+        "prev": "Team Fortress 2 Classified",
+        "next": "TEKKEN 8",
+        "cultureCmp": -1,
+        "ordinalCmp": 32
+      },
+      {
+        "prev": "Titan Souls",
+        "next": "TOEM",
+        "cultureCmp": -1,
+        "ordinalCmp": 26
+      },
+      {
+        "prev": "Worms Clan Wars",
+        "next": "WWE 2K17",
+        "cultureCmp": -1,
+        "ordinalCmp": 24
+      },
+      {
+        "prev": "Zombidle: Remonstered",
+        "next": "Zombidle: REMONSTERED",
+        "cultureCmp": -1,
+        "ordinalCmp": 32
+      },
+      {
+        "prev": "프로젝트 랜타디: 멀티 대전 디펜스",
+        "next": "最後的克勞迪亞",
+        "cultureCmp": -1,
+        "ordinalCmp": 28164
+      },
+      {
+        "prev": "最後的克勞迪亞",
+        "next": "幻塔",
+        "cultureCmp": -1,
+        "ordinalCmp": 2181
+      }
+    ],
+    "positionsDifferingVsOrdinalIgnoreCase": 5,
+    "adjacentPairsDifferingVsOrdinalIgnoreCase": 2,
+    "examplesOrdinalIgnoreCase": [
+      {
+        "prev": "프로젝트 랜타디: 멀티 대전 디펜스",
+        "next": "最後的克勞迪亞",
+        "cultureCmp": -1,
+        "ordinalIgnoreCaseCmp": 28164
+      },
+      {
+        "prev": "最後的克勞迪亞",
+        "next": "幻塔",
+        "cultureCmp": -1,
+        "ordinalIgnoreCaseCmp": 2181
+      }
+    ]
+  },
+  "statusCounts": {
+    "ok": 199,
+    "reject:no-valid-executable-path": 9,
+    "reject:no-windows-executable": 1
+  },
+  "detailsModeCounts": {
+    "executable-list": 208,
+    "no-win32-executables": 1
+  }
+}
