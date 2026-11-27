@@ -339,6 +339,7 @@ fn plain_executable_carries_the_entry_arguments() {
     let game = Game {
         id: "356888577310851072".into(),
         name: "Team Fortress 2".into(),
+        aliases: Vec::new(),
         executables: vec![
             Executable {
                 name: ">hl2.exe".into(),
