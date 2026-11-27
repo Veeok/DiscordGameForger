@@ -4,8 +4,9 @@
 //! with [`LogHandle::lines_since`] instead of pushing from a worker thread.
 
 use std::collections::VecDeque;
-use std::fs::{File, OpenOptions};
-use std::io::{self, Seek, SeekFrom, Write};
+use std::ffi::OsStr;
+use std::fs::File;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
@@ -21,7 +22,7 @@ use crate::config::PRODUCT_NAME;
 /// Lines kept for the UI log pane. Older lines scroll out of the buffer.
 pub const RING_CAPACITY: usize = 2000;
 
-/// The log file is truncated back to empty once it grows past this size.
+/// The log file is rotated to `<stem>.prev.log` once it grows past this size.
 const MAX_FILE_BYTES: u64 = 5 * 1024 * 1024;
 
 /// Formats one log line exactly like the C# `log()` helper: `[HH:mm:ss] text`.
@@ -53,12 +54,30 @@ impl LogHandle {
         (lines, ring.last_seq)
     }
 
-    /// Truncates `path` and writes everything buffered so far, then keeps
-    /// appending new lines on a background thread. Re-attaching replaces the
+    /// Keeps the previous log as `<stem>.prev.log` and starts a new file:
+    /// an existing non-empty file is renamed to `<stem>.prev.log` (replacing
+    /// any older copy), then everything buffered so far is written and new
+    /// lines keep appending on a background thread. Re-attaching replaces the
     /// previous file (its writer thread is joined first).
     pub fn attach_file(&self, path: &Path) -> io::Result<()> {
         let ring = lock(&self.shared.ring);
         let mut sink = lock(&self.shared.sink);
+
+        // The previous writer must be gone before its file is rotated away, or
+        // it could keep appending to the file after it was renamed.
+        if let Some(previous) = sink.take() {
+            drop(previous.tx);
+            let _ = previous.thread.join();
+        }
+
+        if std::fs::metadata(path).is_ok_and(|meta| meta.len() > 0) {
+            let prev = prev_path(path);
+            if std::fs::rename(path, &prev).is_err() {
+                // `<stem>.prev.log` may still exist; only then replace it.
+                std::fs::remove_file(&prev)?;
+                std::fs::rename(path, &prev)?;
+            }
+        }
 
         let mut file = File::create(path)?;
         for stamped in &ring.lines {
@@ -66,16 +85,20 @@ impl LogHandle {
         }
         file.flush()?;
 
-        if let Some(previous) = sink.take() {
-            drop(previous.tx);
-            let _ = previous.thread.join();
-        }
-
+        // The panic hook writes through this same handle, so a PANIC line
+        // cannot be interleaved with or overwritten by the writer thread.
+        let shared_file = Arc::new(Mutex::new(Some(file)));
+        let writer_file = Arc::clone(&shared_file);
+        let writer_path = path.to_path_buf();
         let (tx, rx) = mpsc::channel();
         let thread = std::thread::Builder::new()
             .name(String::from("forger-log-writer"))
-            .spawn(move || write_loop(file, rx))?;
-        *sink = Some(Sink { tx, thread });
+            .spawn(move || write_loop(writer_file, writer_path, rx))?;
+        *sink = Some(Sink {
+            tx,
+            thread,
+            file: shared_file,
+        });
         Ok(())
     }
 }
@@ -94,6 +117,8 @@ struct Ring {
 struct Sink {
     tx: Sender<String>,
     thread: JoinHandle<()>,
+    /// The same handle the panic hook writes through, kept open here.
+    file: Arc<Mutex<Option<File>>>,
 }
 
 #[derive(Default)]
@@ -103,25 +128,44 @@ struct Shared {
 }
 
 impl Shared {
-    /// Stamps a line, pushes it into the ring and queues it for the file. Lock
-    /// order is ring then sink everywhere to stay deadlock-free.
-    fn push(&self, line: String) {
+    /// Appends a line to the ring buffer only, without queueing it for the
+    /// file. Used by the panic hook, which writes the file itself.
+    fn push_ring(&self, line: String) {
         let mut ring = lock(&self.ring);
         ring.last_seq += 1;
         let seq = ring.last_seq;
         if ring.lines.len() == RING_CAPACITY {
             ring.lines.pop_front();
         }
-        ring.lines.push_back(Stamped {
-            seq,
-            line: line.clone(),
-        });
+        ring.lines.push_back(Stamped { seq, line });
+    }
+
+    /// Stamps a line, pushes it into the ring and queues it for the file. Lock
+    /// order is ring then sink everywhere to stay deadlock-free.
+    fn push(&self, line: String) {
+        self.push_ring(line.clone());
 
         let sink = lock(&self.sink);
         if let Some(sink) = sink.as_ref() {
             // The writer thread is gone only if it panicked; dropping the line
             // is better than logging from inside the logger.
             let _ = sink.tx.send(line);
+        }
+    }
+
+    /// Writes a PANIC line to the ring and, synchronously, through the same
+    /// file handle the writer thread uses. Sync is the point: the process may
+    /// be gone a moment later, and the writer must not overwrite the line.
+    fn push_panic(&self, line: String) {
+        self.push_ring(line.clone());
+
+        let sink = lock(&self.sink);
+        if let Some(sink) = sink.as_ref() {
+            let mut file = lock(&sink.file);
+            if let Some(file) = file.as_mut() {
+                let _ = writeln!(file, "{line}");
+                let _ = file.flush();
+            }
         }
     }
 }
@@ -132,21 +176,51 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-fn write_loop(mut file: File, lines: Receiver<String>) {
-    let mut size = file.metadata().map(|meta| meta.len()).unwrap_or(0);
+fn write_loop(file: Arc<Mutex<Option<File>>>, path: PathBuf, lines: Receiver<String>) {
+    let mut size = {
+        let file = lock(&file);
+        file.as_ref()
+            .and_then(|file| file.metadata().ok())
+            .map_or(0, |meta| meta.len())
+    };
     while let Ok(line) = lines.recv() {
-        if size > MAX_FILE_BYTES && truncate(&mut file) {
-            size = 0;
+        if size > MAX_FILE_BYTES {
+            size = rotate(&file, &path);
         }
-        if writeln!(file, "{line}").is_ok() {
-            size += line.len() as u64 + 1;
+        let mut file = lock(&file);
+        if let Some(file) = file.as_mut() {
+            if writeln!(file, "{line}").is_ok() {
+                size += line.len() as u64 + 1;
+            }
+            let _ = file.flush();
         }
-        let _ = file.flush();
     }
 }
 
-fn truncate(file: &mut File) -> bool {
-    file.set_len(0).is_ok() && file.seek(SeekFrom::Start(0)).is_ok()
+/// Moves the grown log to `<stem>.prev.log` and starts a new one. Both runs
+/// share the same file mutex, so no panic line can slip in mid-rotation. If
+/// the rename is impossible (a copy is locked elsewhere), the file is cleared
+/// in place instead, so the size cap always holds.
+fn rotate(file: &Mutex<Option<File>>, path: &Path) -> u64 {
+    let prev = prev_path(path);
+    let mut file = lock(file);
+    file.take(); // close the handle so the rename cannot fail on it
+    let _ = std::fs::remove_file(&prev);
+    let _ = std::fs::rename(path, &prev);
+    if let Ok(fresh) = File::create(path) {
+        *file = Some(fresh);
+    }
+    0
+}
+
+/// `dir/foo.log` → `dir/foo.prev.log`, the retained copy of the last log.
+fn prev_path(path: &Path) -> PathBuf {
+    let mut name = path
+        .file_stem()
+        .map(OsStr::to_os_string)
+        .unwrap_or_default();
+    name.push(".prev.log");
+    path.with_file_name(name)
 }
 
 struct Logger {
@@ -193,17 +267,19 @@ pub fn init() -> LogHandle {
         .clone()
 }
 
-/// Writes one line for a panic, then shows a message box. This is sync on
-/// purpose: the process may be gone a moment later.
-pub fn install_panic_hook(log_file: PathBuf) {
+/// Writes one line for a panic through the attached file's shared handle (so
+/// the writer thread cannot overwrite it) and into the ring, then shows a
+/// message box. This is sync on purpose: the process may be gone a moment
+/// later. Call [`init`] and [`LogHandle::attach_file`] first for the file.
+pub fn install_panic_hook() {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         let message = panic_message(info);
         let (h, m, s) = local_time();
-        append_line(
-            &log_file,
-            &format_line(h, m, s, &format!("PANIC: {message}")),
-        );
+        let line = format_line(h, m, s, &format!("PANIC: {message}"));
+        if let Some(handle) = HANDLE.get() {
+            handle.shared.push_panic(line);
+        }
         if std::env::var_os("DGF_NO_CRASH_DIALOG").is_none() {
             show_crash_dialog(&format!("{PRODUCT_NAME} crashed.\n\n{message}"));
         }
@@ -229,15 +305,6 @@ fn panic_message(info: &std::panic::PanicHookInfo<'_>) -> String {
             location.column()
         ),
         None => message.to_owned(),
-    }
-}
-
-fn append_line(path: &Path, line: &str) {
-    if let Some(parent) = path.parent().filter(|dir| !dir.as_os_str().is_empty()) {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(path) {
-        let _ = writeln!(file, "{line}");
     }
 }
 
@@ -383,9 +450,69 @@ mod tests {
     }
 
     #[test]
-    fn log_file_is_truncated_past_five_mebibytes() {
+    fn attach_file_renames_an_existing_log_to_prev() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("app.log");
+        let prev = dir.path().join("app.prev.log");
+        std::fs::write(&path, "from the previous run\n").unwrap();
+
+        let handle = handle();
+        handle.shared.push(String::from("[00:00:01] first"));
+        handle.attach_file(&path).unwrap();
+
+        assert_eq!(
+            std::fs::read_to_string(&prev).unwrap(),
+            "from the previous run\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "[00:00:01] first\n"
+        );
+        handle.shared.push(String::from("[00:00:02] second"));
+        assert!(wait_for_line(&path, "[00:00:02] second"));
+        assert_eq!(
+            std::fs::read_to_string(&prev).unwrap(),
+            "from the previous run\n"
+        );
+    }
+
+    #[test]
+    fn attach_file_replaces_prev_on_the_next_attach() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("app.log");
+        let prev = dir.path().join("app.prev.log");
+
+        let handle = handle();
+        handle.shared.push(String::from("[00:00:01] run one"));
+        handle.attach_file(&path).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "[00:00:01] run one\n"
+        );
+
+        handle.shared.push(String::from("[00:00:02] run two"));
+        assert!(wait_for_line(&path, "run two"));
+
+        // The second attach moves that generation to `.prev`…
+        handle.attach_file(&path).unwrap();
+        let snapshot = std::fs::read_to_string(&prev).unwrap();
+        assert!(snapshot.contains("run two"));
+
+        handle.shared.push(String::from("[00:00:03] run three"));
+        assert!(wait_for_line(&path, "run three"));
+
+        // …and the third attach replaces `.prev` with the newer generation.
+        handle.attach_file(&path).unwrap();
+        let replaced = std::fs::read_to_string(&prev).unwrap();
+        assert!(replaced.contains("run three"));
+        assert_ne!(replaced, snapshot);
+    }
+
+    #[test]
+    fn log_file_rotates_to_prev_past_five_mebibytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("app.log");
+        let prev = dir.path().join("app.prev.log");
         let filler = "x".repeat(100 * 1024);
 
         let handle = handle();
@@ -398,10 +525,47 @@ mod tests {
         }
 
         assert!(wait_for_line(&path, "[00:00:01] line 59 "));
+        assert!(
+            std::fs::read_to_string(&prev).is_ok_and(|text| text.contains("first ")),
+            "the grown log should have been rotated to the .prev file"
+        );
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(
             !text.contains("first "),
-            "file should be truncated once it grows past 5 MiB"
+            "the fresh file must not contain the rotated-away lines"
+        );
+    }
+
+    #[test]
+    fn panic_line_goes_through_the_shared_file_handle() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("app.log");
+
+        let handle = handle();
+        handle.shared.push(String::from("[00:00:00] before"));
+        handle.attach_file(&path).unwrap();
+        // The panic hook's write path, called directly: the MessageBox is
+        // never triggered here.
+        handle
+            .shared
+            .push_panic(String::from("[00:00:01] PANIC: test explosion"));
+        handle.shared.push(String::from("[00:00:02] after"));
+
+        assert!(
+            wait_for_line(&path, "[00:00:02] after"),
+            "the writer thread never appended the line after the panic"
+        );
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(
+            text.contains("[00:00:01] PANIC: test explosion"),
+            "the panic line is missing from the file: {text}"
+        );
+        // The panic line also lands in the ring for the UI pane.
+        let (lines, _) = handle.lines_since(1);
+        assert!(
+            lines
+                .iter()
+                .any(|line| line.contains("PANIC: test explosion"))
         );
     }
 

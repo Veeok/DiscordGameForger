@@ -112,7 +112,14 @@ impl Job {
         Ok(job)
     }
 
-    fn assign(&self, child: &Child) -> io::Result<()> {
+    /// Assigns `child` to the job, tolerating an access denial for a child that
+    /// is already gone.
+    ///
+    /// `ERROR_ACCESS_DENIED` is ambiguous: it means either that the process
+    /// already exited (nothing left to supervise, so success) or that the job is
+    /// unusable for this process (a leak, so failure). `try_wait` distinguishes
+    /// the two; the caller kills the child on every failure path.
+    fn assign(&self, child: &mut Child) -> io::Result<()> {
         // SAFETY: the job handle and the child process handle are both valid for
         // the duration of the call.
         let assigned = unsafe { AssignProcessToJobObject(self.0, child.as_raw_handle()) };
@@ -120,13 +127,12 @@ impl Job {
             return Ok(());
         }
         let error = io::Error::last_os_error();
-        // An already-exited child cannot be assigned; Windows reports access denied.
-        // There is nothing left to supervise, so that is success for us.
-        if error.raw_os_error() == Some(ERROR_ACCESS_DENIED) {
-            Ok(())
-        } else {
-            Err(error)
+        if error.raw_os_error() == Some(ERROR_ACCESS_DENIED)
+            && matches!(child.try_wait(), Ok(Some(_)))
+        {
+            return Ok(());
         }
+        Err(error)
     }
 }
 
@@ -188,7 +194,7 @@ impl Supervisor {
             .parent()
             .filter(|dir| !dir.as_os_str().is_empty())
             .unwrap_or_else(|| Path::new("."));
-        let child = Command::new(exe)
+        let mut child = Command::new(exe)
             .arg(name)
             .args(args)
             .current_dir(cwd)
@@ -199,10 +205,9 @@ impl Supervisor {
             .map_err(|error| classify(error, exe))?;
         let pid = child.id();
 
-        if let Err(error) = self.job.assign(&child) {
+        if let Err(error) = self.job.assign(&mut child) {
             // Without the job this process could outlive us: do not hand it to the UI.
             log::warn!("Failed to assign spoof process {pid} to the job object: {error}");
-            let mut child = child;
             let _ = child.kill();
             let _ = child.wait();
             return Err(SpawnError::Io(error));
@@ -221,10 +226,15 @@ impl Supervisor {
     }
 
     /// Enables or disables auto-stop for running and future entries.
+    ///
+    /// The limit counts from the later of the entry's start and this call: a
+    /// spoof that has already run longer than the limit must not be killed the
+    /// moment the option is switched on, and it must not run forever either.
     pub fn set_auto_stop(&mut self, limit: Option<Duration>) {
         self.auto_stop = limit;
+        let now = Instant::now();
         for entry in &mut self.entries {
-            entry.deadline = limit.and_then(|limit| entry.started.checked_add(limit));
+            entry.deadline = limit.and_then(|limit| entry.started.max(now).checked_add(limit));
         }
     }
 
@@ -395,6 +405,34 @@ mod tests {
                 assert_ne!(ours, sample.formatted, "C# wraps the hours at 24");
             }
         }
+    }
+
+    #[test]
+    fn assigning_an_exited_child_is_not_an_error() {
+        let job = Job::create().expect("create job object");
+        let mut child = Command::new("cmd.exe")
+            .args(["/C", "exit"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn a short-lived helper process");
+
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            match child.try_wait().expect("query the helper process") {
+                Some(_) => break,
+                None if Instant::now() < deadline => {
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                None => panic!("the helper process did not exit"),
+            }
+        }
+
+        assert!(
+            job.assign(&mut child).is_ok(),
+            "access denied for an already exited child must not be an error"
+        );
     }
 
     #[test]

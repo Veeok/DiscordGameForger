@@ -281,6 +281,43 @@ fn auto_stop_applies_to_future_entries() {
 }
 
 #[test]
+fn auto_stop_enabled_later_spares_an_entry_older_than_the_limit() {
+    let dir = TempDir::new("auto-enable");
+    let exe = install_game_copy(dir.path());
+    let mut supervisor = Supervisor::new().unwrap();
+    let mut guard = PidGuard::default();
+
+    let pid = supervisor
+        .spawn("game-1", GAME_NAME, &exe, &[])
+        .expect("spawn spoof");
+    guard.watch(pid);
+    assert!(wait_until(Duration::from_secs(5), || is_alive(pid)));
+
+    // Already older than the limit that is only now being switched on.
+    std::thread::sleep(Duration::from_millis(700));
+    supervisor.set_auto_stop(Some(Duration::from_millis(400)));
+
+    assert!(
+        supervisor.poll().is_empty(),
+        "enabling auto-stop must not instantly kill a spoof older than the limit"
+    );
+    assert!(is_alive(pid), "the spoof must survive enabling auto-stop");
+
+    // The limit still applies, counted from the moment it was enabled.
+    let event = poll_for(&mut supervisor, Duration::from_secs(10), |event| {
+        matches!(event, Event::AutoStopped { .. })
+    })
+    .expect("auto-stop must fire once the limit elapses after enabling");
+    assert_eq!(
+        event,
+        Event::AutoStopped {
+            name: GAME_NAME.to_string()
+        }
+    );
+    assert!(wait_until(Duration::from_secs(5), || !is_alive(pid)));
+}
+
+#[test]
 fn spawn_arguments_reach_the_command_line() {
     let dir = TempDir::new("args");
     let exe = install_game_copy(dir.path());
