@@ -6,3 +6,4 @@
 .unlazy-hook-state.json
 .superpowers/
 *.pdb
+.serena/
