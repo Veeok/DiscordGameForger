@@ -1,1 +1,203 @@
 //! Catalog: parse, normalize and sort Discord's detectable applications.
+//!
+//! Mirrors `LoadDetectableGamesAsync` from the C# app: applications with no
+//! executables at all are dropped, names are trimmed (B10) and the list is
+//! sorted by `(lowercase name, name, id)` (B8) instead of .NET's culture
+//! compare, so the order is stable across machines and cultures.
+
+use crate::model::Game;
+
+#[derive(Debug, thiserror::Error)]
+pub enum CatalogError {
+    #[error("invalid catalog JSON: {0}")]
+    Json(#[from] serde_json::Error),
+}
+
+/// A parsed, filter-ready list of detectable games in display order.
+#[derive(Debug, Clone)]
+pub struct Catalog {
+    games: Vec<Game>,
+    /// `games[i].name.to_lowercase()`, precomputed for search.
+    lower_names: Vec<String>,
+    /// Applications in the API response, before dropping executable-less ones.
+    source_count: usize,
+}
+
+impl Catalog {
+    /// Parses the `GET /applications/detectable` body.
+    pub fn from_json(bytes: &[u8]) -> Result<Catalog, CatalogError> {
+        Ok(Self::from_games(serde_json::from_slice::<Vec<Game>>(
+            bytes,
+        )?))
+    }
+
+    /// Normalizes and sorts applications that came from any source.
+    pub fn from_games(games: Vec<Game>) -> Catalog {
+        let source_count = games.len();
+
+        let mut kept: Vec<(Game, String)> = games
+            .into_iter()
+            .filter(|game| !game.executables.is_empty())
+            .map(|mut game| {
+                let trimmed = game.name.trim();
+                if trimmed.len() != game.name.len() {
+                    game.name = trimmed.to_owned();
+                }
+                let lower = game.name.to_lowercase();
+                (game, lower)
+            })
+            .collect();
+
+        kept.sort_by(|(a, a_lower), (b, b_lower)| {
+            a_lower
+                .cmp(b_lower)
+                .then_with(|| a.name.cmp(&b.name))
+                .then_with(|| a.id.cmp(&b.id))
+        });
+
+        let (games, lower_names) = kept.into_iter().unzip();
+        Catalog {
+            games,
+            lower_names,
+            source_count,
+        }
+    }
+
+    pub fn games(&self) -> &[Game] {
+        &self.games
+    }
+
+    pub fn get(&self, index: usize) -> Option<&Game> {
+        self.games.get(index)
+    }
+
+    pub fn len(&self) -> usize {
+        self.games.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.games.is_empty()
+    }
+
+    /// Number of applications in the response, including dropped ones. The C#
+    /// app logs this count ("Loaded {n} detectable games.").
+    pub fn source_count(&self) -> usize {
+        self.source_count
+    }
+
+    /// Precomputed lowercase name for `index`; empty for an out-of-range index.
+    pub fn lower_name(&self, index: usize) -> &str {
+        self.lower_names.get(index).map_or("", String::as_str)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{Executable, WIN32};
+
+    fn exe(name: &str, os: &str) -> Executable {
+        Executable {
+            name: name.to_owned(),
+            os: os.to_owned(),
+            is_launcher: false,
+            arguments: None,
+        }
+    }
+
+    fn game(id: &str, name: &str, executables: Vec<Executable>) -> Game {
+        Game {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            executables,
+        }
+    }
+
+    fn named(id: &str, name: &str) -> Game {
+        game(id, name, vec![exe("game.exe", WIN32)])
+    }
+
+    fn names(catalog: &Catalog) -> Vec<&str> {
+        catalog.games().iter().map(|g| g.name.as_str()).collect()
+    }
+
+    #[test]
+    fn trims_names_and_precomputes_lowercase() {
+        let catalog = Catalog::from_games(vec![named("1", "  Nine Sols \t\n")]);
+        assert_eq!(names(&catalog), ["Nine Sols"]);
+        assert_eq!(catalog.lower_name(0), "nine sols");
+        assert_eq!(catalog.lower_name(1), "");
+    }
+
+    #[test]
+    fn drops_games_with_no_executables_but_keeps_source_count() {
+        let catalog = Catalog::from_games(vec![
+            named("1", "Kept"),
+            game("2", "Dropped", Vec::new()),
+            game("3", "Kept Mac Only", vec![exe("App.app", "darwin")]),
+        ]);
+        assert_eq!(catalog.len(), 2);
+        assert_eq!(catalog.source_count(), 3);
+        assert!(!catalog.is_empty());
+        assert!(Catalog::from_games(Vec::new()).is_empty());
+    }
+
+    #[test]
+    fn sorts_by_lowercase_name_then_name_then_id() {
+        let catalog = Catalog::from_games(vec![
+            named("9", "banana"),
+            named("2", "Apple"),
+            named("1", "apricot"),
+            named("5", "H1Z1"),
+            named("4", "H1Z1"),
+        ]);
+        assert_eq!(
+            names(&catalog),
+            ["Apple", "apricot", "banana", "H1Z1", "H1Z1"]
+        );
+        let ids: Vec<&str> = catalog.games().iter().map(|g| g.id.as_str()).collect();
+        assert_eq!(ids, ["2", "1", "9", "4", "5"]);
+    }
+
+    #[test]
+    fn lowercase_ordering_is_not_ascii_ordering() {
+        // "Z" sorts after "a" case-insensitively; uppercase ties keep the
+        // uppercase spelling first because of the second key.
+        let catalog = Catalog::from_games(vec![named("1", "Zelda"), named("2", "apple")]);
+        assert_eq!(names(&catalog), ["apple", "Zelda"]);
+    }
+
+    #[test]
+    fn unicode_names_use_rust_lowercase() {
+        let catalog = Catalog::from_games(vec![named("1", "Échec")]);
+        assert_eq!(catalog.lower_name(0), "échec");
+    }
+
+    #[test]
+    fn get_returns_none_past_the_end() {
+        let catalog = Catalog::from_games(vec![named("1", "One")]);
+        assert_eq!(catalog.get(0).map(|g| g.name.as_str()), Some("One"));
+        assert!(catalog.get(1).is_none());
+    }
+
+    #[test]
+    fn from_json_parses_real_shape_and_null_executables() {
+        let catalog = Catalog::from_json(
+            br#"[
+                {"id":"1","name":" Foo ","executables":[{"name":"foo.exe","os":"win32"}]},
+                {"id":"2","name":"Null","executables":null},
+                {"id":"3","name":"Empty","executables":[]}
+            ]"#,
+        )
+        .unwrap();
+        assert_eq!(names(&catalog), ["Foo"]);
+        assert_eq!(catalog.source_count(), 3);
+    }
+
+    #[test]
+    fn from_json_reports_a_readable_error() {
+        let err = Catalog::from_json(b"{not json").unwrap_err();
+        assert!(err.to_string().starts_with("invalid catalog JSON: "));
+        assert!(matches!(err, CatalogError::Json(_)));
+    }
+}
