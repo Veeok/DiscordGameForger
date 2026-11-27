@@ -144,7 +144,13 @@ fn accent_label(ui: &mut egui::Ui, rect: Rect, text: &str) {
     let text = RichText::new(text)
         .font(theme::semibold(ui.ctx()))
         .color(theme::ACCENT);
-    ui.put(rect, egui::Label::new(text).halign(Align::LEFT));
+    label_at(ui, rect, egui::Label::new(text));
+}
+
+/// Places a label at the rect's top-left corner (`Ui::put` would center it).
+fn label_at(ui: &mut egui::Ui, rect: Rect, label: egui::Label) -> egui::Response {
+    ui.scope_builder(UiBuilder::new().max_rect(rect), |ui| ui.add(label))
+        .inner
 }
 
 fn colored_button(ui: &mut egui::Ui, rect: Rect, text: &str, fill: Color32, enabled: bool) -> bool {
@@ -183,7 +189,7 @@ fn top_bar(ui: &mut egui::Ui, state: &mut AppState) {
             let text = RichText::new(format!("{version} (update)"))
                 .font(theme::semibold(ui.ctx()))
                 .color(theme::UPDATE);
-            ui.put(at(469.0, 17.0, 42.0, 16.0), egui::Label::new(text))
+            label_at(ui, at(469.0, 17.0, 42.0, 16.0), egui::Label::new(text))
                 .on_hover_text(format!("{PRODUCT_NAME} {latest} is available."));
         }
         None => accent_label(ui, at(469.0, 17.0, 42.0, 16.0), &version),
@@ -213,9 +219,11 @@ fn top_bar(ui: &mut egui::Ui, state: &mut AppState) {
 }
 
 fn panel(ui: &mut egui::Ui, rect: Rect, add_contents: impl FnOnce(&mut egui::Ui)) {
-    ui.scope_builder(UiBuilder::new().max_rect(rect), |ui| {
-        ui.painter().rect_filled(rect, 0.0, theme::PANEL);
-        ui.set_clip_rect(rect);
+    ui.painter().rect_filled(rect, 0.0, theme::PANEL);
+    // Small inset like the original list and rich-text boxes.
+    let inner = rect.shrink2(Vec2::new(3.0, 2.0));
+    ui.scope_builder(UiBuilder::new().max_rect(inner), |ui| {
+        ui.set_clip_rect(inner);
         add_contents(ui);
     });
 }
