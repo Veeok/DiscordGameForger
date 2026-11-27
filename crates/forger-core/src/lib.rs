@@ -4,9 +4,11 @@
 //! spoof-path resolution, the spoof process supervisor, networking and the
 //! update check. The `forger-app` crate is a thin egui layer on top.
 
+pub mod cache;
 pub mod catalog;
 pub mod config;
 pub mod data_root;
+pub mod instance;
 pub mod logging;
 pub mod model;
 pub mod net;
