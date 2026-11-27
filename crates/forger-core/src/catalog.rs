@@ -19,6 +19,8 @@ pub struct Catalog {
     games: Vec<Game>,
     /// `games[i].name.to_lowercase()`, precomputed for search.
     lower_names: Vec<String>,
+    /// `games[i].aliases` lowercased, precomputed for search.
+    lower_aliases: Vec<Vec<String>>,
     /// Applications in the API response, before dropping executable-less ones.
     source_count: usize,
 }
@@ -35,7 +37,7 @@ impl Catalog {
     pub fn from_games(games: Vec<Game>) -> Catalog {
         let source_count = games.len();
 
-        let mut kept: Vec<(Game, String)> = games
+        let mut kept: Vec<(Game, String, Vec<String>)> = games
             .into_iter()
             .filter(|game| !game.executables.is_empty())
             .map(|mut game| {
@@ -44,21 +46,34 @@ impl Catalog {
                     game.name = trimmed.to_owned();
                 }
                 let lower = game.name.to_lowercase();
-                (game, lower)
+                let aliases = game
+                    .aliases
+                    .iter()
+                    .map(|alias| alias.trim().to_lowercase())
+                    .collect();
+                (game, lower, aliases)
             })
             .collect();
 
-        kept.sort_by(|(a, a_lower), (b, b_lower)| {
+        kept.sort_by(|(a, a_lower, _), (b, b_lower, _)| {
             a_lower
                 .cmp(b_lower)
                 .then_with(|| a.name.cmp(&b.name))
                 .then_with(|| a.id.cmp(&b.id))
         });
 
-        let (games, lower_names) = kept.into_iter().unzip();
+        let mut games = Vec::with_capacity(kept.len());
+        let mut lower_names = Vec::with_capacity(kept.len());
+        let mut lower_aliases = Vec::with_capacity(kept.len());
+        for (game, lower, aliases) in kept {
+            games.push(game);
+            lower_names.push(lower);
+            lower_aliases.push(aliases);
+        }
         Catalog {
             games,
             lower_names,
+            lower_aliases,
             source_count,
         }
     }
@@ -89,6 +104,13 @@ impl Catalog {
     pub fn lower_name(&self, index: usize) -> &str {
         self.lower_names.get(index).map_or("", String::as_str)
     }
+
+    /// Precomputed lowercase aliases for `index`; empty for an out-of-range index.
+    pub fn lower_aliases(&self, index: usize) -> &[String] {
+        self.lower_aliases
+            .get(index)
+            .map_or(&[], |aliases| aliases.as_slice())
+    }
 }
 
 #[cfg(test)]
@@ -110,6 +132,16 @@ mod tests {
             id: id.to_owned(),
             name: name.to_owned(),
             executables,
+            aliases: Vec::new(),
+        }
+    }
+
+    fn aliased(id: &str, name: &str, aliases: &[&str]) -> Game {
+        Game {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            executables: vec![exe("game.exe", WIN32)],
+            aliases: aliases.iter().map(|alias| (*alias).to_owned()).collect(),
         }
     }
 
@@ -171,6 +203,20 @@ mod tests {
     fn unicode_names_use_rust_lowercase() {
         let catalog = Catalog::from_games(vec![named("1", "Échec")]);
         assert_eq!(catalog.lower_name(0), "échec");
+    }
+
+    #[test]
+    fn aliases_are_lowercased_trimmed_and_kept_in_api_order() {
+        let catalog =
+            Catalog::from_games(vec![aliased("1", "Five Nights", &[" FNAF ", "FiveNights"])]);
+        assert_eq!(catalog.lower_aliases(0), ["fnaf", "fivenights"]);
+        assert!(catalog.lower_aliases(1).is_empty());
+    }
+
+    #[test]
+    fn games_without_aliases_keep_an_empty_alias_list() {
+        let catalog = Catalog::from_games(vec![named("1", "Plain")]);
+        assert!(catalog.lower_aliases(0).is_empty());
     }
 
     #[test]

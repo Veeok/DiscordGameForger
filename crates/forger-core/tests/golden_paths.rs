@@ -292,6 +292,7 @@ fn arrow_entry_is_the_fallback_when_nothing_else_is_valid() {
     let game = Game {
         id: "356888577310851072".into(),
         name: "Team Fortress 2".into(),
+        aliases: Vec::new(),
         executables: vec![
             Executable {
                 name: "tf?.exe".into(),
@@ -368,6 +369,7 @@ fn fixture_game(expected: &GoldenFixture) -> Game {
     Game {
         id: expected.id.clone(),
         name: expected.name.clone(),
+        aliases: Vec::new(),
         executables: expected
             .exes
             .iter()
