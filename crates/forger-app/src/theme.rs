@@ -1,26 +1,62 @@
-//! Colors, fonts and visuals matching the original WinForms dark theme.
+//! Colours, fonts and widget styling for the dark application theme.
+//!
+//! Every text colour below keeps at least 4.5:1 contrast against the fill it is
+//! drawn on (C07); the fills themselves stay darker than the text so white
+//! labels keep working on the primary and danger buttons (C38).
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
+use eframe::egui::epaint::text::{FontInsert, FontPriority, InsertFontFamily};
 use eframe::egui::{
-    self, Color32, FontData, FontDefinitions, FontFamily, FontId, Stroke, TextStyle,
+    self, Button, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Margin,
+    Response, RichText, Stroke, TextStyle, Ui,
 };
 
-pub const BACKGROUND: Color32 = Color32::from_rgb(10, 14, 23);
-pub const PANEL: Color32 = Color32::from_rgb(17, 24, 39);
-pub const INPUT: Color32 = Color32::from_rgb(24, 32, 50);
-pub const TEXT: Color32 = Color32::from_rgb(226, 232, 240);
-pub const ACCENT: Color32 = Color32::from_rgb(56, 189, 248);
-pub const START: Color32 = Color32::from_rgb(14, 165, 233);
-pub const STOP: Color32 = Color32::from_rgb(244, 63, 94);
-pub const TOGGLE_LOG: Color32 = Color32::from_rgb(0, 192, 0);
-pub const UPDATE: Color32 = Color32::from_rgb(251, 191, 36);
+use crate::state::Level;
 
-/// Font family for the accent labels ("Segoe UI Semibold" in the original).
+pub const BACKGROUND: Color32 = Color32::from_rgb(0x0A, 0x0E, 0x17);
+pub const PANEL: Color32 = Color32::from_rgb(0x11, 0x18, 0x27);
+pub const INPUT: Color32 = Color32::from_rgb(0x18, 0x20, 0x32);
+pub const BORDER: Color32 = Color32::from_rgb(0x1F, 0x29, 0x37);
+/// Alternating row fill for striped grids; close enough to [`PANEL`] to read as
+/// one surface, far enough to separate two rows.
+pub const STRIPE: Color32 = Color32::from_rgb(0x16, 0x1E, 0x2E);
+pub const TEXT: Color32 = Color32::from_rgb(0xE2, 0xE8, 0xF0);
+pub const MUTED: Color32 = Color32::from_rgb(0x94, 0xA3, 0xB8);
+pub const ACCENT: Color32 = Color32::from_rgb(0x38, 0xBD, 0xF8);
+/// Primary button fill; white text is 5.93:1 (C07).
+pub const PRIMARY: Color32 = Color32::from_rgb(0x03, 0x69, 0xA1);
+/// Danger button fill; white text is 6.0:1 (C07).
+pub const DANGER: Color32 = Color32::from_rgb(0xBE, 0x12, 0x3C);
+pub const SELECTION: Color32 = Color32::from_rgb(0x03, 0x69, 0xA1);
+pub const WARNING: Color32 = Color32::from_rgb(0xFB, 0xBF, 0x24);
+pub const NOTICE_ERROR: Color32 = Color32::from_rgb(0xF8, 0x71, 0x71);
+pub const SUCCESS: Color32 = Color32::from_rgb(0x4A, 0xDE, 0x80);
+/// Fill and text of a filled button that cannot be pressed (C38).
+pub const DISABLED_FILL: Color32 = Color32::from_rgb(0x1E, 0x29, 0x3B);
+pub const DISABLED_TEXT: Color32 = Color32::from_rgb(0x94, 0xA3, 0xB8);
+
+/// Font family of the accent headers ("Segoe UI Semibold" in the original).
 pub const SEMIBOLD: &str = "semibold";
 
-/// The accent-label font; falls back to the default family until [`apply`]'s fonts
-/// are active (egui panics on an unbound family).
+const RADIUS: u8 = 4;
+const BODY_SIZE: f32 = 13.0;
+const MONO_SIZE: f32 = 12.0;
+const SMALL_SIZE: f32 = 11.0;
+const BUTTON_SIZE: egui::Vec2 = egui::Vec2::new(76.0, 24.0);
+
+/// Colour of a status-bar notice for its level.
+pub fn level_color(level: Level) -> Color32 {
+    match level {
+        Level::Info => TEXT,
+        Level::Warn => WARNING,
+        Level::Error => NOTICE_ERROR,
+    }
+}
+
+/// A header font; falls back to the default family until [`apply`] has run
+/// (egui panics on a family that has no fonts).
 pub fn semibold(ctx: &egui::Context) -> FontId {
     let family = FontFamily::Name(SEMIBOLD.into());
     if ctx.fonts(|fonts| fonts.definitions().families.contains_key(&family)) {
@@ -30,8 +66,45 @@ pub fn semibold(ctx: &egui::Context) -> FontId {
     }
 }
 
-/// WinForms 9 pt at 96 DPI.
-const BODY_SIZE: f32 = 12.0;
+pub fn header(text: impl Into<String>, ctx: &egui::Context) -> RichText {
+    RichText::new(text).font(semibold(ctx)).color(ACCENT)
+}
+
+pub fn muted(text: impl Into<String>) -> RichText {
+    RichText::new(text).color(MUTED)
+}
+
+/// Frame shared by every inner panel: a bordered card on the window background.
+pub fn panel_frame() -> egui::Frame {
+    egui::Frame::new()
+        .fill(PANEL)
+        .stroke(Stroke::new(1.0, BORDER))
+        .corner_radius(RADIUS)
+        .inner_margin(Margin::same(8))
+}
+
+/// A filled button that keeps a visible disabled state and a hover highlight.
+pub fn filled_button(ui: &mut Ui, text: &str, fill: Color32, enabled: bool) -> Response {
+    let (fill, text_color, stroke) = if enabled {
+        (fill, Color32::WHITE, Stroke::new(1.0, fill))
+    } else {
+        (DISABLED_FILL, DISABLED_TEXT, Stroke::new(1.0, BORDER))
+    };
+    let button = Button::new(RichText::new(text).color(text_color))
+        .fill(fill)
+        .stroke(stroke)
+        .corner_radius(RADIUS)
+        .min_size(BUTTON_SIZE);
+    let response = ui.add_enabled(enabled, button);
+    if enabled && response.hovered() {
+        ui.painter().rect_filled(
+            response.rect,
+            CornerRadius::same(RADIUS),
+            Color32::from_white_alpha(18),
+        );
+    }
+    response
+}
 
 pub fn apply(ctx: &egui::Context) {
     ctx.set_fonts(fonts());
@@ -44,10 +117,13 @@ pub fn apply(ctx: &egui::Context) {
             .insert(TextStyle::Button, FontId::proportional(BODY_SIZE));
         style
             .text_styles
-            .insert(TextStyle::Monospace, FontId::monospace(BODY_SIZE));
+            .insert(TextStyle::Monospace, FontId::monospace(MONO_SIZE));
         style
             .text_styles
-            .insert(TextStyle::Small, FontId::proportional(10.0));
+            .insert(TextStyle::Small, FontId::proportional(SMALL_SIZE));
+        style.spacing.item_spacing = egui::Vec2::new(8.0, 6.0);
+        style.spacing.interact_size.y = 22.0;
+        style.spacing.button_padding = egui::Vec2::new(10.0, 4.0);
 
         let visuals = &mut style.visuals;
         visuals.dark_mode = true;
@@ -55,26 +131,61 @@ pub fn apply(ctx: &egui::Context) {
         visuals.panel_fill = BACKGROUND;
         visuals.window_fill = PANEL;
         visuals.extreme_bg_color = INPUT;
-        visuals.faint_bg_color = PANEL;
-        visuals.selection.bg_fill = START;
-        visuals.selection.stroke = Stroke::new(1.0, TEXT);
-        visuals.widgets.inactive.weak_bg_fill = PANEL;
-        visuals.widgets.inactive.bg_fill = PANEL;
-        visuals.widgets.hovered.weak_bg_fill = INPUT;
-        visuals.widgets.hovered.bg_fill = INPUT;
+        visuals.text_edit_bg_color = Some(INPUT);
+        visuals.code_bg_color = INPUT;
+        visuals.faint_bg_color = STRIPE;
+        visuals.hyperlink_color = ACCENT;
+        visuals.warn_fg_color = WARNING;
+        visuals.error_fg_color = NOTICE_ERROR;
+        visuals.window_corner_radius = CornerRadius::same(RADIUS);
+        visuals.menu_corner_radius = CornerRadius::same(RADIUS);
+        visuals.window_stroke = Stroke::new(1.0, BORDER);
+        // The focused search box is framed with the accent, never with a white
+        // stroke (R01-F13).
+        visuals.selection.bg_fill = SELECTION;
+        visuals.selection.stroke = Stroke::new(1.0, ACCENT);
+
+        let widgets = &mut visuals.widgets;
+        widgets.noninteractive.bg_fill = PANEL;
+        widgets.noninteractive.weak_bg_fill = PANEL;
+        widgets.noninteractive.bg_stroke = Stroke::new(1.0, BORDER);
+        widgets.noninteractive.fg_stroke = Stroke::new(1.0, MUTED);
+        for widget in [
+            &mut widgets.inactive,
+            &mut widgets.hovered,
+            &mut widgets.active,
+            &mut widgets.open,
+        ] {
+            widget.bg_fill = INPUT;
+            widget.weak_bg_fill = INPUT;
+            widget.bg_stroke = Stroke::new(1.0, BORDER);
+            widget.fg_stroke = Stroke::new(1.0, TEXT);
+            widget.corner_radius = CornerRadius::same(RADIUS);
+        }
+        widgets.inactive.weak_bg_fill = PANEL;
+        widgets.inactive.bg_fill = PANEL;
+        widgets.hovered.bg_stroke = Stroke::new(1.0, MUTED);
+        widgets.active.bg_stroke = Stroke::new(1.0, ACCENT);
+
+        for widget in [
+            &mut widgets.noninteractive,
+            &mut widgets.inactive,
+            &mut widgets.hovered,
+            &mut widgets.active,
+            &mut widgets.open,
+        ] {
+            widget.corner_radius = CornerRadius::same(RADIUS);
+        }
     });
 }
 
-/// Segoe UI / Segoe UI Semibold / Consolas from the Windows font folder, falling back
-/// to egui's bundled fonts when a file is missing.
+/// Segoe UI / Segoe UI Semibold / Consolas from the Windows font folder, falling
+/// back to egui's bundled fonts when a file is missing.
 fn fonts() -> FontDefinitions {
     let mut fonts = FontDefinitions::default();
-    let dir = std::env::var_os("WINDIR")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| "C:\\Windows".into())
-        .join("Fonts");
+    let dir = windows_fonts();
 
-    let mut load = |key: &str, file: &str| -> bool {
+    let load = |fonts: &mut FontDefinitions, key: &str, file: &str| -> bool {
         match std::fs::read(dir.join(file)) {
             Ok(bytes) => {
                 fonts
@@ -88,9 +199,9 @@ fn fonts() -> FontDefinitions {
             }
         }
     };
-    let ui = load("segoe-ui", "segoeui.ttf");
-    let semibold = load("segoe-ui-semibold", "seguisb.ttf");
-    let mono = load("consolas", "consola.ttf");
+    let ui = load(&mut fonts, "segoe-ui", "segoeui.ttf");
+    let semibold = load(&mut fonts, "segoe-ui-semibold", "seguisb.ttf");
+    let mono = load(&mut fonts, "consolas", "consola.ttf");
 
     let proportional = fonts.families.entry(FontFamily::Proportional).or_default();
     if ui {
@@ -111,4 +222,92 @@ fn fonts() -> FontDefinitions {
             .insert(0, "consolas".to_owned());
     }
     fonts
+}
+
+/// `%WINDIR%\Fonts`, or the usual default when the variable is unset.
+fn windows_fonts() -> PathBuf {
+    std::env::var_os("WINDIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("C:\\Windows"))
+        .join("Fonts")
+}
+
+/// Scripts the bundled fonts cannot draw; their names must fall back to a
+/// Windows font (C41).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Script {
+    Hangul,
+    Cjk,
+}
+
+/// The Windows font files that cover `script`, most preferred first.
+fn fallback_files(script: Script) -> &'static [&'static str] {
+    match script {
+        Script::Hangul => &["malgunsl.ttf", "malgun.ttf"],
+        Script::Cjk => &["msyhl.ttc", "msyh.ttc"],
+    }
+}
+
+fn script_of(ch: char) -> Option<Script> {
+    match ch as u32 {
+        // Hangul Jamo, compatibility Jamo, Jamo extended, syllables.
+        0x1100..=0x11FF | 0x3130..=0x318F | 0xA960..=0xA97F | 0xAC00..=0xD7AF => {
+            Some(Script::Hangul)
+        }
+        // Kana, CJK unified ideographs (+ extensions A), compatibility ideographs.
+        0x3040..=0x30FF | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF => Some(Script::Cjk),
+        _ => None,
+    }
+}
+
+/// The first non-latin script `text` needs, if any.
+fn needed_script(text: &str) -> Option<Script> {
+    text.chars().find_map(script_of)
+}
+
+/// Loads the CJK/Hangul fallback the first time a name that needs it is about
+/// to be drawn (C41). Never runs at startup, and only once per script.
+pub fn ensure_cjk(ctx: &egui::Context, text: &str) {
+    let Some(script) = needed_script(text) else {
+        return;
+    };
+    let key = egui::Id::new(("cjk-fallback", script as u8));
+    if ctx.data(|data| data.get_temp::<bool>(key)).unwrap_or(false) {
+        return;
+    }
+    // Mark first: a missing font file must not retry every frame.
+    ctx.data_mut(|data| data.insert_temp(key, true));
+
+    let dir = windows_fonts();
+    let Some((file, bytes)) = fallback_files(script).iter().find_map(|file| {
+        std::fs::read(dir.join(file))
+            .ok()
+            .map(|bytes| (*file, bytes))
+    }) else {
+        log::warn!("No fallback font for {script:?} found in {}", dir.display());
+        return;
+    };
+    let name = format!("cjk-{file}");
+    let families = vec![
+        InsertFontFamily {
+            family: FontFamily::Name(SEMIBOLD.into()),
+            priority: FontPriority::Lowest,
+        },
+        InsertFontFamily {
+            family: FontFamily::Monospace,
+            priority: FontPriority::Lowest,
+        },
+        InsertFontFamily {
+            family: FontFamily::Proportional,
+            priority: FontPriority::Lowest,
+        },
+    ];
+    ctx.add_font(FontInsert::new(
+        &name,
+        FontData::from_owned(bytes),
+        families,
+    ));
+    log::info!("Loaded the {file} fallback font for {script:?} game names.");
+    // The font becomes active at the start of the next pass.
+    ctx.request_repaint();
 }

@@ -14,20 +14,39 @@ use std::path::PathBuf;
 use eframe::egui;
 use forger_core::config::{self, PRODUCT_NAME};
 use forger_core::data_root::{self, Resolved};
+use forger_core::instance;
 use forger_core::logging::{self, LogHandle};
 use forger_core::stub;
 use forger_core::supervisor::Supervisor;
 use log::{error, info, warn};
 
-use crate::state::AppState;
+use crate::state::{AppDirs, AppState};
 
-/// The spoof stub built by `build.rs` from the `forger-stub` crate.
-const STUB_BYTES: &[u8] = include_bytes!(env!("DGF_STUB_PATH"));
 const ICON_PNG: &[u8] = include_bytes!("../assets/icon.png");
 const LOG_FILE_NAME: &str = "forger.log";
 
 fn main() {
+    // The panic hook goes in first so every later failure is recorded (C16).
     let logs = logging::init();
+    logging::install_panic_hook();
+
+    // One instance per session; a second launch focuses the first (C17). The
+    // guard lives until the process exits.
+    let _instance = match instance::acquire(instance::MUTEX_NAME) {
+        Ok(Some(guard)) => Some(guard),
+        Ok(None) => {
+            info!("{PRODUCT_NAME} is already running; focusing the existing window.");
+            if !instance::focus_existing(PRODUCT_NAME) {
+                warn!("The running {PRODUCT_NAME} window could not be found.");
+            }
+            return;
+        }
+        Err(e) => {
+            warn!("Could not take the single-instance mutex: {e}");
+            None
+        }
+    };
+
     info!("Welcome to {PRODUCT_NAME}");
     info!("{}", config::GITHUB_URL);
 
@@ -40,15 +59,24 @@ fn main() {
     }
 }
 
-/// Folders, log file, stub and supervisor. Failures are logged and surface later as
-/// dialogs when the user presses Start, so the window always opens.
+/// Folders, log file, stub and supervisor. Failures are logged and surface later
+/// as status-bar notices when the user presses Start, so the window always opens.
 fn setup(logs: &LogHandle) -> AppState {
     info!("Setting up application folders...");
     let resolved = match data_root::resolve_default() {
         Ok(resolved) => resolved,
         Err(e) => {
             error!("Failed during setup: {e}");
-            return AppState::new(PathBuf::new(), None, supervisor());
+            // Nothing is startable without the data root, but the catalog cache
+            // still belongs in a writable folder.
+            let cache = std::env::temp_dir()
+                .join(config::DATA_DIR_NAME)
+                .join("cache");
+            return AppState::new(
+                AppDirs::new(PathBuf::new(), PathBuf::new(), cache),
+                None,
+                supervisor(),
+            );
         }
     };
     let Resolved {
@@ -58,9 +86,8 @@ fn setup(logs: &LogHandle) -> AppState {
     } = resolved;
 
     let log_file = dirs.logs.join(LOG_FILE_NAME);
-    match std::fs::create_dir_all(&dirs.logs).and_then(|()| logs.attach_file(&log_file)) {
-        Ok(()) => logging::install_panic_hook(log_file),
-        Err(e) => warn!("Could not open the log file {}: {e}", log_file.display()),
+    if let Err(e) = std::fs::create_dir_all(&dirs.logs).and_then(|()| logs.attach_file(&log_file)) {
+        warn!("Could not open the log file {}: {e}", log_file.display());
     }
 
     if fell_back {
@@ -79,7 +106,15 @@ fn setup(logs: &LogHandle) -> AppState {
         }
     }
 
-    let stub_path = match stub::ensure_stub(&dirs.bin, STUB_BYTES) {
+    let cache_dir = dirs.root.join("cache");
+    if let Err(e) = std::fs::create_dir_all(&cache_dir) {
+        warn!(
+            "Could not create the cache folder {}: {e}",
+            cache_dir.display()
+        );
+    }
+
+    let stub_path = match stub::ensure_stub(&dirs.bin, app::STUB_BYTES) {
         Ok(path) => Some(path),
         Err(e) => {
             error!(
@@ -89,7 +124,11 @@ fn setup(logs: &LogHandle) -> AppState {
             None
         }
     };
-    AppState::new(dirs.games, stub_path, supervisor())
+    AppState::new(
+        AppDirs::new(dirs.games, dirs.bin, cache_dir),
+        stub_path,
+        supervisor(),
+    )
 }
 
 fn supervisor() -> Option<Supervisor> {
@@ -102,8 +141,9 @@ fn run(state: AppState, logs: LogHandle) -> eframe::Result {
     let mut viewport = egui::ViewportBuilder::default()
         .with_title(PRODUCT_NAME)
         .with_inner_size(app::WINDOW_SIZE)
-        .with_resizable(false)
-        .with_maximize_button(false);
+        .with_min_inner_size(app::MIN_WINDOW_SIZE)
+        .with_resizable(true)
+        .with_maximize_button(true);
     match eframe::icon_data::from_png_bytes(ICON_PNG) {
         Ok(icon) => viewport = viewport.with_icon(icon),
         Err(e) => warn!("Could not decode the window icon: {e}"),

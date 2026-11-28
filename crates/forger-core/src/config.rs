@@ -13,6 +13,7 @@ pub const VERSION_CHECK_URL: &str =
     "https://api.github.com/repos/devAxri/Discord-Game-Spoofer/releases/latest";
 pub const GITHUB_URL: &str = "https://github.com/devAxri/Discord-Game-Spoofer";
 pub const GITHUB_ISSUES_URL: &str = "https://github.com/devAxri/Discord-Game-Spoofer/issues";
+pub const RELEASES_URL: &str = "https://github.com/devAxri/Discord-Game-Spoofer/releases";
 
 /// GitHub answers 403 to requests without a User-Agent.
 pub fn user_agent() -> String {

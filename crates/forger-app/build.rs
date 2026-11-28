@@ -7,6 +7,7 @@ use std::process::Command;
 
 fn main() {
     println!("cargo:rerun-if-env-changed=DGF_STUB_PATH");
+    println!("cargo:rerun-if-changed=Cargo.toml");
     let stub = match env::var_os("DGF_STUB_PATH") {
         Some(path) => PathBuf::from(path),
         None => build_stub(),
@@ -75,6 +76,17 @@ fn embed_resources() {
     println!("cargo:rerun-if-changed=assets/app.ico");
     println!("cargo:rerun-if-changed=assets/app.manifest");
     let manifest = std::fs::read_to_string(assets.join("app.manifest")).expect("read app.manifest");
+    let version = manifest_version();
+
+    // The identity version carries the crate version (R04-F16) instead of a
+    // copy that silently drifts from `Cargo.toml`.
+    let placeholder = r#"name="DiscordGameForger" version="0.1.0.0""#;
+    assert!(
+        manifest.contains(placeholder),
+        "app.manifest no longer contains the assemblyIdentity placeholder"
+    );
+    let identity = format!(r#"name="DiscordGameForger" version="{version}""#);
+    let manifest = manifest.replace(placeholder, &identity);
 
     let mut res = winresource::WindowsResource::new();
     res.set_icon("assets/app.ico")
@@ -83,4 +95,14 @@ fn embed_resources() {
         .set("OriginalFilename", "DiscordGameForger.exe")
         .set_manifest(&manifest);
     res.compile().expect("embedding Windows resources failed");
+}
+
+/// The crate version as a four-part Windows version (`0.1.0` -> `0.1.0.0`).
+fn manifest_version() -> String {
+    let version = env::var("CARGO_PKG_VERSION").expect("CARGO_PKG_VERSION");
+    let base = version.split(['-', '+']).next().unwrap_or(version.as_str());
+    let mut parts: Vec<String> = base.split('.').map(str::to_owned).collect();
+    parts.resize(4, "0".to_owned());
+    parts.truncate(4);
+    parts.join(".")
 }

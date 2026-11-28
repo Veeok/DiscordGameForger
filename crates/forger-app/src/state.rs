@@ -1,10 +1,13 @@
 //! UI-independent application state and the actions behind every control.
 //!
-//! Log messages keep the wording of the original C# app.
+//! Log messages keep the wording of the original C# app. Everything here is
+//! testable without a window: the UI only reads these fields and calls these
+//! methods.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use forger_core::cache::{CatalogSource, LoadedCatalog};
 use forger_core::catalog::Catalog;
 use forger_core::config::{self, PRODUCT_NAME};
 use forger_core::search;
@@ -14,71 +17,119 @@ use forger_core::supervisor::{Event, Row, Supervisor};
 use forger_core::update::UpdateStatus;
 use log::{error, info, warn};
 
-pub const LOADING_LINES: [&str; 3] = ["Loading...", "This can", "take a second."];
 pub const DETAILS_PLACEHOLDER: &str = "Make a selection on the left to display details.";
-pub const UNEXPECTED_ERROR: &str = "An unexpected error occurred. View logs for more details.";
+pub const NO_MATCH_PREFIX: &str = "No games match";
+pub const NOTHING_RUNNING: &str = "Nothing running — pick a game and press Start.";
+pub const LOADING_TEXT: &str = "Loading Discord's game list…";
 pub const NO_VALID_PATH_TITLE: &str = "No Valid Game Path";
 pub const NO_VALID_PATH_TEXT: &str = "No valid game paths were detected.\n\nPlease open a Github issue if this is unexpected.\nOpen Github issues page?";
+/// How long an informational status-bar notice stays visible (C08).
+pub const NOTICE_TTL: Duration = Duration::from_secs(8);
 const POLL_INTERVAL: Duration = Duration::from_secs(1);
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Dialog {
-    Message(String),
-    /// Yes/No dialog offering to open the GitHub issues page.
-    NoValidPath,
+/// Where the app keeps its files; the UI only needs the cache for a retry.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AppDirs {
+    pub games: PathBuf,
+    pub bin: PathBuf,
+    pub cache: PathBuf,
 }
 
-/// Results of the background startup work.
+impl AppDirs {
+    pub fn new(games: PathBuf, bin: PathBuf, cache: PathBuf) -> Self {
+        Self { games, bin, cache }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Level {
+    Info,
+    Warn,
+    Error,
+}
+
+/// One line of the status bar. `Info` clears itself after [`NOTICE_TTL`].
+#[derive(Debug, Clone)]
+pub struct Notice {
+    pub level: Level,
+    pub text: String,
+    pub at: Instant,
+}
+
+/// The lower half of the window shows one of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Tab {
+    /// Executable paths of the selected game.
+    #[default]
+    Details,
+    /// The log ring buffer.
+    Log,
+}
+
+/// Results of the background startup work; each thread sends its own message.
 pub enum StartupMsg {
     Version(Result<UpdateStatus, String>),
-    Catalog(Result<Catalog, String>),
+    Catalog(Result<LoadedCatalog, String>),
 }
 
 pub struct AppState {
     pub catalog: Option<Catalog>,
     pub loading: bool,
+    /// Why the last catalog load failed; the list offers a retry instead of a dialog.
+    pub catalog_error: Option<String>,
+    pub source: Option<CatalogSource>,
+    pub source_age: Option<Duration>,
     pub query: String,
     /// Catalog indices matching `query`, in catalog order.
     pub filtered: Vec<usize>,
-    pub selected_game: Option<usize>,
+    /// Id of the selected game, never an index (C01).
+    pub selected_game: Option<String>,
     pub details: String,
     pub rows: Vec<Row>,
-    pub selected_row: Option<usize>,
+    /// Id of the selected running row, never an index (C01).
+    pub selected_running: Option<String>,
     pub auto_stop: bool,
-    pub log_shown: bool,
+    pub tab: Tab,
     /// Latest version when it is newer than this build.
     pub update_available: Option<String>,
-    pub dialog: Option<Dialog>,
-    games_dir: PathBuf,
+    pub notice: Option<Notice>,
+    pub no_valid_path_dialog: bool,
+    dirs: AppDirs,
     stub_path: Option<PathBuf>,
     supervisor: Option<Supervisor>,
     next_poll: Instant,
+    retry_requested: bool,
 }
 
 impl AppState {
-    pub fn new(
-        games_dir: PathBuf,
-        stub_path: Option<PathBuf>,
-        supervisor: Option<Supervisor>,
-    ) -> Self {
+    pub fn new(dirs: AppDirs, stub_path: Option<PathBuf>, supervisor: Option<Supervisor>) -> Self {
         Self {
             catalog: None,
             loading: true,
+            catalog_error: None,
+            source: None,
+            source_age: None,
             query: String::new(),
             filtered: Vec::new(),
             selected_game: None,
             details: DETAILS_PLACEHOLDER.to_owned(),
             rows: Vec::new(),
-            selected_row: None,
+            selected_running: None,
             auto_stop: false,
-            log_shown: false,
+            tab: Tab::default(),
             update_available: None,
-            dialog: None,
-            games_dir,
+            notice: None,
+            no_valid_path_dialog: false,
+            dirs,
             stub_path,
             supervisor,
             next_poll: Instant::now(),
+            retry_requested: false,
         }
+    }
+
+    pub fn cache_dir(&self) -> &Path {
+        &self.dirs.cache
     }
 
     pub fn handle(&mut self, msg: StartupMsg) {
@@ -93,11 +144,32 @@ impl AppState {
                 self.update_available = Some(latest);
             }
             StartupMsg::Version(Err(e)) => warn!("Failed to check version: {e}"),
-            StartupMsg::Catalog(Ok(catalog)) => self.set_catalog(catalog),
+            StartupMsg::Catalog(Ok(loaded)) => {
+                let source = loaded.source.clone();
+                let age = loaded.cache_age;
+                self.set_catalog(loaded.catalog);
+                self.source = Some(source.clone());
+                self.source_age = age;
+                if let CatalogSource::Offline { .. } = source {
+                    let text = format!(
+                        "Offline — showing the cached game list from {} ago",
+                        quantity(age)
+                    );
+                    warn!("{text}");
+                    self.set_notice(Level::Warn, text);
+                }
+            }
             StartupMsg::Catalog(Err(e)) => {
                 error!("Failed to load games: {e}");
-                self.dialog = Some(Dialog::Message(format!("Failed to load games: {e}")));
                 self.loading = false;
+                self.source = None;
+                self.source_age = None;
+                self.catalog_error = Some(e.clone());
+                if self.catalog.is_none() {
+                    self.filtered.clear();
+                    self.clear_selection();
+                }
+                self.set_notice(Level::Error, format!("Failed to load games: {e}"));
             }
         }
     }
@@ -110,7 +182,26 @@ impl AppState {
         }
         self.catalog = Some(catalog);
         self.loading = false;
+        self.catalog_error = None;
         self.apply_query();
+    }
+
+    /// Starts the catalog download again after a failure (C04).
+    pub fn retry_catalog(&mut self) {
+        self.loading = true;
+        self.catalog_error = None;
+        self.retry_requested = true;
+        info!("Retrying the game list download.");
+    }
+
+    /// True once, right after [`Self::retry_catalog`].
+    pub fn take_retry_request(&mut self) -> bool {
+        std::mem::take(&mut self.retry_requested)
+    }
+
+    /// True while the list should offer a retry button instead of a dialog.
+    pub fn can_retry(&self) -> bool {
+        self.catalog.is_none() && !self.loading && self.catalog_error.is_some()
     }
 
     /// Re-filters the games list; call after `query` changes.
@@ -119,6 +210,28 @@ impl AppState {
             Some(catalog) => search::filter(catalog, &self.query),
             None => Vec::new(),
         };
+        // A selection the filter hides is cleared, like the C# app did (C02).
+        let hidden = self
+            .selected_game
+            .as_deref()
+            .is_some_and(|id| !self.filtered.iter().any(|&i| self.game_id(i) == Some(id)));
+        if hidden {
+            self.clear_selection();
+        }
+    }
+
+    pub fn clear_query(&mut self) {
+        self.query.clear();
+        self.apply_query();
+    }
+
+    pub fn clear_selection(&mut self) {
+        self.selected_game = None;
+        self.details = DETAILS_PLACEHOLDER.to_owned();
+    }
+
+    pub fn game_id(&self, index: usize) -> Option<&str> {
+        self.catalog.as_ref()?.get(index).map(|g| g.id.as_str())
     }
 
     pub fn game_name(&self, index: usize) -> &str {
@@ -128,11 +241,21 @@ impl AppState {
             .map_or("", |g| g.name.as_str())
     }
 
+    /// The catalog index of the selected game, if it still exists.
+    pub fn selected_index(&self) -> Option<usize> {
+        let id = self.selected_game.as_deref()?;
+        let catalog = self.catalog.as_ref()?;
+        (0..catalog.len()).find(|&i| catalog.get(i).is_some_and(|g| g.id == id))
+    }
+
     pub fn select_game(&mut self, index: usize) {
         let Some(game) = self.catalog.as_ref().and_then(|c| c.get(index)) else {
             return;
         };
-        self.selected_game = Some(index);
+        if self.selected_game.as_deref() == Some(game.id.as_str()) {
+            return;
+        }
+        self.selected_game = Some(game.id.clone());
         info!("Selected game: {}", game.name);
         self.details = search::details_text(game);
         if game.executables.is_empty() {
@@ -146,51 +269,156 @@ impl AppState {
         }
     }
 
-    pub fn can_start(&self) -> bool {
-        !self.loading
+    /// Moves the selection through `filtered`; returns the new row position so
+    /// the list can scroll it into view (C19).
+    pub fn move_selection(&mut self, delta: isize) -> Option<usize> {
+        if self.filtered.is_empty() {
+            return None;
+        }
+        let current = self.selected_game.as_deref().and_then(|id| {
+            self.filtered
+                .iter()
+                .position(|&index| self.game_id(index) == Some(id))
+        });
+        let last = self.filtered.len() as isize - 1;
+        let next = match current {
+            Some(position) => (position as isize + delta).clamp(0, last) as usize,
+            // Nothing selected yet: Down starts at the top, Up at the bottom.
+            None if delta > 0 => 0,
+            None => last as usize,
+        };
+        self.select_game(self.filtered[next]);
+        Some(next)
     }
 
-    pub fn start_selected(&mut self) {
-        let Some(game) = self
-            .selected_game
-            .and_then(|i| self.catalog.as_ref()?.get(i))
-        else {
+    /// The text of the games header: the total, or `12 of 484` while filtering.
+    pub fn count_text(&self) -> String {
+        let Some(catalog) = &self.catalog else {
+            return String::new();
+        };
+        let total = group_digits(catalog.len());
+        if self.filtered.len() == catalog.len() {
+            total
+        } else {
+            format!("{} of {total}", group_digits(self.filtered.len()))
+        }
+    }
+
+    pub fn is_running(&self, game_id: &str) -> bool {
+        self.rows.iter().any(|row| row.game_id == game_id)
+    }
+
+    /// Start is only actionable with a loaded catalog and a startable selection.
+    pub fn can_start(&self) -> bool {
+        if self.loading || self.catalog.is_none() {
+            return false;
+        }
+        self.selected_game
+            .as_deref()
+            .is_some_and(|id| !self.is_running(id))
+            && self.selected_index().is_some()
+    }
+
+    /// Stop is only actionable with a running row selected.
+    pub fn can_stop(&self) -> bool {
+        self.selected_running
+            .as_deref()
+            .is_some_and(|id| self.is_running(id))
+    }
+
+    pub fn start_selected(&mut self, stub_bytes: &[u8]) {
+        let Some(index) = self.selected_index() else {
             info!("Start clicked, but no game is selected.");
+            self.set_notice(Level::Warn, "Select a game first.");
             return;
         };
-        let (id, name) = (game.id.clone(), game.name.clone());
-        let Some(supervisor) = self.supervisor.as_mut() else {
-            error!("Cannot start {name}: the process supervisor is unavailable.");
-            self.dialog = Some(Dialog::Message(UNEXPECTED_ERROR.to_owned()));
+        let Some(game) = self.catalog.as_ref().and_then(|c| c.get(index)) else {
             return;
         };
-        if supervisor.contains(&id) {
+        let (id, name, has_executables) = (
+            game.id.clone(),
+            game.name.clone(),
+            !game.executables.is_empty(),
+        );
+
+        if self.is_running(&id) {
             info!("{name} is already running.");
+            self.set_notice(Level::Warn, format!("{name} is already running."));
             return;
         }
-        if game.executables.is_empty() {
+        if !has_executables {
             info!("Cannot start {name}: no executable list found.");
+            self.set_notice(
+                Level::Warn,
+                format!("Cannot start {name}: no executable list found."),
+            );
             return;
         }
-        let target = match spoof_path::select_launch_target(&self.games_dir, game) {
-            Ok(target) => target,
-            Err(SelectError::NoWin32Executable) => {
+
+        // Selected up front so the borrow of the catalog ends before the spawn.
+        let selected = self
+            .catalog
+            .as_ref()
+            .and_then(|c| c.get(index))
+            .map(|game| spoof_path::select_launch_target(&self.dirs.games, game));
+        let target = match selected {
+            Some(Ok(target)) => target,
+            Some(Err(SelectError::NoWin32Executable)) => {
                 info!("Cannot start {name}: no Windows executable found.");
+                self.set_notice(
+                    Level::Warn,
+                    format!("Cannot start {name}: no Windows executable found."),
+                );
                 return;
             }
-            Err(SelectError::NoValidPath) => {
+            Some(Err(SelectError::NoValidPath)) => {
                 info!("No valid executable path found for {name}.");
-                self.dialog = Some(Dialog::NoValidPath);
+                self.set_notice(
+                    Level::Warn,
+                    format!("No valid executable path found for {name}."),
+                );
+                self.no_valid_path_dialog = true;
                 return;
             }
+            None => return,
         };
-        let Some(stub_path) = self.stub_path.as_ref() else {
+
+        // The stub can disappear between launches (antivirus, a cleanup tool);
+        // a second install attempt is cheap and makes Start recover (R11-F11).
+        if self.supervisor.is_none() {
+            error!("Cannot start {name}: the process supervisor is unavailable.");
+            self.set_notice(
+                Level::Error,
+                format!("Cannot start {name}: the process supervisor is unavailable."),
+            );
+            return;
+        }
+        if self.stub_path.is_none() {
+            match stub::ensure_stub(&self.dirs.bin, stub_bytes) {
+                Ok(path) => {
+                    info!("Installed the spoof stub: {}", path.display());
+                    self.stub_path = Some(path);
+                }
+                Err(e) => {
+                    error!("Cannot start {name}: installing the spoof stub failed: {e}");
+                    self.set_notice(
+                        Level::Error,
+                        format!("Cannot start {name}: installing the spoof stub failed: {e}"),
+                    );
+                    return;
+                }
+            }
+        }
+        let Some(stub_path) = self.stub_path.clone() else {
             error!("Cannot start {name}: the spoof stub could not be installed.");
-            self.dialog = Some(Dialog::Message(UNEXPECTED_ERROR.to_owned()));
+            self.set_notice(
+                Level::Error,
+                format!("Cannot start {name}: the spoof stub could not be installed."),
+            );
             return;
         };
 
-        match stub::install_spoof_exe(stub_path, &target.exe_path) {
+        match stub::install_spoof_exe(&stub_path, &target.exe_path) {
             Ok(report) => {
                 if let Some(dir) = &report.created_dir {
                     info!("Created spoof folder: {}", dir.display());
@@ -204,33 +432,71 @@ impl AppState {
                     "Failed to create spoof executable {}: {e}",
                     target.exe_path.display()
                 );
-                self.dialog = Some(Dialog::Message(UNEXPECTED_ERROR.to_owned()));
+                self.set_notice(
+                    Level::Error,
+                    format!("Could not start {name}: creating the spoof executable failed: {e}"),
+                );
                 return;
             }
         }
 
-        match supervisor.spawn(&id, &name, &target.exe_path, &target.args) {
-            Ok(_) => {
+        let Some(supervisor) = self.supervisor.as_mut() else {
+            // Unreachable: the supervisor was checked before the spawn attempt.
+            return;
+        };
+        let spawned = supervisor
+            .spawn(&id, &name, &target.exe_path, &target.args)
+            .map(|_| ())
+            .map_err(|e| e.to_string());
+        match spawned {
+            Ok(()) => {
                 info!("Started spoofing {name}.");
                 self.refresh_rows();
-                self.selected_row = Some(self.rows.len().saturating_sub(1));
+                self.selected_running = Some(id);
+                self.set_notice(Level::Info, format!("Spoofing {name}."));
             }
             Err(e) => {
                 error!("Failed to start spoof process for {name}: {e}");
-                self.dialog = Some(Dialog::Message(UNEXPECTED_ERROR.to_owned()));
+                self.set_notice(Level::Error, format!("Could not start {name}: {e}"));
             }
         }
     }
 
-    pub fn stop_selected(&mut self) {
-        let (Some(index), Some(supervisor)) = (self.selected_row, self.supervisor.as_mut()) else {
+    /// Stops the selected running row and returns its name (C01).
+    pub fn stop_selected(&mut self) -> Option<String> {
+        let Some(id) = self.selected_running.clone() else {
             info!("Stop clicked, but no running game is selected.");
-            return;
+            self.set_notice(Level::Warn, "Select a running game to stop.");
+            return None;
         };
-        if let Some(name) = supervisor.stop(index) {
-            info!("Stopped spoofing {name}.");
-        }
+        self.stop_running(&id)
+    }
+
+    /// Stops the running row with `game_id`; the id stays correct when other
+    /// rows exited before it (C01).
+    pub fn stop_running(&mut self, game_id: &str) -> Option<String> {
+        let Some(supervisor) = self.supervisor.as_mut() else {
+            error!("Cannot stop {game_id}: the process supervisor is unavailable.");
+            self.set_notice(
+                Level::Error,
+                "The process supervisor is unavailable.".to_owned(),
+            );
+            return None;
+        };
+        let index = supervisor
+            .rows()
+            .iter()
+            .position(|row| row.game_id == game_id);
+        let name = index.and_then(|index| supervisor.stop(index));
         self.refresh_rows();
+        if self.selected_running.as_deref() == Some(game_id) {
+            self.selected_running = None;
+        }
+        if let Some(name) = &name {
+            info!("Stopped spoofing {name}.");
+            self.set_notice(Level::Info, format!("Stopped {name}."));
+        }
+        name
     }
 
     pub fn set_auto_stop(&mut self, enabled: bool) {
@@ -238,28 +504,53 @@ impl AppState {
         if let Some(supervisor) = self.supervisor.as_mut() {
             supervisor.set_auto_stop(enabled.then_some(config::AUTO_STOP_AFTER));
         }
+        let minutes = config::AUTO_STOP_AFTER.as_secs() / 60;
         info!(
-            "Auto stop after 20 minutes {}.",
+            "Auto stop after {minutes} minutes {}.",
             if enabled { "enabled" } else { "disabled" }
         );
     }
 
-    /// Reaps exited spoofs and refreshes timers at most once per second.
+    /// The checkbox label, derived from the configured delay (R11-F21).
+    pub fn auto_stop_label() -> String {
+        format!(
+            "Auto-stop after {} min",
+            config::AUTO_STOP_AFTER.as_secs() / 60
+        )
+    }
+
+    /// Reaps exited spoofs, refreshes timers and expires old notices.
     pub fn tick(&mut self, now: Instant) {
-        if now < self.next_poll {
-            return;
-        }
-        self.next_poll = now + POLL_INTERVAL;
-        let Some(supervisor) = self.supervisor.as_mut() else {
-            return;
-        };
-        for event in supervisor.poll() {
-            match event {
-                Event::Exited { name, .. } => info!("Spoof process exited for {name}."),
-                Event::AutoStopped { name } => info!("Auto-stopped {name} after 20 minutes."),
+        if now >= self.next_poll {
+            self.next_poll = now + POLL_INTERVAL;
+            let events = self
+                .supervisor
+                .as_mut()
+                .map(Supervisor::poll)
+                .unwrap_or_default();
+            for event in events {
+                match event {
+                    Event::Exited { name, .. } => {
+                        info!("Spoof process exited for {name}.");
+                        self.set_notice(
+                            Level::Info,
+                            format!("{name} stopped: the placeholder process exited."),
+                        );
+                    }
+                    Event::AutoStopped { name } => {
+                        let minutes = config::AUTO_STOP_AFTER.as_secs() / 60;
+                        info!("Auto-stopped {name} after {minutes} minutes.");
+                        self.set_notice(Level::Info, format!("Auto-stopped {name}."));
+                    }
+                }
             }
+            self.refresh_rows();
         }
-        self.refresh_rows();
+        if self.notice.as_ref().is_some_and(|notice| {
+            notice.level == Level::Info && now.saturating_duration_since(notice.at) >= NOTICE_TTL
+        }) {
+            self.notice = None;
+        }
     }
 
     pub fn has_running(&self) -> bool {
@@ -271,18 +562,323 @@ impl AppState {
             supervisor.stop_all();
         }
         self.rows.clear();
+        self.selected_running = None;
+    }
+
+    /// The status bar's right-hand catalog description (C03).
+    pub fn source_label(&self) -> Option<String> {
+        let source = self.source.as_ref()?;
+        let age = quantity(self.source_age);
+        Some(match source {
+            CatalogSource::Fresh | CatalogSource::NotModified => {
+                format!("Game list from cache (updated {age} ago)")
+            }
+            CatalogSource::Downloaded => "Game list updated".to_owned(),
+            CatalogSource::Offline { .. } => format!("Offline — using the cached list ({age} old)"),
+        })
+    }
+
+    pub fn issues_url() -> &'static str {
+        config::GITHUB_ISSUES_URL
+    }
+
+    fn set_notice(&mut self, level: Level, text: impl Into<String>) {
+        self.notice = Some(Notice {
+            level,
+            text: text.into(),
+            at: Instant::now(),
+        });
     }
 
     fn refresh_rows(&mut self) {
         if let Some(supervisor) = &self.supervisor {
             self.rows = supervisor.rows();
         }
-        if self.selected_row.is_some_and(|i| i >= self.rows.len()) {
-            self.selected_row = None;
+        if self
+            .selected_running
+            .as_deref()
+            .is_some_and(|id| !self.is_running(id))
+        {
+            self.selected_running = None;
         }
     }
+}
 
-    pub fn issues_url() -> &'static str {
-        config::GITHUB_ISSUES_URL
+/// "less than a minute", "3 min", "2 h" — the age phrase of the status bar.
+fn quantity(age: Option<Duration>) -> String {
+    let Some(age) = age else {
+        return "a moment".to_owned();
+    };
+    let minutes = age.as_secs() / 60;
+    match minutes {
+        0 => "less than a minute".to_owned(),
+        1 => "1 min".to_owned(),
+        2..=59 => format!("{minutes} min"),
+        _ => {
+            let hours = minutes / 60;
+            if hours == 1 {
+                "1 h".to_owned()
+            } else {
+                format!("{hours} h")
+            }
+        }
+    }
+}
+
+/// `10469` -> `10,469`.
+fn group_digits(value: usize) -> String {
+    let digits = value.to_string();
+    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(digit);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SAMPLE: &[u8] = include_bytes!("../../../tests/fixtures/detectable_sample.json");
+
+    fn catalog() -> Catalog {
+        Catalog::from_json(SAMPLE).expect("sample catalog parses")
+    }
+
+    fn dirs() -> AppDirs {
+        let base = std::env::temp_dir().join(format!("dgf-state-{}", std::process::id()));
+        AppDirs::new(base.join("games"), base.join("bin"), base.join("cache"))
+    }
+
+    fn state() -> AppState {
+        let mut state = AppState::new(dirs(), None, None);
+        state.set_catalog(catalog());
+        state
+    }
+
+    fn index_of(state: &AppState, name: &str) -> usize {
+        (0..state.catalog.as_ref().unwrap().len())
+            .find(|&i| state.game_name(i) == name)
+            .unwrap_or_else(|| panic!("{name} is in the sample catalog"))
+    }
+
+    #[test]
+    fn start_and_stop_need_an_actionable_selection() {
+        let mut state = state();
+        assert!(!state.can_start(), "nothing is selected");
+        assert!(!state.can_stop(), "nothing is running");
+
+        state.select_game(index_of(&state, "Rounds"));
+        assert!(state.can_start());
+        assert!(!state.can_stop());
+    }
+
+    #[test]
+    fn a_hidden_selection_is_cleared_by_the_filter() {
+        let mut state = state();
+        state.select_game(index_of(&state, "Rounds"));
+        assert!(state.details.starts_with("Executable paths:\n"));
+
+        state.query = "dokapon".to_owned();
+        state.apply_query();
+
+        assert_eq!(state.selected_game, None, "the selection must not survive");
+        assert_eq!(state.details, DETAILS_PLACEHOLDER);
+        assert!(!state.filtered.is_empty());
+    }
+
+    #[test]
+    fn a_visible_selection_survives_the_filter() {
+        let mut state = state();
+        let index = index_of(&state, "Rounds");
+        state.select_game(index);
+        state.query = "round".to_owned();
+        state.apply_query();
+        assert_eq!(state.selected_game.as_deref(), state.game_id(index));
+    }
+
+    #[test]
+    fn move_selection_walks_the_filtered_rows() {
+        let mut state = state();
+        state.query = "team fortress".to_owned();
+        state.apply_query();
+        assert!(state.filtered.len() >= 2);
+
+        assert_eq!(state.move_selection(1), Some(0));
+        assert_eq!(
+            state.selected_game.as_deref(),
+            state.game_id(state.filtered[0])
+        );
+
+        assert_eq!(state.move_selection(1), Some(1));
+        assert_eq!(
+            state.selected_game.as_deref(),
+            state.game_id(state.filtered[1])
+        );
+
+        // Clamped at the bottom and back at the top.
+        let last = state.filtered.len() - 1;
+        assert_eq!(state.move_selection(100), Some(last));
+        assert_eq!(state.move_selection(-100), Some(0));
+    }
+
+    #[test]
+    fn an_empty_filter_has_no_movement() {
+        let mut state = state();
+        state.query = "zzzz-no-such-game".to_owned();
+        state.apply_query();
+        assert!(state.filtered.is_empty());
+        assert_eq!(state.move_selection(1), None);
+        assert_eq!(state.selected_game, None);
+    }
+
+    #[test]
+    fn count_text_shows_the_filtered_total() {
+        let mut state = state();
+        let total = state.catalog.as_ref().unwrap().len();
+        assert_eq!(state.count_text(), group_digits(total));
+
+        state.query = "team fortress".to_owned();
+        state.apply_query();
+        assert_eq!(
+            state.count_text(),
+            format!("{} of {}", state.filtered.len(), group_digits(total))
+        );
+    }
+
+    #[test]
+    fn count_text_groups_thousands() {
+        assert_eq!(group_digits(0), "0");
+        assert_eq!(group_digits(999), "999");
+        assert_eq!(group_digits(1_000), "1,000");
+        assert_eq!(group_digits(10_469), "10,469");
+        assert_eq!(group_digits(1_234_567), "1,234,567");
+    }
+
+    #[test]
+    fn offline_catalog_sets_a_warning_and_a_source_label() {
+        let mut state = AppState::new(AppDirs::default(), None, None);
+        let loaded = LoadedCatalog {
+            catalog: catalog(),
+            source: CatalogSource::Offline {
+                error: "could not fetch".to_owned(),
+            },
+            cache_age: Some(Duration::from_secs(3 * 60)),
+        };
+        state.handle(StartupMsg::Catalog(Ok(loaded)));
+
+        let notice = state.notice.as_ref().expect("an offline notice");
+        assert_eq!(notice.level, Level::Warn);
+        assert_eq!(
+            notice.text,
+            "Offline — showing the cached game list from 3 min ago"
+        );
+        assert!(
+            state
+                .source_label()
+                .is_some_and(|label| label.contains("Offline"))
+        );
+    }
+
+    #[test]
+    fn source_labels_describe_where_the_list_came_from() {
+        let mut state = AppState::new(AppDirs::default(), None, None);
+        assert_eq!(state.source_label(), None);
+
+        state.source = Some(CatalogSource::Downloaded);
+        assert_eq!(state.source_label().as_deref(), Some("Game list updated"));
+
+        state.source = Some(CatalogSource::Fresh);
+        state.source_age = Some(Duration::from_secs(90));
+        assert_eq!(
+            state.source_label().as_deref(),
+            Some("Game list from cache (updated 1 min ago)")
+        );
+    }
+
+    #[test]
+    fn a_failed_load_offers_a_retry_without_a_dialog() {
+        let mut state = AppState::new(AppDirs::default(), None, None);
+        state.handle(StartupMsg::Catalog(Err(
+            "could not download the game catalog: host not found".to_owned(),
+        )));
+        assert!(state.can_retry());
+        assert!(!state.no_valid_path_dialog);
+        assert!(state.catalog_error.is_some());
+        assert_eq!(
+            state.notice.as_ref().map(|notice| notice.level),
+            Some(Level::Error)
+        );
+
+        state.retry_catalog();
+        assert!(state.loading);
+        assert!(!state.can_retry(), "no retry while a load is running");
+        assert!(state.take_retry_request());
+        assert!(!state.take_retry_request());
+    }
+
+    #[test]
+    fn a_no_valid_path_start_opens_the_dialog_and_notices() {
+        let mut state = state();
+        let index = index_of(&state, "DOKAPON! Sword of Fury");
+        state.select_game(index);
+        state.start_selected(b"not a real stub");
+        assert!(state.no_valid_path_dialog);
+        assert!(
+            state
+                .notice
+                .as_ref()
+                .is_some_and(|notice| notice.level == Level::Warn)
+        );
+    }
+
+    #[test]
+    fn a_start_without_a_selection_is_a_warning_notice() {
+        let mut state = state();
+        state.start_selected(b"not a real stub");
+        let notice = state.notice.as_ref().expect("a notice");
+        assert_eq!(notice.level, Level::Warn);
+        assert_eq!(notice.text, "Select a game first.");
+    }
+
+    #[test]
+    fn a_start_without_a_supervisor_reports_the_reason() {
+        let mut state = state();
+        state.select_game(index_of(&state, "Rounds"));
+        state.start_selected(b"not a real stub");
+        let notice = state.notice.as_ref().expect("a notice");
+        assert_eq!(notice.level, Level::Error);
+        assert!(
+            notice.text.contains("process supervisor is unavailable"),
+            "{}",
+            notice.text
+        );
+    }
+
+    #[test]
+    fn info_notices_expire_but_warnings_do_not() {
+        let mut state = state();
+        state.set_notice(Level::Info, "short lived");
+        state.tick(Instant::now() + NOTICE_TTL + Duration::from_secs(1));
+        assert!(state.notice.is_none(), "info notices clear themselves");
+
+        state.set_notice(Level::Warn, "stays");
+        state.tick(Instant::now() + NOTICE_TTL + Duration::from_secs(1));
+        assert!(state.notice.is_some(), "warnings stay until replaced");
+    }
+
+    #[test]
+    fn the_auto_stop_label_comes_from_the_configured_delay() {
+        assert_eq!(
+            AppState::auto_stop_label(),
+            format!(
+                "Auto-stop after {} min",
+                config::AUTO_STOP_AFTER.as_secs() / 60
+            )
+        );
+        assert_eq!(AppState::auto_stop_label(), "Auto-stop after 20 min");
     }
 }
