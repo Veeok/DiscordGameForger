@@ -5,7 +5,8 @@
 //!
 //! 1. a cache younger than [`MAX_AGE`] is parsed without any request;
 //! 2. otherwise a conditional `GET` with the stored ETag either replaces the
-//!    cache (`200`), or only re-validates it (`304`);
+//!    cache (`200`), or only re-validates it (`304`); a `200` body that parses
+//!    but contains no usable games keeps an existing good cache instead;
 //! 3. a network failure falls back to the cache, and only a failure without a
 //!    cache is an error.
 //!
@@ -112,6 +113,27 @@ pub fn load_catalog(
     match fetcher.get_conditional(url, etag.as_deref()) {
         Ok(Fetched::Body { body, etag }) => {
             let catalog = Catalog::from_json(&body)?;
+            // A proxy stub or an API change can answer with valid JSON that
+            // contains no usable games; that must not replace a good cache,
+            // so it is treated like a failed refresh instead.
+            if catalog.is_empty()
+                && let Some((good, age)) = usable_cached(&cached)
+            {
+                log::warn!(
+                    "The downloaded game catalog contained no games with executables; \
+                     keeping the cached copy ({} s old).",
+                    age.as_secs()
+                );
+                return Ok(LoadedCatalog {
+                    catalog: good,
+                    source: CatalogSource::Offline {
+                        error: String::from(
+                            "the downloaded game catalog contained no games with executables",
+                        ),
+                    },
+                    cache_age: Some(age),
+                });
+            }
             save(&cache_path, &etag_path, &body, etag.as_deref());
             Ok(LoadedCatalog {
                 catalog,
@@ -173,6 +195,16 @@ pub fn load_catalog(
     }
 }
 
+/// The cached copy as a catalog with at least one usable game, if it parses.
+/// Used to protect a working cache from a degenerate download.
+fn usable_cached(cached: &Option<CacheEntry>) -> Option<(Catalog, Duration)> {
+    let entry = cached.as_ref()?;
+    match Catalog::from_json(&entry.bytes) {
+        Ok(catalog) if !catalog.is_empty() => Some((catalog, entry.age)),
+        _ => None,
+    }
+}
+
 /// Unconditional refresh, used when a 304 arrives but no usable cache is left.
 fn download(
     fetcher: &dyn Fetcher,
@@ -210,13 +242,15 @@ fn read_cache(path: &Path) -> Option<CacheEntry> {
     };
     let age = fs::metadata(path)
         .and_then(|metadata| metadata.modified())
-        .ok()
-        .map(|modified| {
+        .map_or(Duration::ZERO, |modified| {
+            // A future mtime (clock rollback, restored timestamps, a
+            // hand-edited file) counts as maximally stale, never as fresh
+            // forever; clamping to `MAX_AGE` also keeps the reported age
+            // readable.
             SystemTime::now()
                 .duration_since(modified)
-                .unwrap_or(Duration::ZERO)
-        })
-        .unwrap_or(Duration::ZERO);
+                .unwrap_or(MAX_AGE)
+        });
     Some(CacheEntry { bytes, age })
 }
 
@@ -227,14 +261,20 @@ fn read_etag(path: &Path) -> Option<String> {
     (!etag.is_empty()).then(|| etag.to_owned())
 }
 
-/// Writes the body and the ETag. A cache write failure only costs a re-download
-/// on the next start, so it is logged instead of failing the load.
+/// Writes the body and then the ETag, so the two on-disk files can only be
+/// replaced as a pair. A cache write failure only costs a re-download on the
+/// next start, so it is logged instead of failing the load.
 fn save(cache_path: &Path, etag_path: &Path, body: &[u8], etag: Option<&str>) {
     if let Err(error) = write_atomically(cache_path, body) {
         log::warn!(
             "Cannot save the game catalog cache at {}: {error}",
             cache_path.display()
         );
+        // The old body is still on disk. Remove its ETag rather than storing
+        // the new one: an old body paired with a new ETag would be answered
+        // with a 304 (and touched fresh) for as long as that ETag lives.
+        discard_file(etag_path);
+        return;
     }
     match etag {
         Some(etag) => {
@@ -422,6 +462,31 @@ mod tests {
     }
 
     #[test]
+    fn a_future_cache_mtime_is_not_fresh_forever() {
+        let temp = tempdir().unwrap();
+        let path = temp.path().join(CACHE_FILE);
+        fs::write(&path, BODY).unwrap();
+        let future = SystemTime::now()
+            .checked_add(Duration::from_secs(3600))
+            .expect("clock supports the test offset");
+        File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(future)
+            .unwrap();
+        write_etag(temp.path(), "\"v1\"");
+        let fake = Fake::new(vec![Ok(Fetched::NotModified)]);
+
+        let loaded = load_catalog(&fake, URL, temp.path()).unwrap();
+
+        // A future mtime must trigger the conditional request instead of
+        // serving the cache without one for good.
+        assert_eq!(loaded.source, CatalogSource::NotModified);
+        assert_eq!(fake.etags_sent(), [Some("\"v1\"".to_owned())]);
+    }
+
+    #[test]
     fn stale_cache_is_revalidated_with_its_etag_and_touched() {
         let temp = tempdir().unwrap();
         write_cache(temp.path(), BODY, MAX_AGE + Duration::from_secs(60));
@@ -545,6 +610,78 @@ mod tests {
             fs::read(temp.path().join(CACHE_FILE)).unwrap(),
             BODY,
             "a bad download must not destroy a usable cache"
+        );
+    }
+
+    #[test]
+    fn an_empty_downloaded_catalog_keeps_a_good_cache() {
+        let temp = tempdir().unwrap();
+        write_cache(temp.path(), BODY, MAX_AGE + Duration::from_secs(60));
+        write_etag(temp.path(), "\"v1\"");
+        let fake = Fake::new(vec![Fake::body(b"[]", Some("\"v2\""))]);
+
+        let loaded = load_catalog(&fake, URL, temp.path()).unwrap();
+
+        match &loaded.source {
+            CatalogSource::Offline { error } => {
+                assert!(
+                    error.contains("no games with executables"),
+                    "the reason must be readable: {error}"
+                );
+            }
+            other => panic!("expected Offline, got {other:?}"),
+        }
+        assert_eq!(names(&loaded), ["Alpha"]);
+        assert!(loaded.cache_age.is_some());
+        assert_eq!(
+            fs::read(temp.path().join(CACHE_FILE)).unwrap(),
+            BODY,
+            "a degenerate download must not replace the cached body"
+        );
+        assert_eq!(
+            fs::read_to_string(temp.path().join(ETAG_FILE)).unwrap(),
+            "\"v1\"",
+            "a degenerate download must not replace the stored ETag"
+        );
+    }
+
+    #[test]
+    fn an_empty_download_without_a_cache_is_still_used() {
+        let temp = tempdir().unwrap();
+        let fake = Fake::new(vec![Fake::body(b"[]", Some("\"v2\""))]);
+
+        let loaded = load_catalog(&fake, URL, temp.path()).unwrap();
+
+        assert_eq!(loaded.source, CatalogSource::Downloaded);
+        assert!(loaded.catalog.is_empty());
+        assert_eq!(fs::read(temp.path().join(CACHE_FILE)).unwrap(), b"[]");
+        assert_eq!(
+            fs::read_to_string(temp.path().join(ETAG_FILE)).unwrap(),
+            "\"v2\""
+        );
+    }
+
+    #[test]
+    fn a_failed_body_write_never_pairs_the_old_body_with_the_new_etag() {
+        let temp = tempdir().unwrap();
+        write_cache(temp.path(), BODY, MAX_AGE + Duration::from_secs(60));
+        write_etag(temp.path(), "\"old\"");
+        // A directory at the body's temp path makes the body write fail while
+        // the ETag write would still succeed.
+        fs::create_dir(temp.path().join(format!("{CACHE_FILE}.tmp"))).unwrap();
+        let fake = Fake::new(vec![Fake::body(OTHER_BODY, Some("\"v2\""))]);
+
+        let loaded = load_catalog(&fake, URL, temp.path()).unwrap();
+
+        assert_eq!(loaded.source, CatalogSource::Downloaded);
+        assert_eq!(
+            fs::read(temp.path().join(CACHE_FILE)).unwrap(),
+            BODY,
+            "the failed body write must leave the old body in place"
+        );
+        assert!(
+            !temp.path().join(ETAG_FILE).exists(),
+            "the old ETag must be removed instead of being paired with the new one"
         );
     }
 

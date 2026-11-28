@@ -6,7 +6,7 @@
 use std::collections::VecDeque;
 use std::ffi::OsStr;
 use std::fs::File;
-use std::io::{self, Write};
+use std::io::{self, Seek, Write};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
@@ -183,9 +183,43 @@ fn write_loop(file: Arc<Mutex<Option<File>>>, path: PathBuf, lines: Receiver<Str
             .and_then(|file| file.metadata().ok())
             .map_or(0, |meta| meta.len())
     };
+    // One warning per failed rotation streak; every line would repeat it
+    // while the rotation keeps being retried.
+    let mut rotation_warned = false;
     while let Ok(line) = lines.recv() {
         if size > MAX_FILE_BYTES {
-            size = rotate(&file, &path);
+            let (rotated_size, outcome) = rotate(&file, &path);
+            size = rotated_size;
+            match outcome {
+                Rotated::FreshFile => rotation_warned = false,
+                Rotated::TruncatedInPlace => {
+                    if !rotation_warned {
+                        rotation_warned = true;
+                        log::warn!(
+                            "Could not move the grown log to {}; the file was truncated in place.",
+                            prev_path(&path).display()
+                        );
+                    }
+                }
+                Rotated::RetainedPrev => {
+                    if !rotation_warned {
+                        rotation_warned = true;
+                        log::warn!(
+                            "Could not reopen the log after rotating; logging continues in {}.",
+                            prev_path(&path).display()
+                        );
+                    }
+                }
+                Rotated::Stuck => {
+                    if !rotation_warned {
+                        rotation_warned = true;
+                        log::warn!(
+                            "Could not rotate or truncate the log file at {}; keeping it as it is.",
+                            path.display()
+                        );
+                    }
+                }
+            }
         }
         let mut file = lock(&file);
         if let Some(file) = file.as_mut() {
@@ -197,20 +231,76 @@ fn write_loop(file: Arc<Mutex<Option<File>>>, path: PathBuf, lines: Receiver<Str
     }
 }
 
+/// What a rotation attempt ended with; the caller turns it into one log line.
+enum Rotated {
+    /// A fresh file at `path` took over.
+    FreshFile,
+    /// The rename was refused (the log is locked elsewhere, the target is
+    /// occupied, …), so the current file was cleared in place and the same
+    /// handle stays open.
+    TruncatedInPlace,
+    /// The rename succeeded but reopening failed, and moving the grown file
+    /// back failed too; the still-open handle now points at `.prev`, where
+    /// logging continues.
+    RetainedPrev,
+    /// Nothing could be done; the writer keeps its current handle (or none).
+    Stuck,
+}
+
 /// Moves the grown log to `<stem>.prev.log` and starts a new one. Both runs
-/// share the same file mutex, so no panic line can slip in mid-rotation. If
-/// the rename is impossible (a copy is locked elsewhere), the file is cleared
-/// in place instead, so the size cap always holds.
-fn rotate(file: &Mutex<Option<File>>, path: &Path) -> u64 {
+/// share the same file mutex, so no panic line can slip in mid-rotation. The
+/// old handle stays open until the rename and reopen have both succeeded: if
+/// either fails, it is still there to fall back to, so a failed rotation can
+/// never leave the writer without a file.
+fn rotate(file: &Mutex<Option<File>>, path: &Path) -> (u64, Rotated) {
     let prev = prev_path(path);
     let mut file = lock(file);
-    file.take(); // close the handle so the rename cannot fail on it
     let _ = std::fs::remove_file(&prev);
-    let _ = std::fs::rename(path, &prev);
-    if let Ok(fresh) = File::create(path) {
-        *file = Some(fresh);
+    if std::fs::rename(path, &prev).is_ok() {
+        match File::create(path) {
+            Ok(fresh) => {
+                // The dropped handle now points at the renamed `.prev` file.
+                *file = Some(fresh);
+                return (0, Rotated::FreshFile);
+            }
+            Err(_) => {
+                // Put the grown file back so the still-open handle points at
+                // the log again; then truncate it in place below.
+                if std::fs::rename(&prev, path).is_err() {
+                    let size = file
+                        .as_ref()
+                        .and_then(|handle| handle.metadata().ok())
+                        .map_or(0, |meta| meta.len());
+                    return (size, Rotated::RetainedPrev);
+                }
+            }
+        }
     }
-    0
+    // The rename is impossible; clear the file in place so the size cap
+    // holds and logging continues on the same handle.
+    match file.as_mut() {
+        Some(handle) => {
+            let truncated = handle
+                .flush()
+                .and_then(|()| handle.set_len(0))
+                .and_then(|()| handle.rewind());
+            if truncated.is_ok() {
+                (0, Rotated::TruncatedInPlace)
+            } else {
+                let size = handle.metadata().map_or(0, |meta| meta.len());
+                (size, Rotated::Stuck)
+            }
+        }
+        None => match File::create(path) {
+            Ok(fresh) => {
+                *file = Some(fresh);
+                (0, Rotated::FreshFile)
+            }
+            // Keep the size past the cap so the next line retries the
+            // rotation instead of giving up for good.
+            Err(_) => (MAX_FILE_BYTES + 1, Rotated::Stuck),
+        },
+    }
 }
 
 /// `dir/foo.log` → `dir/foo.prev.log`, the retained copy of the last log.
@@ -534,6 +624,56 @@ mod tests {
             !text.contains("first "),
             "the fresh file must not contain the rotated-away lines"
         );
+    }
+
+    /// Denies file creation and renaming inside `dir` for everyone (deny
+    /// ACEs win over allows), while handles that are already open keep
+    /// working: ACLs are checked when a handle is opened, not per operation.
+    /// This is the same shape as a log file held open without
+    /// `FILE_SHARE_DELETE` elsewhere.
+    fn deny_dir_writes(dir: &Path) {
+        let status = std::process::Command::new("icacls")
+            .arg(dir)
+            .args(["/deny", "*S-1-1-0:(OI)(CI)(WD,AD)"])
+            .status()
+            .expect("icacls must be available on Windows");
+        assert!(status.success(), "icacls could not deny writes on {dir:?}");
+    }
+
+    #[test]
+    fn a_refused_rotation_truncates_in_place_and_keeps_logging() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("app.log");
+
+        let handle = handle();
+        handle.shared.push(String::from("[00:00:00] first"));
+        handle.attach_file(&path).unwrap();
+        // The writer starts with the size of the file it was given, so one
+        // oversized line is enough to cross the rotation cap on the next one.
+        let filler = "x".repeat(5 * 1024 * 1024 + 1024);
+        handle.shared.push(format!("[00:00:01] giant {filler}"));
+        assert!(wait_for_line(&path, "giant"));
+
+        deny_dir_writes(dir.path());
+        handle
+            .shared
+            .push(String::from("[00:00:02] after the lock"));
+        assert!(
+            wait_for_line(&path, "after the lock"),
+            "a failed rotation must never disable the writer"
+        );
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(
+            !text.contains("first"),
+            "the log must have been truncated in place: {text}"
+        );
+
+        // The panic hook writes through the same handle, so it must keep
+        // working after the failed rotation.
+        handle
+            .shared
+            .push_panic(String::from("[00:00:03] PANIC: after the failed rotation"));
+        assert!(wait_for_line(&path, "PANIC: after the failed rotation"));
     }
 
     #[test]
