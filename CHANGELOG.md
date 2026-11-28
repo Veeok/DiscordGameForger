@@ -32,10 +32,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Overhauled UI: resizable window (minimum 743×480), a games panel with a count
+- Overhauled UI: resizable window (minimum 640×420), a games panel with a count
   header, a running table with Game/Time/Stop columns and a per-row Stop button,
   Details and Log tabs instead of the log toggle, empty states and a loading
   spinner, selectable and copyable log text, tooltips for truncated names.
+- Keyboard keys that drive the lists (Up/Down, Enter, Delete) only act while the
+  search box or nothing has keyboard focus; the Details and Log panes keep their
+  caret, selection and scrolling keys.
+- The status bar keeps the game-list source and the "Update available" link
+  visible; a long notice takes the rest of the line, is truncated, and shows its
+  full text on hover. Disabled Start/Stop explain why in a tooltip.
+- The Details tab names the executable that will be launched and its arguments
+  ("Will launch: hl2tf.exe -game tf") and marks skipped or rejected entries.
+- The selected running row is one continuous highlight; its elapsed time is a
+  label instead of a second button.
+- Outlines, checkboxes and panel borders reach 3:1 non-text contrast, and
+  disabled button labels are no longer faded twice (5.7:1).
 - Running rows are identified by game id, so Stop acts on the selected game even
   after another spoof exited first.
 - The selected game is cleared when the search filter no longer matches it,
@@ -61,6 +73,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   antivirus) retries the install instead of failing.
 - A spoof stub that exits immediately no longer produces a spurious start error
   from the job-object assignment.
+- A warning or error notice no longer keeps the window repainting once per second
+  while the app is idle.
+- A successful game-list load or Retry clears the failed-load error notice.
+- A startup thread that cannot be spawned ends in the normal failed state with
+  Retry instead of a spinner that never stops.
+- If the application folder cannot be resolved the app no longer falls back to
+  empty paths: Start stays disabled and the reason is shown in the status bar.
+- The search box is named "Search games" for screen readers.
 
 ## [0.1.0] - 2026-11-27
 
