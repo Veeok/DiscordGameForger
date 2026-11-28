@@ -6,7 +6,8 @@
 //! 1. a cache younger than [`MAX_AGE`] is parsed without any request;
 //! 2. otherwise a conditional `GET` with the stored ETag either replaces the
 //!    cache (`200`), or only re-validates it (`304`); a `200` body that parses
-//!    but contains no usable games keeps an existing good cache instead;
+//!    but contains no usable games is never cached — it keeps an existing good
+//!    cache instead, and is otherwise reported as a retryable failure;
 //! 3. a network failure falls back to the cache, and only a failure without a
 //!    cache is an error.
 //!
@@ -55,13 +56,18 @@ pub enum LoadError {
     Network(#[from] NetError),
     #[error("the game catalog is not valid JSON: {0}")]
     Invalid(#[from] CatalogError),
+    /// The server answered with valid JSON that contains no games with
+    /// executables. Nothing is cached, so the next attempt asks again.
+    #[error("the downloaded game catalog contained no games with executables")]
+    Empty,
 }
 
 impl LoadError {
-    /// True when the catalog could not be fetched (as opposed to parsed), i.e.
-    /// the caller may offer a retry.
+    /// True when retrying may help: the fetch failed, or the server sent a body
+    /// with no usable games (as opposed to a body that does not parse). The
+    /// caller may offer a retry instead of a fatal error.
     pub fn is_network(&self) -> bool {
-        matches!(self, LoadError::Network(_))
+        matches!(self, LoadError::Network(_) | LoadError::Empty)
     }
 }
 
@@ -86,7 +92,7 @@ pub fn load_catalog(
         && entry.age < MAX_AGE
     {
         match Catalog::from_json(&entry.bytes) {
-            Ok(catalog) => {
+            Ok(catalog) if !catalog.is_empty() => {
                 log::debug!(
                     "Using the catalog cache at {} ({} s old).",
                     cache_path.display(),
@@ -97,6 +103,16 @@ pub fn load_catalog(
                     source: CatalogSource::Fresh,
                     cache_age: Some(entry.age),
                 });
+            }
+            // An empty catalog is never usable, not even as a fresh cache: it
+            // would hide the list until it aged out.
+            Ok(_) => {
+                log::warn!(
+                    "Discarding the empty catalog cache at {}; downloading the list again.",
+                    cache_path.display()
+                );
+                discard(&cache_path, &etag_path);
+                return download(fetcher, url, &cache_path, &etag_path);
             }
             Err(error) => {
                 log::warn!(
@@ -114,25 +130,38 @@ pub fn load_catalog(
         Ok(Fetched::Body { body, etag }) => {
             let catalog = Catalog::from_json(&body)?;
             // A proxy stub or an API change can answer with valid JSON that
-            // contains no usable games; that must not replace a good cache,
-            // so it is treated like a failed refresh instead.
-            if catalog.is_empty()
-                && let Some((good, age)) = usable_cached(&cached)
-            {
-                log::warn!(
-                    "The downloaded game catalog contained no games with executables; \
-                     keeping the cached copy ({} s old).",
-                    age.as_secs()
-                );
-                return Ok(LoadedCatalog {
-                    catalog: good,
-                    source: CatalogSource::Offline {
-                        error: String::from(
-                            "the downloaded game catalog contained no games with executables",
-                        ),
-                    },
-                    cache_age: Some(age),
-                });
+            // contains no usable games. That must never be cached: as a
+            // "fresh" cache it would hide the list for up to MAX_AGE, and as a
+            // replacement it would destroy a good cache.
+            if catalog.is_empty() {
+                return match usable_cached(&cached) {
+                    Some((good, age)) => {
+                        log::warn!(
+                            "The downloaded game catalog contained no games with executables; \
+                             keeping the cached copy ({} s old).",
+                            age.as_secs()
+                        );
+                        Ok(LoadedCatalog {
+                            catalog: good,
+                            source: CatalogSource::Offline {
+                                error: String::from(
+                                    "the downloaded game catalog contained no games with \
+                                     executables",
+                                ),
+                            },
+                            cache_age: Some(age),
+                        })
+                    }
+                    None => {
+                        log::warn!(
+                            "The downloaded game catalog contained no games with executables; \
+                             it was not cached, so the next load asks again."
+                        );
+                        // Nothing is written, so a retry starts from scratch
+                        // instead of serving the empty body as fresh.
+                        Err(LoadError::Empty)
+                    }
+                };
             }
             save(&cache_path, &etag_path, &body, etag.as_deref());
             Ok(LoadedCatalog {
@@ -218,6 +247,15 @@ fn download(
         Fetched::NotModified => (fetcher.get(url)?, None),
     };
     let catalog = Catalog::from_json(&body)?;
+    // The same guard as the conditional path: an empty body is never cached,
+    // even when there is no older cache to fall back to.
+    if catalog.is_empty() {
+        log::warn!(
+            "The downloaded game catalog contained no games with executables; \
+             it was not cached, so the next load asks again."
+        );
+        return Err(LoadError::Empty);
+    }
     save(cache_path, etag_path, &body, etag.as_deref());
     Ok(LoadedCatalog {
         catalog,
@@ -646,19 +684,75 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_download_without_a_cache_is_still_used() {
+    fn an_empty_first_download_is_not_cached_and_can_be_retried() {
         let temp = tempdir().unwrap();
         let fake = Fake::new(vec![Fake::body(b"[]", Some("\"v2\""))]);
+
+        let error = load_catalog(&fake, URL, temp.path()).unwrap_err();
+
+        assert!(
+            error.is_network(),
+            "an empty download must be offered as retryable: {error}"
+        );
+        assert!(
+            error.to_string().contains("no games with executables"),
+            "the reason must be readable: {error}"
+        );
+        assert!(
+            !temp.path().join(CACHE_FILE).exists(),
+            "an empty download must not be cached"
+        );
+        assert!(
+            !temp.path().join(ETAG_FILE).exists(),
+            "the ETag of an uncached body must not be stored"
+        );
+
+        // The retry finds no cache, so it asks again instead of serving the
+        // empty body back as a fresh cache for the next hour.
+        let retry = Fake::new(vec![Fake::body(BODY, Some("\"v3\""))]);
+        let loaded = load_catalog(&retry, URL, temp.path()).unwrap();
+        assert_eq!(loaded.source, CatalogSource::Downloaded);
+        assert_eq!(names(&loaded), ["Alpha"]);
+    }
+
+    #[test]
+    fn a_download_without_executables_is_not_cached() {
+        let temp = tempdir().unwrap();
+        // Valid JSON, one game, but it has nothing to launch: the catalog
+        // filters it out, so the body is as unusable as an empty array.
+        let fake = Fake::new(vec![Fake::body(
+            br#"[{"id":"9","name":"No exe","executables":[]}]"#,
+            Some("\"v2\""),
+        )]);
+
+        let error = load_catalog(&fake, URL, temp.path()).unwrap_err();
+
+        assert!(error.is_network(), "{error}");
+        assert!(
+            !temp.path().join(CACHE_FILE).exists(),
+            "a catalog without executables must not become the cache"
+        );
+    }
+
+    #[test]
+    fn a_fresh_but_empty_cache_is_not_served() {
+        let temp = tempdir().unwrap();
+        // A cache written by an older build (or a proxy) can be valid JSON with
+        // no usable games; serving it as fresh would hide the list for an hour.
+        write_cache(temp.path(), b"[]", Duration::from_secs(10));
+        write_etag(temp.path(), "\"v1\"");
+        let fake = Fake::new(vec![Fake::body(BODY, Some("\"v2\""))]);
 
         let loaded = load_catalog(&fake, URL, temp.path()).unwrap();
 
         assert_eq!(loaded.source, CatalogSource::Downloaded);
-        assert!(loaded.catalog.is_empty());
-        assert_eq!(fs::read(temp.path().join(CACHE_FILE)).unwrap(), b"[]");
+        assert_eq!(names(&loaded), ["Alpha"]);
         assert_eq!(
-            fs::read_to_string(temp.path().join(ETAG_FILE)).unwrap(),
-            "\"v2\""
+            fake.etags_sent(),
+            [None],
+            "the ETag of the discarded empty cache must not be sent"
         );
+        assert_eq!(fs::read(temp.path().join(CACHE_FILE)).unwrap(), BODY);
     }
 
     #[test]
