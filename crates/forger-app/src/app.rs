@@ -660,9 +660,13 @@ fn running_section(ui: &mut egui::Ui, state: &mut AppState) {
                         );
                     });
                     let stop_response = cell(ui, stop_button, |ui| {
+                        // Transparent fill so the row highlight runs under the button too.
                         ui.add_sized(
                             Vec2::new(STOP_COLUMN, row_height),
-                            Button::new("Stop").small(),
+                            Button::new("Stop")
+                                .small()
+                                .fill(Color32::TRANSPARENT)
+                                .stroke(Stroke::new(1.0, theme::BORDER)),
                         )
                     });
                     if stop_response.clicked() {
