@@ -5,6 +5,63 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Single instance: launching a second copy focuses the running window (restoring it
+  if minimized) instead of starting a second app.
+- Game list cache: the catalog is stored under `cache\detectable.json`, reused
+  without a request for one hour, re-validated with the stored ETag, and shown
+  offline when the refresh fails. The status bar shows where the list came from,
+  and a failed load offers a Retry button instead of a dialog.
+- Search now matches Discord's aliases for a game as well as its name.
+- Status bar: every refusal, failure and spoof event (started, stopped, exited,
+  offline) is shown as a notice with its error text, not only in the log; the
+  right side shows the game-list source and an "Update available" link.
+- Keyboard control: Ctrl+F focuses the search box, Up/Down move the game
+  selection, Enter starts it, Delete stops the selected running row, Esc clears
+  the search.
+- The placeholder window states what it is spoofing ("Spoofing \<game\> for
+  Discord"), is painted dark, and opens without stealing focus.
+- Discord launch arguments are passed to the placeholder for plain executable
+  entries too (for example Team Fortress 2's `-game tf`).
+- Dark title bar on Windows, via DWM.
+- CJK/Hangul fallback fonts are loaded on demand so Chinese, Japanese and Korean
+  game names render.
+
+### Changed
+
+- Overhauled UI: resizable window (minimum 743×480), a games panel with a count
+  header, a running table with Game/Time/Stop columns and a per-row Stop button,
+  Details and Log tabs instead of the log toggle, empty states and a loading
+  spinner, selectable and copyable log text, tooltips for truncated names.
+- Running rows are identified by game id, so Stop acts on the selected game even
+  after another spoof exited first.
+- The selected game is cleared when the search filter no longer matches it,
+  matching the C# app.
+- Auto-stop now counts from when it is enabled: a spoof already older than
+  20 minutes is not killed the moment the option is switched on, but still stops
+  20 minutes later; spoofs started afterwards get the full 20 minutes.
+- Start/Stop are only enabled when they can act; the previous log is kept as
+  `forger.prev.log` (the file also rotates at 5 MiB instead of being emptied).
+- The spoof executable copy is written atomically (temp file + rename) so a
+  crash cannot leave a half-written file, and it is skipped when the copy is
+  already identical.
+- Darker theme with 4.5:1 text contrast, visible panel borders and checkboxes.
+
+### Fixed
+
+- A crash's PANIC line survives to the next launch: it is written synchronously
+  through the log file handle and the previous log is kept.
+- Enabling "Auto-stop after 20 min" no longer instantly kills a spoof that is
+  already older than the limit.
+- A second launch no longer starts a second app instance.
+- Starting a spoof whose stub executable has disappeared (for example removed by
+  antivirus) retries the install instead of failing.
+- A spoof stub that exits immediately no longer produces a spurious start error
+  from the job-object assignment.
+
 ## [0.1.0] - 2026-11-27
 
 Rust port of the C# WinForms Discord Game Spoofer.

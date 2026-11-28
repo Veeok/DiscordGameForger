@@ -18,30 +18,50 @@ page, extract it anywhere, and run `DiscordGameForger.exe`. No installer is used
 
 1. Open `DiscordGameForger.exe`. Discord does not have to be running first, but the
    spoofed process only matters while Discord is running.
-2. Wait for the detectable games list to load (it is downloaded from Discord on every
-   start).
-3. Search for the game you want.
-4. Select it in the list. The details panel shows the executable path(s) that will be
-   spoofed.
-5. Click **Start**. A placeholder process starts under that game's executable name.
-6. Keep it running for as long as Discord needs to see the game.
-7. Click **Stop** (or close the app) when you are done.
+2. Wait for the detectable games list to load. The list is cached under `cache\`
+   for one hour and refreshed with a conditional request; the status bar shows
+   whether it was downloaded, came from the cache, or is being shown offline.
+3. Search for the game you want (Ctrl+F focuses the search box) and select it with
+   the mouse or the Up/Down arrow keys.
+4. The details panel shows the executable path(s) that will be spoofed.
+5. Click **Start** (or press Enter). A placeholder process starts under that game's
+   executable name.
+6. Running spoofs are listed with their elapsed time and a **Stop** button per row.
+   Click the row's Stop, the top-bar Stop for the selected row, or press Delete.
+7. Keep it running for as long as Discord needs to see the game, then stop it (or
+   close the app).
 
-Running spoofs are listed with their elapsed time. **Toggle Log** switches the bottom
-panel between executable details and the application log. **Auto Stop after 20min**
-stops every spoofed process after 20 minutes.
+The bottom panel switches between **Details** and **Log** tabs. The status bar
+shows the latest message (errors, starts, stops) on the left and the game-list
+source on the right, with an "Update available" link when a new release exists.
+Esc clears the search box.
+
+Keyboard: Ctrl+F focuses the search box, Up/Down move the game selection, Enter
+starts it, Delete stops the selected running row, Esc clears the search.
+
+**Auto-stop after 20 min** stops every spoofed process 20 minutes after the
+option was enabled (a spoof already older than 20 minutes is not killed the
+moment the option is switched on, but still stops 20 minutes later).
 
 ## Features
 
-- Games list downloaded from Discord's public detectable-applications endpoint.
-- Instant case-insensitive search over the list.
+- Games list downloaded from Discord's public detectable-applications endpoint,
+  cached on disk for one hour and re-validated with the stored ETag; a network
+  failure falls back to the cache, and a failed load offers Retry.
+- Instant case-insensitive search over game names and their Discord aliases.
 - Start and stop placeholders for any detectable game with a valid Windows
   executable; multiple games can run at once, and duplicate starts are rejected.
+- Per-row Stop in the running list; rows are tracked by game id, so stopping
+  after another spoof exited still stops the selected game.
+- Keyboard shortcuts: Ctrl+F, Up/Down, Enter, Delete, Esc.
 - Elapsed time per spoofed process, hours beyond 24 included.
-- Executable details for the selected game.
-- Optional auto-stop after 20 minutes.
-- Non-modal update check against GitHub releases.
-- Log file on disk plus an in-app log panel.
+- Executable details for the selected game, and a selectable, copyable log panel.
+- Auto-stop after 20 minutes, counted from when it is enabled.
+- Status-bar notices for every refusal, failure and spoof event.
+- Non-modal update check against GitHub releases, shown in the status bar.
+- Log file on disk (the previous run is kept as `forger.prev.log`) plus the
+  in-app log panel.
+- Single instance: launching a second copy focuses the running window instead.
 - Spoofed processes are killed when the app exits, including after a crash.
 
 ## Where files go
@@ -53,8 +73,13 @@ The app keeps its data next to the executable and needs write access there:
   bin\
     forger-stub.exe          extracted placeholder used for every spoof
     games\                   copy of the stub renamed to the game's executable name
+    games\by-id\<game id>\   one folder per game for `>` executable entries
+  cache\
+    detectable.json          cached game list
+    detectable.etag          stored ETag for the conditional refresh
   logs\
-    forger.log
+    forger.log               current log
+    forger.prev.log          log of the previous run
 ```
 
 If that folder is not writable, the same layout is created under
@@ -72,6 +97,7 @@ If that folder is not writable, the same layout is created under
   marker instead of a modal box.
 - Games whose executable entries start with `>` (for example `>hl2.exe`) are supported;
   those placeholders are launched with the entry's arguments in a per-game folder.
+  Plain entries also carry their arguments onto the command line.
 - Executable paths are validated more carefully (reserved device names, control
   characters, `..` segments, over-long segments), and the first valid executable of a
   game is used instead of dropping the whole game.
@@ -83,6 +109,23 @@ If that folder is not writable, the same layout is created under
 - Start failures show a dialog and are logged instead of crashing the app.
 - Updated UI strings and the slow-search warning removed; the list is virtualized so
   search stays responsive.
+
+## Behaviour notes
+
+- Only one copy runs at a time. A second launch finds the mutex taken, focuses the
+  running window (restoring it if minimized) and exits. If the mutex cannot be
+  taken, the app starts anyway with a warning.
+- The game list lives in `cache\detectable.json`. A cache younger than one hour is
+  used without any request; an older cache is re-validated with the stored ETag
+  (`304` keeps the cache, `200` replaces it). If the network fails, the cache is
+  shown with an offline notice; a cache that no longer parses is deleted.
+- The placeholder window is dark, says "Spoofing \<game\> for Discord" and how to
+  stop it, and opens without taking focus (it never activates).
+- Discord launch arguments from the selected executable entry (for example
+  `-game tf`) are passed to the placeholder for plain and `>` entries alike.
+- Search matches game names and Discord's aliases for them.
+- Auto-stop counts each spoof's 20 minutes from when the option is enabled, not
+  from when the spoof started, so enabling it never kills anything instantly.
 
 ## Build from source
 
