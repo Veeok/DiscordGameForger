@@ -33,6 +33,9 @@ pub const PRIMARY: Color32 = Color32::from_rgb(0x03, 0x69, 0xA1);
 /// Danger button fill; white text is 6.0:1 (C07).
 pub const DANGER: Color32 = Color32::from_rgb(0xBE, 0x12, 0x3C);
 pub const SELECTION: Color32 = Color32::from_rgb(0x03, 0x69, 0xA1);
+/// Outline of a control on the selected-row fill, where [`BORDER`] is only
+/// 1.23:1 and disappears (C3).
+pub const SELECTION_BORDER: Color32 = TEXT;
 pub const WARNING: Color32 = Color32::from_rgb(0xFB, 0xBF, 0x24);
 pub const NOTICE_ERROR: Color32 = Color32::from_rgb(0xF8, 0x71, 0x71);
 pub const SUCCESS: Color32 = Color32::from_rgb(0x4A, 0xDE, 0x80);
@@ -360,6 +363,24 @@ mod tests {
         for background in [PANEL, BACKGROUND, INPUT, DISABLED_FILL] {
             let ratio = contrast_ratio(BORDER, background);
             assert!(ratio >= 3.0, "outline on {background:?} is {ratio:.2}:1");
+        }
+    }
+
+    /// The per-row Stop button keeps its transparent fill, so its stroke is the
+    /// only boundary; it must hold 3:1 against every row fill it sits on,
+    /// including the selected row's [`SELECTION`] (C3).
+    #[test]
+    fn the_row_stop_outline_is_at_least_three_to_one_against_its_row_fill() {
+        for (stroke, background) in [
+            (BORDER, PANEL),
+            (BORDER, STRIPE),
+            (SELECTION_BORDER, SELECTION),
+        ] {
+            let ratio = contrast_ratio(stroke, background);
+            assert!(
+                ratio >= 3.0,
+                "Stop outline on {background:?} is {ratio:.2}:1"
+            );
         }
     }
 

@@ -638,6 +638,17 @@ fn running_section(ui: &mut egui::Ui, state: &mut AppState) {
                     ui.painter()
                         .rect_filled(rect, egui::CornerRadius::same(3), fill);
                     let row_response = row_response.on_hover_cursor(CursorIcon::PointingHand);
+                    // The bare row rect would be an unnamed `Role::Unknown`
+                    // focus stop; screen readers hear the game name and the
+                    // selection state instead (C3).
+                    row_response.widget_info(|| {
+                        egui::WidgetInfo::selected(
+                            egui::WidgetType::SelectableLabel,
+                            true,
+                            selected,
+                            row.name.clone(),
+                        )
+                    });
                     if row_response.clicked() {
                         clicked = Some(row.game_id.clone());
                     }
@@ -660,13 +671,21 @@ fn running_section(ui: &mut egui::Ui, state: &mut AppState) {
                         );
                     });
                     let stop_response = cell(ui, stop_button, |ui| {
-                        // Transparent fill so the row highlight runs under the button too.
+                        // Transparent fill so the row highlight runs under the
+                        // button too; on the selected row the ordinary outline
+                        // colour drops to 1.23:1, so use one that holds 3:1
+                        // against every row fill (C3).
+                        let stroke = if selected {
+                            Stroke::new(1.0, theme::SELECTION_BORDER)
+                        } else {
+                            Stroke::new(1.0, theme::BORDER)
+                        };
                         ui.add_sized(
                             Vec2::new(STOP_COLUMN, row_height),
                             Button::new("Stop")
                                 .small()
                                 .fill(Color32::TRANSPARENT)
-                                .stroke(Stroke::new(1.0, theme::BORDER)),
+                                .stroke(stroke),
                         )
                     });
                     if stop_response.clicked() {

@@ -215,6 +215,12 @@ impl AppState {
             self.catalog_error_notice = false;
             self.notice = None;
         }
+        // A data-root failure blocks Start for the whole session; a recovered
+        // catalog load clears only its own error notice, never that reason
+        // (V3-F4).
+        if let Some(reason) = self.start_blocked.clone() {
+            self.set_notice(Level::Error, reason);
+        }
         self.apply_query();
     }
 
@@ -366,7 +372,10 @@ impl AppState {
         if self.loading {
             return "The game list is still loading.".to_owned();
         }
-        if self.catalog.is_none() || self.catalog_error.is_some() {
+        // Name Retry only while the Retry button actually exists: a failed
+        // *update* of an already loaded list leaves it usable, without Retry
+        // (V1-F3). The real reason is then the selection below.
+        if self.can_retry() {
             return "The game list could not be loaded; press Retry.".to_owned();
         }
         match self.selected_game.as_deref() {
@@ -1056,6 +1065,50 @@ mod tests {
             elapsed: Duration::ZERO,
         });
         assert!(state.needs_repaint(), "elapsed timers need frames");
+    }
+
+    #[test]
+    fn the_disabled_start_tooltip_only_names_retry_when_a_retry_exists() {
+        // A loaded catalog that merely failed to update keeps its list, and the
+        // list shows no Retry button: the tooltip must not name one (V1-F3).
+        let mut state = state();
+        state.handle(StartupMsg::Catalog(Err(
+            "could not download the game catalog: timed out".to_owned(),
+        )));
+        assert!(!state.can_retry());
+        assert_eq!(state.start_disabled_reason(), "Select a game first.");
+
+        // With no catalog at all the list offers Retry, so the tooltip may.
+        let mut state = AppState::new(AppDirs::default(), None, None);
+        state.handle(StartupMsg::Catalog(Err(
+            "could not download the game catalog: host not found".to_owned(),
+        )));
+        assert!(state.can_retry());
+        assert!(
+            state.start_disabled_reason().contains("press Retry"),
+            "{}",
+            state.start_disabled_reason()
+        );
+    }
+
+    #[test]
+    fn a_successful_load_clears_only_the_catalog_error_notice() {
+        // The setup reason blocks Start even after a failed load and a
+        // successful retry; the status bar must not end up empty (V3-F4).
+        let reason = "Cannot start games: the application folder could not be resolved: no access";
+        let mut state = AppState::unstartable(AppDirs::default(), None, reason);
+        state.handle(StartupMsg::Catalog(Err("download failed".to_owned())));
+        assert_eq!(
+            state.notice.as_ref().map(|notice| notice.text.as_str()),
+            Some("Failed to load games: download failed"),
+            "the failed retry replaces the notice while it runs"
+        );
+
+        state.set_catalog(catalog());
+        let notice = state.notice.as_ref().expect("the setup error survives");
+        assert_eq!(notice.level, Level::Error);
+        assert_eq!(notice.text, reason);
+        assert!(!state.can_start(), "the setup error still blocks Start");
     }
 
     #[test]

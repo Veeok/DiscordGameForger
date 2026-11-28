@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use eframe::egui::accesskit::Role;
+use eframe::egui::accesskit::{Role, Toggled};
 use eframe::egui::{self, Key, Modifiers};
 use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::{Harness, Node};
@@ -665,6 +665,61 @@ fn a_long_notice_leaves_the_source_label_visible() {
         notice.rect().right(),
         source.rect().left()
     );
+}
+
+/// A status-bar notice longer than its allocation is elided on screen, but the
+/// accesskit tree must still carry the full text (V2-F3). egui already does
+/// this: a Label's widget info is the galley's *job* text, which stays whole
+/// even when the galley is elided (epaint `Galley::text`).
+#[test]
+fn a_truncated_notice_exposes_its_full_text_to_screen_readers() {
+    let mut state = loaded_state();
+    state.source = Some(CatalogSource::Fresh);
+    state.source_age = Some(Duration::from_secs(90));
+    let detail = "the host could not be reached because the network connection was interrupted";
+    let text = format!("Failed to load games: {detail}");
+    let full = format!("{text} {text} — please check the connection (error 7)");
+    state.notice = Some(crate::state::Notice {
+        level: crate::state::Level::Error,
+        text: full.clone(),
+        at: Instant::now(),
+    });
+    let mut harness = harness(state);
+    harness.run_steps(2);
+
+    // The unique tail sits past where the label is cut on screen, so the
+    // query only matches when the node's value is the whole notice.
+    let notice = harness
+        .query_by_label_contains("(error 7)")
+        .expect("the full text must be in the accesskit tree, not only the hover tooltip");
+    assert_eq!(notice.accesskit_node().role(), Role::Label);
+    assert_eq!(notice.value().as_deref(), Some(full.as_str()));
+}
+
+/// A running row used to be an unnamed `Role::Unknown` focus stop; screen
+/// readers must hear the game name and the selection state (V3-F1).
+#[test]
+fn a_running_row_is_exposed_as_a_named_selectable_row() {
+    let dir = temp_dir("row-a11y");
+    let mut state = runnable_state(&dir);
+    state.select_game(index_of(&state, "Team Fortress 2"));
+    state.start_selected(app::STUB_BYTES);
+    assert_eq!(state.rows.len(), 1, "notice: {:?}", state.notice);
+    // Select the running row and give the games list a different selection, so
+    // exactly one labelled button carries the running row's toggled state.
+    state.select_game(index_of(&state, "Rounds"));
+
+    let mut harness = harness(state);
+    harness.run_steps(2);
+
+    let name = "Team Fortress 2";
+    let row = harness
+        .query_all_by_role_and_label(Role::Button, name)
+        .find(|node| node.accesskit_node().toggled() == Some(Toggled::True))
+        .expect("the running row is a named, selectable button");
+    assert_eq!(row.accesskit_node().label().as_deref(), Some(name));
+    harness.state_mut().state.shutdown();
+    remove_dir(&dir);
 }
 
 #[test]
