@@ -18,7 +18,10 @@ use crate::state::Level;
 pub const BACKGROUND: Color32 = Color32::from_rgb(0x0A, 0x0E, 0x17);
 pub const PANEL: Color32 = Color32::from_rgb(0x11, 0x18, 0x27);
 pub const INPUT: Color32 = Color32::from_rgb(0x18, 0x20, 0x32);
-pub const BORDER: Color32 = Color32::from_rgb(0x1F, 0x29, 0x37);
+/// Outline of every input, checkbox and panel. At least 3:1 against [`PANEL`],
+/// [`BACKGROUND`], [`INPUT`] and [`DISABLED_FILL`] (A12); the previous value was
+/// 1.2:1.
+pub const BORDER: Color32 = Color32::from_rgb(0x6B, 0x72, 0x80);
 /// Alternating row fill for striped grids; close enough to [`PANEL`] to read as
 /// one surface, far enough to separate two rows.
 pub const STRIPE: Color32 = Color32::from_rgb(0x16, 0x1E, 0x2E);
@@ -35,6 +38,7 @@ pub const NOTICE_ERROR: Color32 = Color32::from_rgb(0xF8, 0x71, 0x71);
 pub const SUCCESS: Color32 = Color32::from_rgb(0x4A, 0xDE, 0x80);
 /// Fill and text of a filled button that cannot be pressed (C38).
 pub const DISABLED_FILL: Color32 = Color32::from_rgb(0x1E, 0x29, 0x3B);
+/// 5.7:1 on [`DISABLED_FILL`]; egui must not fade it a second time (A13).
 pub const DISABLED_TEXT: Color32 = MUTED;
 
 /// Font family of the accent headers ("Segoe UI Semibold" in the original).
@@ -84,7 +88,14 @@ pub fn panel_frame() -> egui::Frame {
 }
 
 /// A filled button that keeps a visible disabled state and a hover highlight.
-pub fn filled_button(ui: &mut Ui, text: &str, fill: Color32, enabled: bool) -> Response {
+/// `reason` is the tooltip: why it is disabled, or what pressing it does (A9).
+pub fn filled_button(
+    ui: &mut Ui,
+    text: &str,
+    fill: Color32,
+    enabled: bool,
+    reason: &str,
+) -> Response {
     let (fill, text_color, stroke) = if enabled {
         (fill, Color32::WHITE, Stroke::new(1.0, fill))
     } else {
@@ -96,6 +107,11 @@ pub fn filled_button(ui: &mut Ui, text: &str, fill: Color32, enabled: bool) -> R
         .corner_radius(RADIUS)
         .min_size(BUTTON_SIZE);
     let response = ui.add_enabled(enabled, button);
+    let response = if enabled {
+        response.on_hover_text(reason)
+    } else {
+        response.on_disabled_hover_text(reason)
+    };
     if enabled && response.hovered() {
         ui.painter().rect_filled(
             response.rect,
@@ -130,6 +146,9 @@ pub fn apply(ctx: &egui::Context) {
         // A blinking caret repaints the whole window several times a second while the
         // search box has focus (measured 20–31 ms CPU/s vs 0 without); keep it steady.
         visuals.text_cursor.blink = false;
+        // Disabled colours are hand-picked and already muted; letting egui fade them
+        // again halved their contrast (A13).
+        visuals.disabled_alpha = 1.0;
         visuals.override_text_color = Some(TEXT);
         visuals.panel_fill = BACKGROUND;
         visuals.window_fill = PANEL;
@@ -318,6 +337,46 @@ pub fn ensure_cjk(ctx: &egui::Context, text: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// WCAG 2.x relative-luminance contrast ratio.
+    fn contrast_ratio(first: Color32, second: Color32) -> f32 {
+        fn luminance(color: Color32) -> f32 {
+            fn channel(value: u8) -> f32 {
+                let value = f32::from(value) / 255.0;
+                if value <= 0.04045 {
+                    value / 12.92
+                } else {
+                    ((value + 0.055) / 1.055).powf(2.4)
+                }
+            }
+            0.2126 * channel(color.r()) + 0.7152 * channel(color.g()) + 0.0722 * channel(color.b())
+        }
+        let (first, second) = (luminance(first), luminance(second));
+        (first.max(second) + 0.05) / (first.min(second) + 0.05)
+    }
+
+    #[test]
+    fn outlines_are_at_least_three_to_one_against_their_backgrounds() {
+        for background in [PANEL, BACKGROUND, INPUT, DISABLED_FILL] {
+            let ratio = contrast_ratio(BORDER, background);
+            assert!(ratio >= 3.0, "outline on {background:?} is {ratio:.2}:1");
+        }
+    }
+
+    #[test]
+    fn disabled_labels_stay_above_three_to_one() {
+        let ratio = contrast_ratio(DISABLED_TEXT, DISABLED_FILL);
+        assert!(ratio >= 3.0, "disabled label is {ratio:.2}:1");
+    }
+
+    #[test]
+    fn egui_does_not_fade_disabled_widgets_a_second_time() {
+        let ctx = egui::Context::default();
+        apply(&ctx);
+        for theme in [egui::Theme::Dark, egui::Theme::Light] {
+            assert_eq!(ctx.style_of(theme).visuals.disabled_alpha, 1.0);
+        }
+    }
 
     #[test]
     fn latin_names_need_no_fallback_font() {
