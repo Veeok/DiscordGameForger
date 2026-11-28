@@ -26,6 +26,8 @@ semver = "1"
 thiserror = "2"
 log = { version = "0.4", default-features = false, features = ["std"] }
 windows-sys = "0.61"
+# Already in the tree via eframe/winit; needed for the native window handle (dark title bar).
+raw-window-handle = "0.6"
 winresource = "0.1.34"
 proptest = "1"
 tempfile = "3"

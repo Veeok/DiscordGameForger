@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{
     self, Align, Button, Color32, Frame, Grid, Id, Label, Layout, Margin, Modal, OpenUrl, RichText,
-    ScrollArea, Stroke, SystemTheme, TextEdit, TextStyle, Vec2, ViewportCommand,
+    ScrollArea, Stroke, TextEdit, TextStyle, Vec2,
 };
 use forger_core::cache;
 use forger_core::config;
@@ -138,7 +138,6 @@ pub struct ForgerApp {
     logs: LogView,
     rx: Receiver<StartupMsg>,
     tx: Sender<StartupMsg>,
-    themed: bool,
 }
 
 impl ForgerApp {
@@ -151,7 +150,6 @@ impl ForgerApp {
             logs: LogView::new(logs),
             rx,
             tx,
-            themed: false,
         }
     }
 }
@@ -169,11 +167,6 @@ impl eframe::App for ForgerApp {
             );
         }
         self.state.tick(Instant::now());
-        if !self.themed {
-            // Dark title bar and system dialogs (C52).
-            ctx.send_viewport_cmd(ViewportCommand::SetTheme(SystemTheme::Dark));
-            self.themed = true;
-        }
         // Timers and notice expiry need periodic frames.
         if self.state.has_running() || self.state.notice.is_some() {
             ctx.request_repaint_after(Duration::from_secs(1));

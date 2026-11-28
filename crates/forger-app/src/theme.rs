@@ -127,6 +127,9 @@ pub fn apply(ctx: &egui::Context) {
 
         let visuals = &mut style.visuals;
         visuals.dark_mode = true;
+        // A blinking caret repaints the whole window several times a second while the
+        // search box has focus (measured 20–31 ms CPU/s vs 0 without); keep it steady.
+        visuals.text_cursor.blink = false;
         visuals.override_text_color = Some(TEXT);
         visuals.panel_fill = BACKGROUND;
         visuals.window_fill = PANEL;

@@ -158,9 +158,38 @@ fn run(state: AppState, logs: LogHandle) -> eframe::Result {
         options,
         Box::new(move |cc| {
             theme::apply(&cc.egui_ctx);
+            dark_title_bar(cc);
             Ok(Box::new(app::ForgerApp::new(&cc.egui_ctx, state, logs)))
         }),
     )
+}
+
+/// Dark caption bar to match the dark UI. winit's theme request is ignored on current
+/// Windows 11 builds, so ask DWM directly.
+fn dark_title_bar(cc: &eframe::CreationContext<'_>) {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use windows_sys::Win32::Graphics::Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute};
+
+    let Ok(handle) = cc.window_handle() else {
+        return;
+    };
+    let RawWindowHandle::Win32(window) = handle.as_raw() else {
+        return;
+    };
+    let enabled: i32 = 1;
+    // SAFETY: `window.hwnd` is this app's live top-level window; the BOOL value outlives
+    // the call and its size is passed alongside it.
+    let result = unsafe {
+        DwmSetWindowAttribute(
+            window.hwnd.get() as _,
+            DWMWA_USE_IMMERSIVE_DARK_MODE as u32,
+            std::ptr::from_ref(&enabled).cast(),
+            size_of::<i32>() as u32,
+        )
+    };
+    if result != 0 {
+        warn!("Could not enable the dark title bar (HRESULT {result:#x}).");
+    }
 }
 
 /// Native message box for failures that happen before or instead of the egui window.
