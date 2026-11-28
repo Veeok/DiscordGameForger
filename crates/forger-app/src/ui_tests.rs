@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use eframe::egui::accesskit::Role;
 use eframe::egui::{self, Key, Modifiers};
 use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::{Harness, Node};
@@ -21,20 +22,22 @@ struct Ui {
     logs: LogView,
 }
 
-fn harness(state: AppState) -> Harness<'static, Ui> {
+fn harness_sized(state: AppState, size: egui::Vec2) -> Harness<'static, Ui> {
     let ui = Ui {
         state,
         logs: LogView::new(logging::init()),
     };
-    let harness = Harness::builder()
-        .with_size(app::WINDOW_SIZE)
-        .build_ui_state(
-            |ui, s: &mut Ui| app::draw(ui, &mut s.state, &mut s.logs),
-            ui,
-        );
+    let harness = Harness::builder().with_size(size).build_ui_state(
+        |ui, s: &mut Ui| app::draw(ui, &mut s.state, &mut s.logs),
+        ui,
+    );
     // The builder already ran one frame; the real theme applies from the next one.
     crate::theme::apply(&harness.ctx);
     harness
+}
+
+fn harness(state: AppState) -> Harness<'static, Ui> {
+    harness_sized(state, app::WINDOW_SIZE)
 }
 
 /// The search box is the first text input; egui exposes hint text as a placeholder, not a label.
@@ -49,8 +52,14 @@ fn catalog() -> Catalog {
     Catalog::from_json(SAMPLE).expect("sample catalog parses")
 }
 
+/// Absolute folders so path validation behaves as it does in the app.
+fn ui_dirs(tag: &str) -> AppDirs {
+    let base = std::env::temp_dir().join(format!("dgf-ui-dirs-{tag}"));
+    AppDirs::new(base.join("games"), base.join("bin"), base.join("cache"))
+}
+
 fn loaded_state() -> AppState {
-    let mut state = AppState::new(AppDirs::default(), None, None);
+    let mut state = AppState::new(ui_dirs("loaded"), None, None);
     state.set_catalog(catalog());
     state
 }
@@ -152,7 +161,13 @@ fn clicking_a_game_shows_its_details() {
         state.game_id(index_of(state, "Team Fortress 2"))
     );
     assert!(state.details.starts_with("Executable paths:\n"));
-    assert!(state.details.contains(" - >hl2.exe\n"));
+    assert!(
+        state.details.contains("Will launch: hl2tf.exe -game tf"),
+        "{}",
+        state.details
+    );
+    assert!(state.details.contains(" - hl2tf.exe  (launching)"));
+    assert!(state.details.contains(" - >hl2.exe  (valid, not used)"));
     assert!(harness.query_by_value(DETAILS_PLACEHOLDER).is_none());
 }
 
@@ -293,15 +308,14 @@ fn ctrl_f_focuses_the_search_box() {
 }
 
 #[test]
-fn the_search_box_is_labelled_by_the_games_header() {
+fn the_search_box_is_named_for_screen_readers() {
     let mut harness = harness(loaded_state());
     harness.run_steps(2);
 
-    // `Response::labelled_by` merges the header label into the text input's
-    // accessible name (C42).
+    // A dedicated accessible label instead of the "Games" header (A10).
     assert_eq!(
         search_box(&harness).accesskit_node().label().as_deref(),
-        Some("Games")
+        Some(app::SEARCH_LABEL)
     );
 }
 
@@ -478,4 +492,196 @@ fn down_and_enter_start_the_selected_game() {
     assert!(harness.state().state.rows.is_empty());
     harness.state_mut().state.shutdown();
     remove_dir(&dir);
+}
+
+#[test]
+fn a_text_pane_keeps_its_own_keys() {
+    let dir = temp_dir("text-pane-keys");
+    let mut state = runnable_state(&dir);
+    state.select_game(index_of(&state, "Eraser"));
+    state.start_selected(app::STUB_BYTES);
+    assert_eq!(state.rows.len(), 1, "notice: {:?}", state.notice);
+    state.selected_running = Some(state.rows[0].game_id.clone());
+    state.select_game(index_of(&state, "Rounds"));
+    state.tab = Tab::Log;
+
+    let mut harness = harness(state);
+    harness.run_steps(2);
+    // Focusing the read-only log (as a click or Tab does) takes the keyboard
+    // away from the lists; the accesskit Focus action does not depend on the
+    // log being scrolled, so it stays deterministic.
+    let pane = harness
+        .query_all_by_role(Role::MultilineTextInput)
+        .next()
+        .expect("log pane");
+    pane.focus();
+    harness.run_steps(2);
+    let focused = harness.ctx.memory(|memory| memory.focused());
+    assert!(focused.is_some(), "the log pane must take focus");
+    assert_ne!(
+        focused,
+        Some(egui::Id::new(app::SEARCH_ID)),
+        "the search box is not what got focused"
+    );
+
+    let before = harness.state().state.selected_game.clone();
+    harness.key_press(Key::Delete);
+    harness.key_press(Key::Enter);
+    harness.key_press(Key::ArrowDown);
+    harness.run_steps(2);
+    let state = &harness.state().state;
+    assert_eq!(state.rows.len(), 1, "Delete must not stop a spoof");
+    assert_eq!(state.selected_game, before, "arrows must not move the list");
+    harness.state_mut().state.shutdown();
+    remove_dir(&dir);
+}
+
+#[test]
+fn the_search_box_keeps_its_own_keys() {
+    let dir = temp_dir("search-keys");
+    let mut state = runnable_state(&dir);
+    state.select_game(index_of(&state, "Rounds"));
+    state.start_selected(app::STUB_BYTES);
+    assert_eq!(state.rows.len(), 1, "notice: {:?}", state.notice);
+    state.selected_running = Some(state.rows[0].game_id.clone());
+
+    let mut harness = harness(state);
+    harness.run_steps(2);
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::F);
+    harness.run_steps(2);
+
+    let before = harness.state().state.selected_game.clone();
+    harness.key_press(Key::ArrowDown);
+    harness.run_steps(2);
+    assert_ne!(
+        harness.state().state.selected_game,
+        before,
+        "Up/Down still walk the list from the search box"
+    );
+
+    harness.key_press(Key::Delete);
+    harness.run_steps(2);
+    assert_eq!(
+        harness.state().state.rows.len(),
+        1,
+        "Delete edits the search text instead of stopping a spoof"
+    );
+    harness.state_mut().state.shutdown();
+    remove_dir(&dir);
+}
+
+#[test]
+fn a_running_row_is_one_highlight_with_a_time_label() {
+    let dir = temp_dir("row-highlight");
+    let mut state = runnable_state(&dir);
+    state.select_game(index_of(&state, "Team Fortress 2"));
+    state.start_selected(app::STUB_BYTES);
+    assert_eq!(state.rows.len(), 1, "notice: {:?}", state.notice);
+
+    let mut harness = harness(state);
+    harness.run_steps(2);
+    assert_eq!(
+        harness.get_by_label("00:00:00").accesskit_node().role(),
+        Role::Label,
+        "the elapsed time is text, not a second button (A11)"
+    );
+    assert_eq!(
+        harness.query_all_by_label("Stop").count(),
+        2,
+        "the toolbar and the row keep one Stop each"
+    );
+    harness.state_mut().state.shutdown();
+    remove_dir(&dir);
+}
+
+#[test]
+fn start_reinstalls_a_stub_that_disappeared() {
+    let dir = temp_dir("stub-gone");
+    let mut state = runnable_state(&dir);
+    let bin = dir.join("bin");
+    let stub = std::fs::read_dir(&bin)
+        .unwrap()
+        .next()
+        .expect("the bin folder holds the stub")
+        .unwrap()
+        .path();
+    std::fs::remove_file(&stub).expect("remove the stub");
+    assert!(!stub.is_file());
+
+    state.select_game(index_of(&state, "Rounds"));
+    state.start_selected(app::STUB_BYTES);
+    assert_eq!(state.rows.len(), 1, "notice: {:?}", state.notice);
+    assert!(stub.is_file(), "the stub must be installed again (A3)");
+    state.shutdown();
+    remove_dir(&dir);
+}
+
+#[test]
+fn a_successful_retry_hides_the_error_notice() {
+    let mut state = AppState::new(AppDirs::default(), None, None);
+    state.handle(StartupMsg::Catalog(Err(
+        "could not download the game catalog: host not found".to_owned(),
+    )));
+    let mut harness = harness(state);
+    harness.run_steps(2);
+    harness
+        .query_by_label_contains("Failed to load games")
+        .expect("the failure is visible");
+
+    harness.state_mut().state.set_catalog(catalog());
+    harness.run_steps(2);
+    assert!(
+        harness
+            .query_by_label_contains("Failed to load games")
+            .is_none(),
+        "a recovered catalog load clears the error notice (A2)"
+    );
+    assert!(harness.query_by_label("Retry").is_none());
+}
+
+#[test]
+fn a_long_notice_leaves_the_source_label_visible() {
+    let mut state = loaded_state();
+    state.source = Some(CatalogSource::Fresh);
+    state.source_age = Some(Duration::from_secs(90));
+    state.notice = Some(crate::state::Notice {
+        level: crate::state::Level::Error,
+        text: "Failed to load games: the host could not be reached because the network is down"
+            .repeat(4),
+        at: Instant::now(),
+    });
+    let mut harness = harness(state);
+    harness.run_steps(2);
+
+    let source = harness
+        .query_by_label_contains("Game list from cache")
+        .expect("the source stays visible next to a long notice");
+    let notice = harness
+        .query_by_label_contains("Failed to load games")
+        .expect("the notice is still shown");
+    assert!(
+        notice.rect().right() <= source.rect().left(),
+        "the notice {} overlaps the source label {}",
+        notice.rect().right(),
+        source.rect().left()
+    );
+}
+
+#[test]
+fn the_top_bar_never_overlaps_at_the_minimum_window_size() {
+    assert_eq!(app::MIN_WINDOW_SIZE, egui::Vec2::new(640.0, 420.0));
+    let mut harness = harness_sized(loaded_state(), app::MIN_WINDOW_SIZE);
+    harness.run_steps(4);
+
+    let search = search_box(&harness).rect();
+    let stop = harness.get_by_label("Stop").rect();
+    assert!(
+        search.right() <= stop.left(),
+        "the search box {search:?} overlaps Stop {stop:?}"
+    );
+    let auto_stop = harness.get_by_label(&AppState::auto_stop_label()).rect();
+    assert!(
+        search.right() <= auto_stop.left(),
+        "the search box {search:?} overlaps the auto-stop checkbox {auto_stop:?}"
+    );
 }

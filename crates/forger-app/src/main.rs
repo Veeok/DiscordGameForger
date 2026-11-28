@@ -9,8 +9,6 @@ mod theme;
 #[cfg(test)]
 mod ui_tests;
 
-use std::path::PathBuf;
-
 use eframe::egui;
 use forger_core::config::{self, PRODUCT_NAME};
 use forger_core::data_root::{self, Resolved};
@@ -67,15 +65,17 @@ fn setup(logs: &LogHandle) -> AppState {
         Ok(resolved) => resolved,
         Err(e) => {
             error!("Failed during setup: {e}");
-            // Nothing is startable without the data root, but the catalog cache
-            // still belongs in a writable folder.
+            // Nothing is startable without the data root. Never fall back to an
+            // empty or relative path: the catalog still needs a writable folder,
+            // and Start stays disabled with the reason in the status bar (A4).
             let cache = std::env::temp_dir()
                 .join(config::DATA_DIR_NAME)
                 .join("cache");
-            return AppState::new(
-                AppDirs::new(PathBuf::new(), PathBuf::new(), cache),
-                None,
+            let root = cache.parent().unwrap_or(&cache).to_path_buf();
+            return AppState::unstartable(
+                AppDirs::new(root.join("games"), root.join("bin"), cache),
                 supervisor(),
+                format!("Cannot start games: the application folder could not be resolved: {e}"),
             );
         }
     };

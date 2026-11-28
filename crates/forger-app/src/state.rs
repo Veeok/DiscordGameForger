@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use forger_core::cache::{CatalogSource, LoadedCatalog};
 use forger_core::catalog::Catalog;
 use forger_core::config::{self, PRODUCT_NAME};
+use forger_core::model::{Executable, Game};
 use forger_core::search;
 use forger_core::spoof_path::{self, SelectError};
 use forger_core::stub::{self, Installed};
@@ -94,6 +95,12 @@ pub struct AppState {
     pub update_available: Option<String>,
     pub notice: Option<Notice>,
     pub no_valid_path_dialog: bool,
+    /// Set when the data folders could not be resolved: nothing can be started
+    /// and the reason is shown as a notice (A4).
+    start_blocked: Option<String>,
+    /// True while the status-bar notice describes a catalog load failure, so the
+    /// next successful load clears it (A2).
+    catalog_error_notice: bool,
     dirs: AppDirs,
     stub_path: Option<PathBuf>,
     supervisor: Option<Supervisor>,
@@ -120,12 +127,30 @@ impl AppState {
             update_available: None,
             notice: None,
             no_valid_path_dialog: false,
+            start_blocked: None,
+            catalog_error_notice: false,
             dirs,
             stub_path,
             supervisor,
             next_poll: Instant::now(),
             retry_requested: false,
         }
+    }
+
+    /// A state for an unresolved data root: the catalog still loads into
+    /// `cache_dir`, but Start stays disabled and the reason is a visible notice
+    /// (A4). No path is empty or relative.
+    pub fn unstartable(
+        dirs: AppDirs,
+        supervisor: Option<Supervisor>,
+        reason: impl Into<String>,
+    ) -> Self {
+        let reason = reason.into();
+        let mut state = Self::new(dirs, None, supervisor);
+        error!("{reason}");
+        state.start_blocked = Some(reason.clone());
+        state.set_notice(Level::Error, reason);
+        state
     }
 
     pub fn cache_dir(&self) -> &Path {
@@ -170,6 +195,7 @@ impl AppState {
                     self.clear_selection();
                 }
                 self.set_notice(Level::Error, format!("Failed to load games: {e}"));
+                self.catalog_error_notice = true;
             }
         }
     }
@@ -183,6 +209,12 @@ impl AppState {
         self.catalog = Some(catalog);
         self.loading = false;
         self.catalog_error = None;
+        // The failed load this notice described is over: a retry that succeeds
+        // must not leave the red error behind (A2).
+        if self.catalog_error_notice {
+            self.catalog_error_notice = false;
+            self.notice = None;
+        }
         self.apply_query();
     }
 
@@ -257,7 +289,7 @@ impl AppState {
         }
         self.selected_game = Some(game.id.clone());
         info!("Selected game: {}", game.name);
-        self.details = search::details_text(game);
+        self.details = launch_details(&self.dirs.games, game);
         if game.executables.is_empty() {
             info!("No Windows executables found for {}.", game.name);
         } else {
@@ -310,7 +342,7 @@ impl AppState {
 
     /// Start is only actionable with a loaded catalog and a startable selection.
     pub fn can_start(&self) -> bool {
-        if self.loading || self.catalog.is_none() {
+        if self.start_blocked.is_some() || self.loading || self.catalog.is_none() {
             return false;
         }
         self.selected_game
@@ -326,7 +358,41 @@ impl AppState {
             .is_some_and(|id| self.is_running(id))
     }
 
+    /// Why Start is disabled, for its tooltip (A9).
+    pub fn start_disabled_reason(&self) -> String {
+        if let Some(reason) = &self.start_blocked {
+            return reason.clone();
+        }
+        if self.loading {
+            return "The game list is still loading.".to_owned();
+        }
+        if self.catalog.is_none() || self.catalog_error.is_some() {
+            return "The game list could not be loaded; press Retry.".to_owned();
+        }
+        match self.selected_game.as_deref() {
+            None => "Select a game first.".to_owned(),
+            Some(id) if self.is_running(id) => "This game is already running.".to_owned(),
+            Some(_) if self.selected_index().is_none() => "Select a game first.".to_owned(),
+            Some(_) => "This game cannot be started.".to_owned(),
+        }
+    }
+
+    /// Why Stop is disabled, for its tooltip (A9).
+    pub fn stop_disabled_reason(&self) -> String {
+        if self.selected_running.is_some() {
+            "The selected spoof is no longer running.".to_owned()
+        } else {
+            "Select a running row to stop.".to_owned()
+        }
+    }
+
     pub fn start_selected(&mut self, stub_bytes: &[u8]) {
+        if let Some(reason) = &self.start_blocked {
+            info!("Start clicked, but the application folder is unusable.");
+            let reason = reason.clone();
+            self.set_notice(Level::Error, reason);
+            return;
+        }
         let Some(index) = self.selected_index() else {
             info!("Start clicked, but no game is selected.");
             self.set_notice(Level::Warn, "Select a game first.");
@@ -383,8 +449,6 @@ impl AppState {
             None => return,
         };
 
-        // The stub can disappear between launches (antivirus, a cleanup tool);
-        // a second install attempt is cheap and makes Start recover (R11-F11).
         if self.supervisor.is_none() {
             error!("Cannot start {name}: the process supervisor is unavailable.");
             self.set_notice(
@@ -393,7 +457,10 @@ impl AppState {
             );
             return;
         }
-        if self.stub_path.is_none() {
+        // The stub can disappear between launches (antivirus, a cleanup tool); a
+        // second install attempt is cheap and makes Start recover (R11-F11, A3).
+        let stub_missing = self.stub_path.as_ref().is_none_or(|path| !path.is_file());
+        if stub_missing {
             match stub::ensure_stub(&self.dirs.bin, stub_bytes) {
                 Ok(path) => {
                     info!("Installed the spoof stub: {}", path.display());
@@ -557,6 +624,17 @@ impl AppState {
         !self.rows.is_empty()
     }
 
+    /// Whether the window needs periodic frames: running timers, or an `Info`
+    /// notice that still has to expire. `Warn`/`Error` notices are static text
+    /// and must not keep the app awake (A1).
+    pub fn needs_repaint(&self) -> bool {
+        self.has_running()
+            || self
+                .notice
+                .as_ref()
+                .is_some_and(|notice| notice.level == Level::Info)
+    }
+
     pub fn shutdown(&mut self) {
         if let Some(supervisor) = self.supervisor.as_mut() {
             supervisor.stop_all();
@@ -583,6 +661,7 @@ impl AppState {
     }
 
     fn set_notice(&mut self, level: Level, text: impl Into<String>) {
+        self.catalog_error_notice = false;
         self.notice = Some(Notice {
             level,
             text: text.into(),
@@ -601,6 +680,86 @@ impl AppState {
         {
             self.selected_running = None;
         }
+    }
+}
+
+/// The Details tab text: which entry will be launched, with its arguments, and
+/// what happened to every other Windows entry (A8).
+///
+/// `search::details_text` keeps the C# wording and cannot know the launch
+/// target; the picker lives in `spoof_path`, so the annotation is built here.
+pub fn launch_details(games_root: &Path, game: &Game) -> String {
+    if game.executables.is_empty() {
+        return String::from("No executable details found.");
+    }
+    const HEADER: &str = "Executable paths:\n";
+    let target = spoof_path::select_launch_target(games_root, game);
+    let mut text = String::from(HEADER);
+    match &target {
+        Ok(target) => {
+            text.push_str("Will launch: ");
+            text.push_str(&target.exe_name);
+            for arg in &target.args {
+                text.push(' ');
+                text.push_str(arg);
+            }
+            text.push('\n');
+        }
+        Err(SelectError::NoWin32Executable) => {
+            text.push_str("No Windows executable — this game cannot be started.\n");
+        }
+        Err(SelectError::NoValidPath) => {
+            text.push_str("No valid executable path — this game cannot be started.\n");
+        }
+    }
+    if game.win32_executables().next().is_some() {
+        text.push('\n');
+    }
+    let chosen = match &target {
+        Ok(target) => Some(target.exe_name.as_str()),
+        Err(_) => None,
+    };
+    let mut marked = false;
+    for exe in game.win32_executables() {
+        text.push_str(" - ");
+        text.push_str(&exe.name);
+        text.push_str("  ");
+        text.push_str(&entry_note(games_root, game, exe, chosen, &mut marked));
+        text.push('\n');
+    }
+    text
+}
+
+/// What the picker did with one Windows entry. `marked` keeps the "launching"
+/// note on the single entry the picker actually took (B7 order).
+fn entry_note(
+    games_root: &Path,
+    game: &Game,
+    exe: &Executable,
+    chosen: Option<&str>,
+    marked: &mut bool,
+) -> String {
+    // A `>` entry's launch name is the bare file name.
+    let launch_name = exe.name.strip_prefix('>').unwrap_or(&exe.name);
+    if !*marked && chosen == Some(launch_name) {
+        *marked = true;
+        return "(launching)".to_owned();
+    }
+    let Some(basename) = exe.name.strip_prefix('>') else {
+        return match spoof_path::resolve_spoof_path(games_root, &exe.name) {
+            Ok(_) => "(valid, not used)".to_owned(),
+            Err(e) => format!("(rejected: {e})"),
+        };
+    };
+    // A `>` name is a bare file in a per-game folder; it needs an id that can be
+    // used as a folder name.
+    let usable_id = !game.id.is_empty() && game.id.bytes().all(|b| b.is_ascii_alphanumeric());
+    if !usable_id {
+        return "(rejected: the game id cannot be used as a folder name)".to_owned();
+    }
+    match spoof_path::resolve_spoof_path(games_root, basename) {
+        Ok(_) => "(valid, not used)".to_owned(),
+        Err(e) => format!("(rejected: {e})"),
     }
 }
 
@@ -868,6 +1027,157 @@ mod tests {
         state.set_notice(Level::Warn, "stays");
         state.tick(Instant::now() + NOTICE_TTL + Duration::from_secs(1));
         assert!(state.notice.is_some(), "warnings stay until replaced");
+    }
+
+    #[test]
+    fn only_expiring_notices_ask_for_periodic_repaints() {
+        let mut state = state();
+        assert!(!state.needs_repaint(), "an idle window needs no frames");
+
+        state.set_notice(Level::Warn, "offline");
+        assert!(!state.needs_repaint(), "a warning is static text");
+
+        state.set_notice(Level::Error, "failed");
+        assert!(!state.needs_repaint(), "an error is static text");
+
+        // Only Info has a TTL, so only Info needs frames to expire.
+        state.set_notice(Level::Info, "started");
+        assert!(state.needs_repaint(), "an info notice has to expire");
+        state.tick(Instant::now() + NOTICE_TTL + Duration::from_secs(1));
+        assert!(
+            !state.needs_repaint(),
+            "the expired notice stops the frames"
+        );
+
+        state.rows.push(Row {
+            game_id: "1".to_owned(),
+            name: "Rounds".to_owned(),
+            pid: 0,
+            elapsed: Duration::ZERO,
+        });
+        assert!(state.needs_repaint(), "elapsed timers need frames");
+    }
+
+    #[test]
+    fn a_successful_load_clears_the_catalog_error_notice() {
+        let mut state = AppState::new(AppDirs::default(), None, None);
+        state.handle(StartupMsg::Catalog(Err(
+            "could not download the game catalog: host not found".to_owned(),
+        )));
+        assert_eq!(
+            state.notice.as_ref().map(|notice| notice.level),
+            Some(Level::Error)
+        );
+
+        state.retry_catalog();
+        assert_eq!(
+            state.notice.as_ref().map(|notice| notice.level),
+            Some(Level::Error),
+            "the old failure stays visible while the retry runs"
+        );
+        state.set_catalog(catalog());
+
+        assert!(state.notice.is_none(), "the recovered state shows no error");
+        assert_eq!(state.catalog_error, None);
+        assert!(!state.can_retry());
+    }
+
+    #[test]
+    fn an_unrelated_notice_survives_a_successful_catalog_load() {
+        let mut state = AppState::new(AppDirs::default(), None, None);
+        state.set_notice(Level::Warn, "Select a game first.");
+        state.set_catalog(catalog());
+        assert!(
+            state.notice.as_ref().is_some_and(|notice| {
+                notice.level == Level::Warn && notice.text == "Select a game first."
+            }),
+            "only the catalog failure notice is cleared"
+        );
+    }
+
+    #[test]
+    fn an_unresolved_data_root_blocks_start_with_an_explanation() {
+        let reason = "Cannot start games: the application folder could not be resolved: no access";
+        let mut state = AppState::unstartable(AppDirs::default(), None, reason);
+        assert!(!state.can_start(), "nothing is startable");
+        assert_eq!(state.start_disabled_reason(), reason);
+        let notice = state.notice.as_ref().expect("an explanatory notice");
+        assert_eq!(notice.level, Level::Error);
+        assert_eq!(notice.text, reason);
+        assert!(
+            !state.needs_repaint(),
+            "the error notice does not keep the app awake"
+        );
+
+        // Selecting a game cannot override the missing data root.
+        state.set_catalog(catalog());
+        state.select_game(0);
+        assert!(!state.can_start(), "a blocked state stays blocked");
+        assert!(state.notice.is_some(), "the reason is still visible");
+        state.start_selected(b"not a real stub");
+        assert!(state.rows.is_empty());
+        assert_eq!(
+            state.notice.as_ref().map(|notice| notice.level),
+            Some(Level::Error),
+            "a start attempt repeats the reason"
+        );
+    }
+
+    #[test]
+    fn disabled_buttons_explain_themselves() {
+        let mut state = AppState::new(AppDirs::default(), None, None);
+        assert_eq!(
+            state.start_disabled_reason(),
+            "The game list is still loading."
+        );
+        state.set_catalog(catalog());
+        state.select_game(index_of(&state, "Rounds"));
+        assert!(state.can_start());
+        assert_eq!(
+            state.stop_disabled_reason(),
+            "Select a running row to stop."
+        );
+    }
+
+    #[test]
+    fn details_name_the_launch_target_and_mark_the_other_entries() {
+        let state = state();
+        let game = &state.catalog.as_ref().unwrap().games()[index_of(&state, "Team Fortress 2")];
+        let text = launch_details(Path::new(r"C:\Games\bin\games"), game);
+        assert!(text.starts_with("Executable paths:\n"), "{text}");
+        assert!(text.contains("Will launch: hl2tf.exe -game tf"), "{text}");
+        assert!(text.contains(" - hl2tf.exe  (launching)"), "{text}");
+        assert!(text.contains(" - >hl2.exe  (valid, not used)"), "{text}");
+    }
+
+    #[test]
+    fn details_say_plainly_when_no_path_is_valid() {
+        let state = state();
+        let game =
+            &state.catalog.as_ref().unwrap().games()[index_of(&state, "DOKAPON! Sword of Fury")];
+        let text = launch_details(Path::new(r"C:\Games\bin\games"), game);
+        assert!(
+            text.contains("No valid executable path"),
+            "the failure must be stated: {text}"
+        );
+        assert!(
+            text.contains("(rejected:"),
+            "the reason must be shown: {text}"
+        );
+    }
+
+    #[test]
+    fn details_for_a_game_without_executables_keep_the_csharp_placeholder() {
+        let game = Game {
+            id: "1".to_owned(),
+            name: "Chess2".to_owned(),
+            executables: Vec::new(),
+            aliases: Vec::new(),
+        };
+        assert_eq!(
+            launch_details(Path::new(r"C:\Games\bin\games"), &game),
+            "No executable details found."
+        );
     }
 
     #[test]

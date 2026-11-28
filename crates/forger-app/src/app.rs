@@ -10,8 +10,8 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 
 use eframe::egui::{
-    self, Align, Button, Color32, Frame, Grid, Id, Label, Layout, Margin, Modal, OpenUrl, RichText,
-    ScrollArea, Stroke, TextEdit, TextStyle, Vec2,
+    self, Align, Button, Color32, CursorIcon, Frame, Id, Label, Layout, Margin, Modal, OpenUrl,
+    Rect, RichText, ScrollArea, Sense, Stroke, TextEdit, TextStyle, UiBuilder, Vec2,
 };
 use forger_core::cache;
 use forger_core::config;
@@ -25,15 +25,18 @@ use crate::state::{self, AppState, StartupMsg, Tab};
 use crate::theme;
 
 pub const WINDOW_SIZE: Vec2 = Vec2::new(900.0, 600.0);
-pub const MIN_WINDOW_SIZE: Vec2 = Vec2::new(743.0, 480.0);
+pub const MIN_WINDOW_SIZE: Vec2 = Vec2::new(640.0, 420.0);
 /// Id of the search box; the keyboard handler focuses it by name (C19).
 pub const SEARCH_ID: &str = "search-games";
-/// Id of the "Games" header label; the search box is labelled by it (C42).
-const HEADER_ID: &str = "games-header";
+/// Accessible name of the search box (A10).
+pub const SEARCH_LABEL: &str = "Search games";
 const LEFT_PANEL_ID: &str = "games-panel";
 const LEFT_PANEL_WIDTH: f32 = 260.0;
 const LEFT_PANEL_MIN_WIDTH: f32 = 200.0;
 const LEFT_PANEL_MAX_WIDTH: f32 = 420.0;
+/// Space the top bar's right-hand controls need (Start, Stop, version, auto-stop)
+/// at the smallest window size; the games panel keeps it free (A14).
+const TOP_BAR_RIGHT_WIDTH: f32 = 390.0;
 const TOP_BAR_HEIGHT: f32 = 36.0;
 const STATUS_BAR_HEIGHT: f32 = 24.0;
 const SEARCH_HEIGHT: f32 = 24.0;
@@ -45,8 +48,16 @@ const PANEL_MARGIN: i8 = 8;
 /// The spoof stub built by `build.rs` from the `forger-stub` crate.
 pub const STUB_BYTES: &[u8] = include_bytes!(env!("DGF_STUB_PATH"));
 
+/// The message a startup thread that could not be spawned reports, so the UI
+/// reaches the same failed state as a failed load (A5).
+fn spawn_failure(work: &str, error: &std::io::Error) -> String {
+    format!("failed to start the {work} thread: {error}")
+}
+
 /// Runs the version check and the catalog load on separate threads (C06).
 pub fn spawn_version_check(ctx: egui::Context, tx: Sender<StartupMsg>) {
+    let thread_tx = tx.clone();
+    let thread_ctx = ctx.clone();
     let spawned = std::thread::Builder::new()
         .name("version-check".into())
         .spawn(move || {
@@ -54,16 +65,21 @@ pub fn spawn_version_check(ctx: egui::Context, tx: Sender<StartupMsg>) {
             let fetcher = HttpFetcher::new();
             let status = update::check(&fetcher, config::VERSION_CHECK_URL, config::VERSION)
                 .map_err(|e| e.to_string());
-            let _ = tx.send(StartupMsg::Version(status));
-            ctx.request_repaint();
+            let _ = thread_tx.send(StartupMsg::Version(status));
+            thread_ctx.request_repaint();
         });
     if let Err(e) = spawned {
-        log::error!("Failed to start the version check thread: {e}");
+        let message = spawn_failure("version check", &e);
+        log::error!("{message}");
+        let _ = tx.send(StartupMsg::Version(Err(message)));
+        ctx.request_repaint();
     }
 }
 
 /// Loads the catalog through the on-disk cache (C03).
 pub fn spawn_catalog(ctx: egui::Context, tx: Sender<StartupMsg>, cache_dir: std::path::PathBuf) {
+    let thread_tx = tx.clone();
+    let thread_ctx = ctx.clone();
     let spawned = std::thread::Builder::new()
         .name("catalog-load".into())
         .spawn(move || {
@@ -74,11 +90,15 @@ pub fn spawn_catalog(ctx: egui::Context, tx: Sender<StartupMsg>, cache_dir: std:
                 &cache_dir,
             )
             .map_err(|e| e.to_string());
-            let _ = tx.send(StartupMsg::Catalog(loaded));
-            ctx.request_repaint();
+            let _ = thread_tx.send(StartupMsg::Catalog(loaded));
+            thread_ctx.request_repaint();
         });
     if let Err(e) = spawned {
-        log::error!("Failed to start the catalog thread: {e}");
+        let message = spawn_failure("game list download", &e);
+        log::error!("{message}");
+        // The spinner must turn into the retry state instead of spinning forever (A5).
+        let _ = tx.send(StartupMsg::Catalog(Err(message)));
+        ctx.request_repaint();
     }
 }
 
@@ -167,8 +187,9 @@ impl eframe::App for ForgerApp {
             );
         }
         self.state.tick(Instant::now());
-        // Timers and notice expiry need periodic frames.
-        if self.state.has_running() || self.state.notice.is_some() {
+        // Timers and Info-notice expiry need periodic frames; a Warn/Error
+        // notice is static text and must not keep the app repainting (A1).
+        if self.state.needs_repaint() {
             ctx.request_repaint_after(Duration::from_secs(1));
         }
     }
@@ -197,9 +218,11 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState, logs: &mut LogView) {
         focus_search(ui.ctx(), state);
     }
 
+    // The panel's width limit depends on the window width (A14).
+    let window_width = ui.available_width();
     top_bar(ui, state);
     status_bar(ui, state);
-    games_panel(ui, state, keys.scroll_to);
+    games_panel(ui, state, keys.scroll_to, window_width);
     egui::CentralPanel::no_frame()
         .frame(
             Frame::new()
@@ -212,6 +235,17 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState, logs: &mut LogView) {
             lower_section(ui, state, logs);
         });
     dialog(ui.ctx(), state);
+}
+
+/// Consumes an unmodified key press. `consume_key` matches logically, so Shift
+/// would be swallowed too and text selections would stop working (A6).
+fn consume_unmodified(ctx: &egui::Context, key: egui::Key) -> bool {
+    ctx.input_mut(|input| {
+        if input.modifiers.shift {
+            return false;
+        }
+        input.consume_key(egui::Modifiers::NONE, key)
+    })
 }
 
 fn handle_keys(ctx: &egui::Context, state: &mut AppState) -> Keys {
@@ -235,25 +269,29 @@ fn handle_keys(ctx: &egui::Context, state: &mut AppState) -> Keys {
         ctx.memory_mut(|memory| memory.surrender_focus(Id::new(SEARCH_ID)));
     }
 
-    let search_focused = ctx.memory(|memory| memory.focused() == Some(Id::new(SEARCH_ID)));
-    if ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown)) {
-        keys.scroll_to = state.move_selection(1);
-    } else if ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp)) {
-        keys.scroll_to = state.move_selection(-1);
-    }
+    let focused = ctx.memory(|memory| memory.focused());
+    let search_focused = focused == Some(Id::new(SEARCH_ID));
+    // The lists own these keys only while nothing (or the search box) has
+    // keyboard focus. The Details and Log text panes keep their caret,
+    // selection and scroll keys, and Enter/Delete never start or stop a spoof
+    // from a text pane (A6).
+    let list_keys = focused.is_none() || search_focused;
+    if list_keys {
+        if consume_unmodified(ctx, egui::Key::ArrowDown) {
+            keys.scroll_to = state.move_selection(1);
+        } else if consume_unmodified(ctx, egui::Key::ArrowUp) {
+            keys.scroll_to = state.move_selection(-1);
+        }
 
-    if state.can_start()
-        && ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Enter))
-    {
-        state.start_selected(STUB_BYTES);
-    }
+        if state.can_start() && consume_unmodified(ctx, egui::Key::Enter) {
+            state.start_selected(STUB_BYTES);
+        }
 
-    // Delete edits the search text, so it only stops a spoof when the search
-    // box does not have focus.
-    if !search_focused
-        && ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Delete))
-    {
-        state.stop_selected();
+        // Delete edits the search text, so it only stops a spoof when the search
+        // box does not have focus.
+        if !search_focused && consume_unmodified(ctx, egui::Key::Delete) {
+            state.stop_selected();
+        }
     }
     keys
 }
@@ -280,7 +318,19 @@ fn games_panel_width(ctx: &egui::Context) -> f32 {
 }
 
 fn top_bar(ui: &mut egui::Ui, state: &mut AppState) {
-    let search_width = games_panel_width(ui.ctx()) - f32::from(2 * PANEL_MARGIN);
+    let search_width = (games_panel_width(ui.ctx()) - f32::from(2 * PANEL_MARGIN)).max(0.0);
+    let can_start = state.can_start();
+    let can_stop = state.can_stop();
+    let start_tip = if can_start {
+        "Start the selected game (Enter)".to_owned()
+    } else {
+        state.start_disabled_reason()
+    };
+    let stop_tip = if can_stop {
+        "Stop the selected game (Delete)".to_owned()
+    } else {
+        state.stop_disabled_reason()
+    };
     egui::Panel::top("top-bar")
         .exact_size(TOP_BAR_HEIGHT)
         .frame(
@@ -296,10 +346,12 @@ fn top_bar(ui: &mut egui::Ui, state: &mut AppState) {
                     |ui| search_box(ui, state),
                 );
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if theme::filled_button(ui, "Stop", theme::DANGER, state.can_stop()).clicked() {
+                    if theme::filled_button(ui, "Stop", theme::DANGER, can_stop, &stop_tip)
+                        .clicked()
+                    {
                         state.stop_selected();
                     }
-                    if theme::filled_button(ui, "Start", theme::PRIMARY, state.can_start())
+                    if theme::filled_button(ui, "Start", theme::PRIMARY, can_start, &start_tip)
                         .clicked()
                     {
                         state.start_selected(STUB_BYTES);
@@ -308,13 +360,19 @@ fn top_bar(ui: &mut egui::Ui, state: &mut AppState) {
                         Label::new(theme::muted(format!("v{}", config::VERSION))).selectable(false),
                     );
                     let mut auto_stop = state.auto_stop;
-                    if ui
-                        .add(egui::Checkbox::new(
-                            &mut auto_stop,
-                            AppState::auto_stop_label(),
-                        ))
-                        .changed()
-                    {
+                    // A scope so only the checkbox itself gets the input fill: the
+                    // unchecked box must not blend into the bar (A12).
+                    let toggled = ui
+                        .scope(|ui| {
+                            let widgets = &mut ui.visuals_mut().widgets;
+                            widgets.inactive.bg_fill = theme::INPUT;
+                            ui.add(egui::Checkbox::new(
+                                &mut auto_stop,
+                                AppState::auto_stop_label(),
+                            ))
+                        })
+                        .inner;
+                    if toggled.changed() {
                         state.set_auto_stop(auto_stop);
                     }
                 });
@@ -325,24 +383,41 @@ fn top_bar(ui: &mut egui::Ui, state: &mut AppState) {
 fn search_box(ui: &mut egui::Ui, state: &mut AppState) {
     let search = TextEdit::singleline(&mut state.query)
         .id(Id::new(SEARCH_ID))
-        .hint_text("Search games  (Ctrl+F)")
+        .hint_text(format!("{SEARCH_LABEL}  (Ctrl+F)"))
         .background_color(theme::INPUT)
         .margin(Margin::symmetric(8, 4))
         .desired_width(f32::INFINITY);
-    let mut response = ui.add_sized(Vec2::new(ui.available_width(), SEARCH_HEIGHT), search);
-    if let Some(header) = header_label_id(ui.ctx()) {
-        response = response.labelled_by(header);
-    }
+    let response = ui.add_sized(Vec2::new(ui.available_width(), SEARCH_HEIGHT), search);
+    // `labelled_by` would name the field after the "Games" header; screen
+    // readers need to hear what the field does (A10).
+    ui.ctx()
+        .accesskit_node_builder(response.id, |node| node.set_label(SEARCH_LABEL));
     if response.changed() {
         state.apply_query();
     }
 }
 
-fn header_label_id(ctx: &egui::Context) -> Option<Id> {
-    ctx.data_mut(|data| data.get_persisted::<Id>(Id::new(HEADER_ID)))
+/// Width of `text` in the small status-bar font, so the notice can take what is
+/// left instead of pushing the source label and update link away (A7).
+fn small_text_width(ui: &egui::Ui, text: &str) -> f32 {
+    let font = TextStyle::Small.resolve(ui.style());
+    ui.ctx().fonts_mut(|fonts| {
+        fonts
+            .layout_no_wrap(text.to_owned(), font, theme::TEXT)
+            .size()
+            .x
+    })
 }
 
 fn status_bar(ui: &mut egui::Ui, state: &mut AppState) {
+    let spacing = ui.spacing().item_spacing.x;
+    let source = state.source_label();
+    let right_width = source
+        .as_deref()
+        .map_or(0.0, |label| small_text_width(ui, label) + spacing)
+        + state.update_available.as_deref().map_or(0.0, |latest| {
+            small_text_width(ui, &format!("Update available: {latest}")) + spacing
+        });
     egui::Panel::bottom("status-bar")
         .exact_size(STATUS_BAR_HEIGHT)
         .frame(
@@ -354,10 +429,19 @@ fn status_bar(ui: &mut egui::Ui, state: &mut AppState) {
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 if let Some(notice) = &state.notice {
-                    let text = RichText::new(&notice.text)
-                        .small()
-                        .color(theme::level_color(notice.level));
-                    ui.add(Label::new(text).truncate());
+                    // The right-hand group keeps its space; the notice is
+                    // truncated to the rest and shows the full text on hover (A7).
+                    let available = (ui.available_width() - right_width).max(64.0);
+                    ui.allocate_ui_with_layout(
+                        Vec2::new(available, ui.available_height()),
+                        Layout::left_to_right(Align::Center),
+                        |ui| {
+                            let text = RichText::new(&notice.text)
+                                .small()
+                                .color(theme::level_color(notice.level));
+                            ui.add(Label::new(text).truncate());
+                        },
+                    );
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if let Some(latest) = &state.update_available {
@@ -369,26 +453,37 @@ fn status_bar(ui: &mut egui::Ui, state: &mut AppState) {
                             config::RELEASES_URL,
                         );
                     }
-                    if let Some(source) = state.source_label() {
-                        ui.add(Label::new(theme::muted(source).small()).selectable(false));
+                    if let Some(source) = &source {
+                        ui.add(Label::new(theme::muted(source.as_str()).small()).selectable(false));
                     }
                 });
             });
         });
 }
 
-fn games_panel(ui: &mut egui::Ui, state: &mut AppState, scroll_to: Option<usize>) {
+/// Width the games panel may take without the top bar's controls colliding with
+/// the search box (A14).
+fn games_panel_max_width(window_width: f32) -> f32 {
+    (window_width - TOP_BAR_RIGHT_WIDTH - f32::from(2 * PANEL_MARGIN))
+        .clamp(LEFT_PANEL_MIN_WIDTH, LEFT_PANEL_MAX_WIDTH)
+}
+
+fn games_panel(
+    ui: &mut egui::Ui,
+    state: &mut AppState,
+    scroll_to: Option<usize>,
+    window_width: f32,
+) {
     egui::Panel::left(LEFT_PANEL_ID)
         .resizable(true)
         .default_size(LEFT_PANEL_WIDTH)
         .min_size(LEFT_PANEL_MIN_WIDTH)
-        .max_size(LEFT_PANEL_MAX_WIDTH)
+        .max_size(games_panel_max_width(window_width))
         .frame(theme::panel_frame())
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 let ctx = ui.ctx().clone();
-                let header = ui.label(theme::header("Games", &ctx));
-                ctx.data_mut(|data| data.insert_persisted(Id::new(HEADER_ID), header.id));
+                ui.label(theme::header("Games", &ctx));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.add(Label::new(theme::muted(state.count_text()).small()).selectable(false));
                 });
@@ -502,62 +597,78 @@ fn running_section(ui: &mut egui::Ui, state: &mut AppState) {
                     return;
                 }
                 let full = ui.available_width();
-                let name_width = (full - TIME_COLUMN - STOP_COLUMN - 24.0).max(80.0);
-                Grid::new("running-grid")
-                    .num_columns(3)
-                    .striped(true)
-                    .spacing(Vec2::new(8.0, 2.0))
-                    .show(ui, |ui| {
-                        ui.label(theme::muted("Game").small());
-                        ui.label(theme::muted("Running for").small());
-                        ui.allocate_space(Vec2::new(STOP_COLUMN, row_height));
-                        ui.end_row();
+                let spacing = ui.spacing().item_spacing.x;
+                let name_width = (full - TIME_COLUMN - STOP_COLUMN - 2.0 * spacing).max(80.0);
+                let columns = |rect: Rect| {
+                    let name = Rect::from_min_size(rect.min, Vec2::new(name_width, rect.height()));
+                    let time = Rect::from_min_size(
+                        egui::pos2(name.right() + spacing, rect.top()),
+                        Vec2::new(TIME_COLUMN, rect.height()),
+                    );
+                    let stop = Rect::from_min_size(
+                        egui::pos2(rect.right() - STOP_COLUMN, rect.top()),
+                        Vec2::new(STOP_COLUMN, rect.height()),
+                    );
+                    (name, time, stop)
+                };
 
-                        for row in &rows {
-                            theme::ensure_cjk(ui.ctx(), &row.name);
-                            let selected =
-                                state.selected_running.as_deref() == Some(row.game_id.as_str());
-                            // A `top_down` cell keeps the grown button's text
-                            // left-aligned; a `left_to_right` cell centers it.
-                            let name = ui
-                                .with_layout(Layout::top_down(Align::Min), |ui| {
-                                    ui.add(
-                                        Button::selectable(selected, row.name.as_str())
-                                            .truncate()
-                                            .min_size(Vec2::new(name_width, row_height)),
-                                    )
-                                })
-                                .inner;
-                            let name = name.on_hover_text(&row.name);
-                            if name.clicked() {
-                                clicked = Some(row.game_id.clone());
-                            }
-                            let time = ui
-                                .with_layout(Layout::top_down(Align::Min), |ui| {
-                                    ui.add(
-                                        Button::selectable(
-                                            selected,
-                                            RichText::new(format_elapsed(row.elapsed)).monospace(),
-                                        )
-                                        .min_size(Vec2::new(TIME_COLUMN, row_height)),
-                                    )
-                                })
-                                .inner;
-                            if time.clicked() {
-                                clicked = Some(row.game_id.clone());
-                            }
-                            if ui
-                                .add_sized(
-                                    Vec2::new(STOP_COLUMN, row_height),
-                                    Button::new("Stop").small(),
-                                )
-                                .clicked()
-                            {
-                                stop = Some(row.game_id.clone());
-                            }
-                            ui.end_row();
-                        }
+                let (head, _) = ui.allocate_exact_size(Vec2::new(full, row_height), Sense::hover());
+                let (name, time, _) = columns(head);
+                cell(ui, name, |ui| {
+                    ui.add(Label::new(theme::muted("Game").small()).selectable(false));
+                });
+                cell(ui, time, |ui| {
+                    ui.add(Label::new(theme::muted("Running for").small()).selectable(false));
+                });
+
+                for (position, row) in rows.iter().enumerate() {
+                    theme::ensure_cjk(ui.ctx(), &row.name);
+                    let selected = state.selected_running.as_deref() == Some(row.game_id.as_str());
+                    let (rect, row_response) =
+                        ui.allocate_exact_size(Vec2::new(full, row_height), Sense::click());
+                    // One highlight for the whole row: name, time and Stop share
+                    // the same background instead of two accent chips (A11).
+                    let fill = if selected {
+                        theme::SELECTION
+                    } else if position % 2 == 1 {
+                        theme::STRIPE
+                    } else {
+                        theme::PANEL
+                    };
+                    ui.painter()
+                        .rect_filled(rect, egui::CornerRadius::same(3), fill);
+                    let row_response = row_response.on_hover_cursor(CursorIcon::PointingHand);
+                    if row_response.clicked() {
+                        clicked = Some(row.game_id.clone());
+                    }
+                    let (name, time, stop_button) = columns(rect);
+                    let name = cell(ui, name, |ui| {
+                        ui.add(
+                            Label::new(RichText::new(row.name.as_str()))
+                                .truncate()
+                                .sense(Sense::click()),
+                        )
                     });
+                    if name.clicked() {
+                        clicked = Some(row.game_id.clone());
+                    }
+                    // The time is a label, not a second button.
+                    cell(ui, time, |ui| {
+                        ui.add(
+                            Label::new(RichText::new(format_elapsed(row.elapsed)).monospace())
+                                .selectable(false),
+                        );
+                    });
+                    let stop_response = cell(ui, stop_button, |ui| {
+                        ui.add_sized(
+                            Vec2::new(STOP_COLUMN, row_height),
+                            Button::new("Stop").small(),
+                        )
+                    });
+                    if stop_response.clicked() {
+                        stop = Some(row.game_id.clone());
+                    }
+                }
             });
     });
 
@@ -567,6 +678,17 @@ fn running_section(ui: &mut egui::Ui, state: &mut AppState) {
     if let Some(id) = &stop {
         state.stop_running(id);
     }
+}
+
+/// Runs `add` in a child UI pinned to `rect`, so a row can place fixed columns
+/// without a `Grid` drawing one frame per cell (A11).
+fn cell<R>(ui: &mut egui::Ui, rect: Rect, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let mut child = ui.new_child(
+        UiBuilder::new()
+            .max_rect(rect)
+            .layout(Layout::left_to_right(Align::Center)),
+    );
+    add(&mut child)
 }
 
 fn lower_section(ui: &mut egui::Ui, state: &mut AppState, logs: &mut LogView) {
@@ -662,5 +784,34 @@ fn dialog(ctx: &egui::Context, state: &mut AppState) {
     // Esc and a click on the backdrop close the dialog too (C24).
     if close || response.should_close() {
         state.no_valid_path_dialog = false;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::{AppDirs, Level};
+
+    #[test]
+    fn a_thread_spawn_failure_becomes_a_retryable_error() {
+        let mut state = AppState::new(AppDirs::default(), None, None);
+        assert!(state.loading, "startup begins with the spinner");
+
+        let message = spawn_failure(
+            "game list download",
+            &std::io::Error::other("thread limit reached"),
+        );
+        state.handle(StartupMsg::Catalog(Err(message)));
+
+        assert!(!state.loading, "the spinner must stop (A5)");
+        assert!(state.can_retry(), "the list offers Retry instead");
+        let notice = state.notice.as_ref().expect("a failure notice");
+        assert_eq!(notice.level, Level::Error);
+        assert!(
+            notice.text.contains("thread limit reached"),
+            "{}",
+            notice.text
+        );
+        assert!(!state.needs_repaint(), "no repaint loop keeps it spinning");
     }
 }
