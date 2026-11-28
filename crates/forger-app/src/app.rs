@@ -174,8 +174,8 @@ impl eframe::App for ForgerApp {
             ctx.send_viewport_cmd(ViewportCommand::SetTheme(SystemTheme::Dark));
             self.themed = true;
         }
-        // Timers only advance while something is running.
-        if self.state.has_running() {
+        // Timers and notice expiry need periodic frames.
+        if self.state.has_running() || self.state.notice.is_some() {
             ctx.request_repaint_after(Duration::from_secs(1));
         }
     }

@@ -35,7 +35,7 @@ pub const NOTICE_ERROR: Color32 = Color32::from_rgb(0xF8, 0x71, 0x71);
 pub const SUCCESS: Color32 = Color32::from_rgb(0x4A, 0xDE, 0x80);
 /// Fill and text of a filled button that cannot be pressed (C38).
 pub const DISABLED_FILL: Color32 = Color32::from_rgb(0x1E, 0x29, 0x3B);
-pub const DISABLED_TEXT: Color32 = Color32::from_rgb(0x94, 0xA3, 0xB8);
+pub const DISABLED_TEXT: Color32 = MUTED;
 
 /// Font family of the accent headers ("Segoe UI Semibold" in the original).
 pub const SEMIBOLD: &str = "semibold";
@@ -310,4 +310,45 @@ pub fn ensure_cjk(ctx: &egui::Context, text: &str) {
     log::info!("Loaded the {file} fallback font for {script:?} game names.");
     // The font becomes active at the start of the next pass.
     ctx.request_repaint();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn latin_names_need_no_fallback_font() {
+        for name in [
+            "Team Fortress 2",
+            "Sea of Stars",
+            "Senran Kagura Bon Appétit!",
+        ] {
+            assert_eq!(needed_script(name), None, "{name}");
+        }
+    }
+
+    #[test]
+    fn hangul_and_cjk_names_are_detected() {
+        assert_eq!(needed_script("리니지"), Some(Script::Hangul));
+        assert_eq!(needed_script("한글"), Some(Script::Hangul));
+        assert_eq!(needed_script("ブルーアーカイブ"), Some(Script::Cjk));
+        assert_eq!(needed_script("蒼の彼方のフォーリズム"), Some(Script::Cjk));
+        assert_eq!(needed_script("流亡黯道"), Some(Script::Cjk));
+        // Latin text alone must not trigger a font load.
+        assert_eq!(needed_script("Apex 리니지"), Some(Script::Hangul));
+    }
+
+    #[test]
+    fn the_first_needed_script_wins() {
+        assert_eq!(needed_script("abc蒼리"), Some(Script::Cjk));
+    }
+
+    #[test]
+    fn fallback_files_are_ordered_by_preference() {
+        assert_eq!(fallback_files(Script::Cjk), ["msyhl.ttc", "msyh.ttc"]);
+        assert_eq!(
+            fallback_files(Script::Hangul),
+            ["malgunsl.ttf", "malgun.ttf"]
+        );
+    }
 }

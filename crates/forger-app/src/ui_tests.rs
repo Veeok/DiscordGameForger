@@ -431,6 +431,10 @@ fn the_selected_running_row_survives_an_earlier_exit() {
     );
 
     // Stop must take the second, still-running spoof - not the exited first one.
+    assert_ne!(
+        state.rows[0].name, "Rounds",
+        "the first spoof already exited"
+    );
     assert_eq!(state.stop_selected().as_deref(), Some("Eraser"));
     assert!(state.rows.is_empty());
     assert!(
