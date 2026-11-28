@@ -672,11 +672,15 @@ fn running_section(ui: &mut egui::Ui, state: &mut AppState) {
             });
     });
 
-    if let Some(id) = clicked {
-        state.selected_running = Some(id);
-    }
     if let Some(id) = &stop {
         state.stop_running(id);
+        // A Stop click must not leave the stopped row selected.
+        if clicked.as_deref() == Some(id.as_str()) {
+            clicked = None;
+        }
+    }
+    if let Some(id) = clicked {
+        state.selected_running = Some(id);
     }
 }
 
