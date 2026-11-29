@@ -75,6 +75,11 @@ pub enum StartupMsg {
 
 pub struct AppState {
     pub prefs: crate::prefs::Prefs,
+    pub settings_open: bool,
+    pub running_open: bool,
+    pub activity_open: bool,
+    pub custom_goal_open: bool,
+    pub custom_minutes: u16,
     goal_starts: std::collections::BTreeMap<String, Instant>,
     pub catalog: Option<Catalog>,
     pub loading: bool,
@@ -114,6 +119,11 @@ impl AppState {
     pub fn new(dirs: AppDirs, stub_path: Option<PathBuf>, supervisor: Option<Supervisor>) -> Self {
         Self {
             prefs: crate::prefs::Prefs::default(),
+            settings_open: false,
+            running_open: false,
+            activity_open: false,
+            custom_goal_open: false,
+            custom_minutes: 15,
             goal_starts: std::collections::BTreeMap::new(),
             catalog: None,
             loading: true,

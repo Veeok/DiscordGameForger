@@ -24,8 +24,9 @@ use log::info;
 use crate::state::{self, AppState, StartupMsg, Tab};
 use crate::theme;
 
+#[cfg(test)]
 pub const WINDOW_SIZE: Vec2 = Vec2::new(900.0, 600.0);
-pub const MIN_WINDOW_SIZE: Vec2 = Vec2::new(640.0, 420.0);
+pub const MIN_WINDOW_SIZE: Vec2 = Vec2::new(320.0, 420.0);
 /// Id of the search box; the keyboard handler focuses it by name (C19).
 pub const SEARCH_ID: &str = "search-games";
 /// Accessible name of the search box (A10).
@@ -159,6 +160,8 @@ pub struct ForgerApp {
     rx: Receiver<StartupMsg>,
     tx: Sender<StartupMsg>,
     saved_prefs: crate::prefs::Prefs,
+    wide_window: bool,
+    prefs_changed_at: Option<Instant>,
 }
 
 impl ForgerApp {
@@ -169,6 +172,8 @@ impl ForgerApp {
         }
         spawn_catalog(ctx.clone(), tx.clone(), state.cache_dir().to_path_buf());
         Self {
+            prefs_changed_at: None,
+            wide_window: state.prefs.window_size[0] >= 880.0,
             saved_prefs: state.prefs.clone(),
             state,
             logs: LogView::new(logs),
@@ -195,13 +200,21 @@ impl eframe::App for ForgerApp {
             if self.state.prefs.auto_update_check && !self.saved_prefs.auto_update_check {
                 spawn_version_check(ctx.clone(), self.tx.clone());
             }
-            if let Some(root) = self.state.cache_dir().parent()
-                && let Err(error) = self.state.prefs.save(&root.join("preferences.json"))
-            {
-                log::warn!("Settings apply for this session only: {error}");
-            }
-            // A failed write is retried on the next preference edit, not every frame.
+            self.prefs_changed_at = Some(Instant::now());
             self.saved_prefs = self.state.prefs.clone();
+        }
+        if let Some(changed) = self.prefs_changed_at {
+            let delay = Duration::from_millis(500).saturating_sub(changed.elapsed());
+            if delay.is_zero() {
+                if let Some(root) = self.state.cache_dir().parent()
+                    && let Err(error) = self.state.prefs.save(&root.join("preferences.json"))
+                {
+                    log::warn!("Settings apply for this session only: {error}");
+                }
+                self.prefs_changed_at = None;
+            } else {
+                ctx.request_repaint_after(delay);
+            }
         }
         // Timers and Info-notice expiry need periodic frames; a Warn/Error
         // notice is static text and must not keep the app repainting (A1).
@@ -211,10 +224,25 @@ impl eframe::App for ForgerApp {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let wide = ui.available_width() >= 880.0;
+        if wide != self.wide_window {
+            self.wide_window = wide;
+            ui.ctx()
+                .send_viewport_cmd(egui::ViewportCommand::Decorations(wide));
+        }
+        let maximized = ui.ctx().input(|i| i.viewport().maximized.unwrap_or(false));
+        if !maximized {
+            self.state.prefs.window_size = [ui.available_width(), ui.available_height()];
+        }
         draw(ui, &mut self.state, &mut self.logs);
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        if let Some(root) = self.state.cache_dir().parent()
+            && let Err(error) = self.state.prefs.save(&root.join("preferences.json"))
+        {
+            log::warn!("Could not save settings at exit: {error}");
+        }
         self.state.shutdown();
     }
 }
@@ -232,6 +260,11 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState, logs: &mut LogView) {
     let keys = handle_keys(ui.ctx(), state);
     if keys.focus_search {
         focus_search(ui.ctx(), state);
+    }
+    if ui.available_width() < 880.0 {
+        crate::ui::draw(ui, state, logs, keys.scroll_to);
+        dialog(ui.ctx(), state);
+        return;
     }
 
     // The panel's width limit depends on the window width (A14).
@@ -268,11 +301,21 @@ fn handle_keys(ctx: &egui::Context, state: &mut AppState) -> Keys {
     let mut keys = Keys::default();
     // A dialog owns the keyboard: Esc closes it through
     // `ModalResponse::should_close` (C24), so nothing is consumed here.
-    if state.no_valid_path_dialog {
+    if state.no_valid_path_dialog
+        || state.settings_open
+        || state.running_open
+        || state.custom_goal_open
+    {
         return keys;
     }
 
-    if ctx.input_mut(|input| input.consume_key(egui::Modifiers::COMMAND, egui::Key::F)) {
+    if ctx.input_mut(|input| {
+        input.consume_key(egui::Modifiers::COMMAND, egui::Key::F)
+            || input.consume_key(egui::Modifiers::CTRL, egui::Key::K)
+    }) {
+        keys.focus_search = true;
+    }
+    if !ctx.egui_wants_keyboard_input() && consume_unmodified(ctx, egui::Key::Slash) {
         keys.focus_search = true;
     }
 

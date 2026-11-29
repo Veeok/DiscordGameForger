@@ -4,7 +4,6 @@
 //! drawn on (C07); the fills themselves stay darker than the text so white
 //! labels keep working on the primary and danger buttons (C38).
 
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use eframe::egui::epaint::text::{FontInsert, FontPriority, InsertFontFamily};
@@ -208,18 +207,16 @@ pub fn apply(ctx: &egui::Context) {
 /// back to egui's bundled fonts when a file is missing.
 fn fonts() -> FontDefinitions {
     let mut fonts = FontDefinitions::default();
-    let dir = windows_fonts();
-
     let load = |fonts: &mut FontDefinitions, key: &str, file: &str| -> bool {
-        match std::fs::read(dir.join(file)) {
-            Ok(bytes) => {
+        match crate::platform::read_font(file) {
+            Some(bytes) => {
                 fonts
                     .font_data
                     .insert(key.to_owned(), Arc::new(FontData::from_owned(bytes)));
                 true
             }
-            Err(e) => {
-                log::warn!("Font {file} unavailable, using the bundled font: {e}");
+            None => {
+                log::warn!("Font {file} unavailable, using the bundled font");
                 false
             }
         }
@@ -227,14 +224,23 @@ fn fonts() -> FontDefinitions {
     let ui = load(&mut fonts, "segoe-ui", "segoeui.ttf");
     let semibold = load(&mut fonts, "segoe-ui-semibold", "seguisb.ttf");
     let mono = load(&mut fonts, "consolas", "consola.ttf");
+    let inter =
+        load(&mut fonts, "inter", "Inter-Regular.ttf") || load(&mut fonts, "inter", "Inter.ttf");
+    let inter_bold = load(&mut fonts, "inter-bold", "Inter-Bold.ttf");
 
     let proportional = fonts.families.entry(FontFamily::Proportional).or_default();
     if ui {
         proportional.insert(0, "segoe-ui".to_owned());
     }
+    if inter {
+        proportional.insert(0, "inter".to_owned());
+    }
     let mut semibold_family = proportional.clone();
     if semibold {
         semibold_family.insert(0, "segoe-ui-semibold".to_owned());
+    }
+    if inter_bold {
+        semibold_family.insert(0, "inter-bold".to_owned());
     }
     fonts
         .families
@@ -247,14 +253,6 @@ fn fonts() -> FontDefinitions {
             .insert(0, "consolas".to_owned());
     }
     fonts
-}
-
-/// `%WINDIR%\Fonts`, or the usual default when the variable is unset.
-fn windows_fonts() -> PathBuf {
-    std::env::var_os("WINDIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("C:\\Windows"))
-        .join("Fonts")
 }
 
 /// Scripts the bundled fonts cannot draw; their names must fall back to a
@@ -303,13 +301,11 @@ pub fn ensure_cjk(ctx: &egui::Context, text: &str) {
     // Mark first: a missing font file must not retry every frame.
     ctx.data_mut(|data| data.insert_temp(key, true));
 
-    let dir = windows_fonts();
-    let Some((file, bytes)) = fallback_files(script).iter().find_map(|file| {
-        std::fs::read(dir.join(file))
-            .ok()
-            .map(|bytes| (*file, bytes))
-    }) else {
-        log::warn!("No fallback font for {script:?} found in {}", dir.display());
+    let Some((file, bytes)) = fallback_files(script)
+        .iter()
+        .find_map(|file| crate::platform::read_font(file).map(|bytes| (*file, bytes)))
+    else {
+        log::warn!("No system fallback font for {script:?} found");
         return;
     };
     let name = format!("cjk-{file}");

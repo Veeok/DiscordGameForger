@@ -18,6 +18,87 @@ use crate::state::{AppDirs, AppState, DETAILS_PLACEHOLDER, StartupMsg, Tab};
 const SAMPLE: &[u8] = include_bytes!("../../../tests/fixtures/detectable_sample.json");
 
 #[test]
+fn portrait_island_only_exists_after_selection() {
+    let mut h = harness_sized(loaded_state(), egui::vec2(400.0, 640.0));
+    h.run_steps(3);
+    assert!(h.query_by_label("Play").is_none());
+    h.state_mut().state.select_game(0);
+    h.run_steps(3);
+    h.get_by_label("Play");
+    h.get_by_label("Ready to play");
+}
+
+#[test]
+fn portrait_play_stop_controls_real_process_and_rail_visibility() {
+    let dir = temp_dir("portrait-play");
+    let mut state = runnable_state(&dir);
+    state.select_game(index_of(&state, "Team Fortress 2"));
+    let mut h = harness_sized(state, egui::vec2(400.0, 640.0));
+    h.run_steps(3);
+    assert!(h.query_by_label("Running games").is_none());
+    h.get_by_label("Play").click();
+    h.run_steps(3);
+    assert_eq!(h.state().state.rows.len(), 1);
+    h.get_by_label("Running games");
+    h.get_by_label("Stop").click();
+    h.run_steps(3);
+    assert!(h.state().state.rows.is_empty());
+    assert!(h.query_by_label("Running games").is_none());
+    h.state_mut().state.shutdown();
+    remove_dir(&dir);
+}
+
+#[test]
+fn portrait_settings_change_theme_and_persist_switches() {
+    let mut h = harness_sized(loaded_state(), egui::vec2(400.0, 640.0));
+    h.run_steps(3);
+    h.get_by_label("Settings").click();
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::CheckBox, "Reduce motion")
+        .click();
+    h.get_by_label("Dark").click();
+    h.run_steps(3);
+    let prefs = &h.state().state.prefs;
+    assert!(prefs.reduce_motion);
+    assert_eq!(prefs.theme, crate::prefs::Appearance::Dark);
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("preferences.json");
+    prefs.save(&path).unwrap();
+    assert_eq!(crate::prefs::Prefs::load(&path), *prefs);
+    assert_eq!(prefs.motion_seconds(0.24, false), 0.0);
+}
+
+#[test]
+fn portrait_goal_picker_sets_a_preset() {
+    let mut state = loaded_state();
+    state.select_game(0);
+    let mut h = harness_sized(state, egui::vec2(400.0, 640.0));
+    h.run_steps(3);
+    h.get_by_label("Set session goal").click();
+    h.run_steps(3);
+    h.get_by_label("15 min").click();
+    h.run_steps(3);
+    assert_eq!(h.state().state.selected_goal(), Some(15));
+}
+
+#[test]
+fn portrait_settings_and_running_drawer_close_with_escape() {
+    let mut h = harness_sized(loaded_state(), egui::vec2(400.0, 640.0));
+    h.run_steps(3);
+    h.get_by_label("Settings").click();
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::CheckBox, "Reduce motion");
+    h.key_press(Key::Escape);
+    h.run_steps(3);
+    assert!(!h.state().state.settings_open);
+    h.state_mut().state.running_open = true;
+    h.run_steps(3);
+    h.key_press(Key::Escape);
+    h.run_steps(3);
+    assert!(!h.state().state.running_open);
+}
+
+#[test]
 fn per_game_goal_stops_a_real_process_at_injected_time() {
     let dir = temp_dir("native-goal");
     let mut state = runnable_state(&dir);
@@ -767,19 +848,15 @@ fn a_running_row_is_exposed_as_a_named_selectable_row() {
 
 #[test]
 fn the_top_bar_never_overlaps_at_the_minimum_window_size() {
-    assert_eq!(app::MIN_WINDOW_SIZE, egui::Vec2::new(640.0, 420.0));
-    let mut harness = harness_sized(loaded_state(), app::MIN_WINDOW_SIZE);
+    let mut harness = harness_sized(loaded_state(), egui::vec2(320.0, 420.0));
     harness.run_steps(4);
 
     let search = search_box(&harness).rect();
-    let stop = harness.get_by_label("Stop").rect();
+    let settings = harness.get_by_label("Settings").rect();
     assert!(
-        search.right() <= stop.left(),
-        "the search box {search:?} overlaps Stop {stop:?}"
+        search.top() >= settings.bottom(),
+        "the search box {search:?} overlaps Settings {settings:?}"
     );
-    let auto_stop = harness.get_by_label(&AppState::auto_stop_label()).rect();
-    assert!(
-        search.right() <= auto_stop.left(),
-        "the search box {search:?} overlaps the auto-stop checkbox {auto_stop:?}"
-    );
+    let close = harness.get_by_label("Close").rect();
+    assert!(close.right() <= 320.0);
 }

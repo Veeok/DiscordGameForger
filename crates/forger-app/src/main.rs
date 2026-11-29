@@ -4,9 +4,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
+mod platform;
 mod prefs;
 mod state;
 mod theme;
+mod ui;
 #[cfg(test)]
 mod ui_tests;
 
@@ -52,7 +54,7 @@ fn main() {
     let state = setup(&logs);
     if let Err(e) = run(state, logs) {
         error!("Failed to open the window: {e}");
-        show_fatal(&format!(
+        platform::show_fatal(&format!(
             "{PRODUCT_NAME} could not open its window.\n\n{e}\n\nThe graphics driver must support OpenGL 3."
         ));
     }
@@ -144,9 +146,10 @@ fn run(mut state: AppState, logs: LogHandle) -> eframe::Result {
     }
     let mut viewport = egui::ViewportBuilder::default()
         .with_title(PRODUCT_NAME)
-        .with_inner_size(app::WINDOW_SIZE)
+        .with_inner_size(state.prefs.window_size)
         .with_min_inner_size(app::MIN_WINDOW_SIZE)
         .with_resizable(true)
+        .with_decorations(state.prefs.window_size[0] >= 880.0)
         .with_maximize_button(true);
     match eframe::icon_data::from_png_bytes(ICON_PNG) {
         Ok(icon) => viewport = viewport.with_icon(icon),
@@ -162,58 +165,8 @@ fn run(mut state: AppState, logs: LogHandle) -> eframe::Result {
         options,
         Box::new(move |cc| {
             theme::apply(&cc.egui_ctx);
-            dark_title_bar(cc);
+            platform::dark_title_bar(cc);
             Ok(Box::new(app::ForgerApp::new(&cc.egui_ctx, state, logs)))
         }),
     )
-}
-
-/// Dark caption bar to match the dark UI. winit's theme request is ignored on current
-/// Windows 11 builds, so ask DWM directly.
-fn dark_title_bar(cc: &eframe::CreationContext<'_>) {
-    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-    use windows_sys::Win32::Graphics::Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute};
-
-    let Ok(handle) = cc.window_handle() else {
-        return;
-    };
-    let RawWindowHandle::Win32(window) = handle.as_raw() else {
-        return;
-    };
-    let enabled: i32 = 1;
-    // SAFETY: `window.hwnd` is this app's live top-level window; the BOOL value outlives
-    // the call and its size is passed alongside it.
-    let result = unsafe {
-        DwmSetWindowAttribute(
-            window.hwnd.get() as _,
-            DWMWA_USE_IMMERSIVE_DARK_MODE as u32,
-            std::ptr::from_ref(&enabled).cast(),
-            size_of::<i32>() as u32,
-        )
-    };
-    if result != 0 {
-        warn!("Could not enable the dark title bar (HRESULT {result:#x}).");
-    }
-}
-
-/// Native message box for failures that happen before or instead of the egui window.
-fn show_fatal(message: &str) {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
-
-    let wide = |s: &str| {
-        s.encode_utf16()
-            .chain(std::iter::once(0))
-            .collect::<Vec<u16>>()
-    };
-    let (text, caption) = (wide(message), wide(PRODUCT_NAME));
-    // SAFETY: both buffers are NUL-terminated UTF-16 and outlive the call; a null owner
-    // window is allowed.
-    unsafe {
-        MessageBoxW(
-            std::ptr::null_mut(),
-            text.as_ptr(),
-            caption.as_ptr(),
-            MB_OK | MB_ICONERROR,
-        )
-    };
 }
