@@ -1,0 +1,18 @@
+[21:04:11] Welcome to Discord Game Forger
+[21:04:11] https://github.com/devAxri/Discord-Game-Spoofer
+[21:04:11] Setting up application folders...
+[21:04:11] Created bin folder: C:\Users\user\Desktop\VS Projects\DiscordGameForger\.worktrees\native-ui\target\release\bin
+[21:04:11] Created games folder: C:\Users\user\Desktop\VS Projects\DiscordGameForger\.worktrees\native-ui\target\release\bin\games
+[21:04:11] Created folder: C:\Users\user\Desktop\VS Projects\DiscordGameForger\.worktrees\native-ui\target\release\logs
+[21:04:11] Checking version.
+[21:04:11] Loading Discord detectable games...
+[21:04:12] Latest version of Discord Game Forger in use.
+[21:04:13] Loaded 25488 detectable games.
+[21:04:26] Selected game: DOKAPON! Sword of Fury
+[21:04:26] Found 1 Windows executable path(s) for DOKAPON! Sword of Fury.
+[21:04:27] No valid executable path found for DOKAPON! Sword of Fury.
+[21:04:30] Selected game: Team Fortress 2
+[21:04:30] Found 2 Windows executable path(s) for Team Fortress 2.
+[21:04:31] Created spoof executable: C:\Users\user\Desktop\VS Projects\DiscordGameForger\.worktrees\native-ui\target\release\bin\games\hl2tf.exe
+[21:04:31] Started spoofing Team Fortress 2.
+[21:04:45] Stopped spoofing Team Fortress 2.

@@ -36,6 +36,12 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState, logs: &mut LogView, scroll_
         dark,
         state.prefs.motion_seconds(0.2, os_motion),
     );
+    let theme_key = Id::new("native-applied-theme");
+    let mode = (dark, state.prefs.reduce_motion || os_motion);
+    if ui.ctx().data(|d|d.get_temp::<(bool,bool)>(theme_key)) != Some(mode) {
+        ui.ctx().all_styles_mut(|style|t.style(style,dark,if mode.1 {0.0}else{0.2}));
+        ui.ctx().data_mut(|d|d.insert_temp(theme_key,mode));
+    }
     titlebar(ui, state, t);
     egui::Panel::bottom("native-status")
         .exact_size(44.0)
@@ -421,6 +427,7 @@ fn island(ui: &mut egui::Ui, state: &mut AppState, rect: egui::Rect, t: Tokens) 
         .corner_radius(8)
         .inner_margin(Margin::symmetric(8, 8))
         .show(&mut child, |ui| {
+            ui.set_min_width(rect.width()-18.0);
             ui.horizontal(|ui| {
                 let name_width = (ui.available_width() - 120.0).max(48.0);
                 ui.allocate_ui_with_layout(
@@ -441,6 +448,7 @@ fn island(ui: &mut egui::Ui, state: &mut AppState, rect: egui::Rect, t: Tokens) 
                     .show_ui(ui, |ui| {
                         if ui.selectable_label(minutes.is_none(), "No goal").clicked() {
                             state.set_selected_goal(None);
+                            ui.close();
                         }
                         for m in [5, 10, 15, 30, 60] {
                             if ui
@@ -448,16 +456,19 @@ fn island(ui: &mut egui::Ui, state: &mut AppState, rect: egui::Rect, t: Tokens) 
                                 .clicked()
                             {
                                 state.set_selected_goal(Some(m));
+                                ui.close();
                             }
                         }
                         if let Some(m) = minutes.filter(|m| ![5, 10, 15, 30, 60].contains(m))
                             && ui.selectable_label(true, format!("{m} min")).clicked()
                         {
                             state.set_selected_goal(Some(m));
+                            ui.close();
                         }
                         if ui.button("Custom…").clicked() {
                             state.custom_minutes = minutes.unwrap_or(15);
                             state.custom_goal_open = true;
+                            ui.close();
                         }
                     });
                 ui.ctx().accesskit_node_builder(goal.response.id, |node| {

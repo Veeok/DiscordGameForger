@@ -305,6 +305,7 @@ fn handle_keys(ctx: &egui::Context, state: &mut AppState) -> Keys {
         || state.settings_open
         || state.running_open
         || state.custom_goal_open
+        || egui::Popup::is_any_open(ctx)
     {
         return keys;
     }

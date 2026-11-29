@@ -79,6 +79,7 @@ fn portrait_goal_picker_sets_a_preset() {
     h.get_by_label("15 min").click();
     h.run_steps(3);
     assert_eq!(h.state().state.selected_goal(), Some(15));
+    assert!(!egui::Popup::is_any_open(&h.ctx));
 }
 
 #[test]

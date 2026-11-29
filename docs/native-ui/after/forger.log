@@ -1,0 +1,22 @@
+[21:23:12] Welcome to Discord Game Forger
+[21:23:12] https://github.com/devAxri/Discord-Game-Spoofer
+[21:23:12] Setting up application folders...
+[21:23:12] Created bin folder: C:\Users\user\Desktop\VS Projects\DiscordGameForger\.worktrees\native-ui\target\native-ui-capture\bin
+[21:23:12] Created games folder: C:\Users\user\Desktop\VS Projects\DiscordGameForger\.worktrees\native-ui\target\native-ui-capture\bin\games
+[21:23:12] Created folder: C:\Users\user\Desktop\VS Projects\DiscordGameForger\.worktrees\native-ui\target\native-ui-capture\logs
+[21:23:13] Font Inter-Regular.ttf unavailable, using the bundled font
+[21:23:13] Font Inter.ttf unavailable, using the bundled font
+[21:23:13] Font Inter-Bold.ttf unavailable, using the bundled font
+[21:23:13] Checking version.
+[21:23:13] Loading Discord detectable games...
+[21:23:13] Latest version of Discord Game Forger in use.
+[21:23:14] Loaded 25488 detectable games.
+[21:23:33] Selected game: Team Fortress 2
+[21:23:33] Found 2 Windows executable path(s) for Team Fortress 2.
+[21:23:35] Created spoof executable: C:\Users\user\Desktop\VS Projects\DiscordGameForger\.worktrees\native-ui\target\native-ui-capture\bin\games\hl2tf.exe
+[21:23:35] Started spoofing Team Fortress 2.
+[21:23:49] Selected game: Counter-Strike 2
+[21:23:49] Found 1 Windows executable path(s) for Counter-Strike 2.
+[21:23:50] Created spoof folder: C:\Users\user\Desktop\VS Projects\DiscordGameForger\.worktrees\native-ui\target\native-ui-capture\bin\games\win64
+[21:23:50] Created spoof executable: C:\Users\user\Desktop\VS Projects\DiscordGameForger\.worktrees\native-ui\target\native-ui-capture\bin\games\win64\cs2.exe
+[21:23:50] Started spoofing Counter-Strike 2.

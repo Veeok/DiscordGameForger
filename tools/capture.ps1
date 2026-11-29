@@ -3,7 +3,7 @@
 # Down, Enter, Delete) so the capture does not depend on pixel coordinates; the only
 # pointer-free extra is a UI Automation invoke for the Log tab.
 # Usage: pwsh tools/capture.ps1 -Exe target\release\DiscordGameForger.exe -Out <dir>
-param([string]$Exe, [string]$Out)
+param([string]$Exe, [string]$Out, [switch]$NativeUI, [switch]$PreserveData)
 $ErrorActionPreference = 'Stop'
 # Never leave an instance behind when a step fails.
 trap {
@@ -101,12 +101,14 @@ function Invoke-ByName([string]$name) {
     foreach ($pattern in @(
         [System.Windows.Automation.InvokePattern]::Pattern,
         [System.Windows.Automation.TogglePattern]::Pattern,
-        [System.Windows.Automation.SelectionItemPattern]::Pattern)) {
+            [System.Windows.Automation.SelectionItemPattern]::Pattern,
+            [System.Windows.Automation.ExpandCollapsePattern]::Pattern)) {
       try {
         $p = $node.GetCurrentPattern($pattern)
         if ($pattern -eq [System.Windows.Automation.TogglePattern]::Pattern) { $p.Toggle() }
         elseif ($pattern -eq [System.Windows.Automation.SelectionItemPattern]::Pattern) { $p.Select() }
-        else { $p.Invoke() }
+                elseif ($pattern -eq [System.Windows.Automation.ExpandCollapsePattern]::Pattern) { $p.Expand() }
+                else { $p.Invoke() }
         Start-Sleep -Milliseconds 600
         return $true
       } catch { continue }
@@ -130,10 +132,12 @@ function Sample($label, $seconds) {
 
 $exeDir = Split-Path (Resolve-Path $Exe)
 $log = Join-Path $exeDir 'logs\forger.log'
+if (-not $PreserveData) {
 Remove-Item -Recurse -Force (Join-Path $exeDir 'bin\games') -ErrorAction SilentlyContinue
 # A cold cache makes the first screenshot show the loading state (C37).
 Remove-Item -Recurse -Force (Join-Path $exeDir 'cache') -ErrorAction SilentlyContinue
 Remove-Item -Force $log -ErrorAction SilentlyContinue
+}
 $sw = [Diagnostics.Stopwatch]::StartNew()
 $script:proc = Start-Process -FilePath $Exe -PassThru
 $script:hwnd = [IntPtr]::Zero
@@ -148,6 +152,32 @@ $metrics['catalog_loaded_ms'] = $sw.ElapsedMilliseconds
 Start-Sleep -Milliseconds 500; Shot '02-loaded.png'
 Sample 'idle_after_load' 10
 
+if ($NativeUI) {
+    Send '^k'; Send 'zzzz-no-match'; Shot '03-empty-list.png'
+    Send '^k'; Send 'team fortress'; Shot '04-search.png'
+    Send '{DOWN}'; Shot '05-selected-island.png'
+    if (-not (Invoke-ByName 'Set session goal')) { throw 'Goal picker not accessible' }
+    if (-not (Invoke-ByName '15 min')) { throw 'Goal preset not accessible' }
+    Send '{ESC}'
+    if (-not (Invoke-ByName 'Play')) { throw 'Play not accessible' }
+    Start-Sleep -Seconds 2
+    Shot '06-running-goal.png'
+    Sample 'one_spoof_running' 10
+    Send '^k'; Send 'counter-strike'; Send '{DOWN}'; Send '{ENTER}'
+    Shot '07-two-running.png'
+    if (-not (Invoke-ByName 'Running games')) { throw 'Running rail not accessible' }
+    Shot '08-drawer.png'
+    Send '{ESC}'
+    if (-not (Invoke-ByName 'Settings')) { throw 'Settings not accessible' }
+    if (-not (Invoke-ByName 'Light')) { throw 'Light appearance not accessible' }
+    Shot '09-settings-light.png'
+    if (-not (Invoke-ByName 'Dark')) { throw 'Dark appearance not accessible' }
+    Shot '10-settings-dark.png'
+    Send '{ESC}'
+    if (Invoke-ByName 'Activity') { Shot '11-activity.png' }
+    if (-not (Invoke-ByName 'Maximize')) { throw 'Maximize not accessible' }
+    Shot '12-maximized.png'
+} else {
 # Empty search state.
 Send '^f'; Send 'zzzz-no-match'; Shot '03-search-no-results.png'
 # A game whose only executable Discord describes with a '~' name: no valid path.
@@ -160,6 +190,7 @@ Sample 'one_spoof_running' 10
 if (Invoke-ByName 'Log') { Shot '08-log.png' } else { Write-Warning 'Log tab not reachable; 08-log.png skipped' }
 # Esc leaves the search box (and clears it), then Delete stops the selected row.
 Send '{ESC}'; Send '{DELETE}'; Start-Sleep -Milliseconds 800; Shot '09-stopped.png'
+}
 
 $sw2 = [Diagnostics.Stopwatch]::StartNew()
 [C]::PostMessage($hwnd, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
