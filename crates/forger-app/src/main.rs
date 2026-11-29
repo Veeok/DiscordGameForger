@@ -4,6 +4,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
+mod prefs;
 mod state;
 mod theme;
 #[cfg(test)]
@@ -137,7 +138,10 @@ fn supervisor() -> Option<Supervisor> {
         .ok()
 }
 
-fn run(state: AppState, logs: LogHandle) -> eframe::Result {
+fn run(mut state: AppState, logs: LogHandle) -> eframe::Result {
+    if let Some(root) = state.cache_dir().parent() {
+        state.prefs = crate::prefs::Prefs::load(&root.join("preferences.json"));
+    }
     let mut viewport = egui::ViewportBuilder::default()
         .with_title(PRODUCT_NAME)
         .with_inner_size(app::WINDOW_SIZE)

@@ -158,14 +158,18 @@ pub struct ForgerApp {
     logs: LogView,
     rx: Receiver<StartupMsg>,
     tx: Sender<StartupMsg>,
+    saved_prefs: crate::prefs::Prefs,
 }
 
 impl ForgerApp {
     pub fn new(ctx: &egui::Context, state: AppState, logs: LogHandle) -> Self {
         let (tx, rx) = mpsc::channel();
-        spawn_version_check(ctx.clone(), tx.clone());
+        if state.prefs.auto_update_check {
+            spawn_version_check(ctx.clone(), tx.clone());
+        }
         spawn_catalog(ctx.clone(), tx.clone(), state.cache_dir().to_path_buf());
         Self {
+            saved_prefs: state.prefs.clone(),
             state,
             logs: LogView::new(logs),
             rx,
@@ -187,6 +191,18 @@ impl eframe::App for ForgerApp {
             );
         }
         self.state.tick(Instant::now());
+        if self.state.prefs != self.saved_prefs {
+            if self.state.prefs.auto_update_check && !self.saved_prefs.auto_update_check {
+                spawn_version_check(ctx.clone(), self.tx.clone());
+            }
+            if let Some(root) = self.state.cache_dir().parent()
+                && let Err(error) = self.state.prefs.save(&root.join("preferences.json"))
+            {
+                log::warn!("Settings apply for this session only: {error}");
+            }
+            // A failed write is retried on the next preference edit, not every frame.
+            self.saved_prefs = self.state.prefs.clone();
+        }
         // Timers and Info-notice expiry need periodic frames; a Warn/Error
         // notice is static text and must not keep the app repainting (A1).
         if self.state.needs_repaint() {

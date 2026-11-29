@@ -17,6 +17,49 @@ use crate::state::{AppDirs, AppState, DETAILS_PLACEHOLDER, StartupMsg, Tab};
 
 const SAMPLE: &[u8] = include_bytes!("../../../tests/fixtures/detectable_sample.json");
 
+#[test]
+fn per_game_goal_stops_a_real_process_at_injected_time() {
+    let dir = temp_dir("native-goal");
+    let mut state = runnable_state(&dir);
+    let index = index_of(&state, "Team Fortress 2");
+    state.select_game(index);
+    state.set_selected_goal(Some(1));
+    state.start_selected(app::STUB_BYTES);
+    assert_eq!(state.rows.len(), 1);
+    let now = Instant::now();
+    state.tick(now + Duration::from_secs(59));
+    assert_eq!(state.rows.len(), 1);
+    state.tick(now + Duration::from_secs(61));
+    assert!(state.rows.is_empty());
+    assert!(
+        state
+            .notice
+            .as_ref()
+            .unwrap()
+            .text
+            .contains("reached its goal and was stopped")
+    );
+    state.shutdown();
+    remove_dir(&dir);
+}
+
+#[test]
+fn goals_are_per_game_validated_and_removable() {
+    let mut state = loaded_state();
+    state.select_game(0);
+    state.set_selected_goal(Some(10080));
+    assert_eq!(state.selected_goal(), Some(10080));
+    state.set_selected_goal(Some(10081));
+    assert_eq!(state.selected_goal(), Some(10080));
+    state.select_game(1);
+    assert_eq!(state.selected_goal(), None);
+    state.set_selected_goal(Some(15));
+    state.set_selected_goal(None);
+    assert_eq!(state.selected_goal(), None);
+    state.select_game(0);
+    assert_eq!(state.selected_goal(), Some(10080));
+}
+
 struct Ui {
     state: AppState,
     logs: LogView,

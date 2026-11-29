@@ -74,6 +74,8 @@ pub enum StartupMsg {
 }
 
 pub struct AppState {
+    pub prefs: crate::prefs::Prefs,
+    goal_starts: std::collections::BTreeMap<String, Instant>,
     pub catalog: Option<Catalog>,
     pub loading: bool,
     /// Why the last catalog load failed; the list offers a retry instead of a dialog.
@@ -111,6 +113,8 @@ pub struct AppState {
 impl AppState {
     pub fn new(dirs: AppDirs, stub_path: Option<PathBuf>, supervisor: Option<Supervisor>) -> Self {
         Self {
+            prefs: crate::prefs::Prefs::default(),
+            goal_starts: std::collections::BTreeMap::new(),
             catalog: None,
             loading: true,
             catalog_error: None,
@@ -527,6 +531,7 @@ impl AppState {
         match spawned {
             Ok(()) => {
                 info!("Started spoofing {name}.");
+                self.goal_starts.insert(id.clone(), Instant::now());
                 self.refresh_rows();
                 self.selected_running = Some(id);
                 self.set_notice(Level::Info, format!("Spoofing {name}."));
@@ -564,6 +569,7 @@ impl AppState {
             .iter()
             .position(|row| row.game_id == game_id);
         let name = index.and_then(|index| supervisor.stop(index));
+        self.goal_starts.remove(game_id);
         self.refresh_rows();
         if self.selected_running.as_deref() == Some(game_id) {
             self.selected_running = None;
@@ -627,6 +633,46 @@ impl AppState {
         }) {
             self.notice = None;
         }
+        // Use the injected monotonic clock, not the selected row or wall clock:
+        // every active goal is enforced even when its game is hidden by search.
+        let finished: Vec<_> = self
+            .goal_starts
+            .iter()
+            .filter_map(|(id, started)| {
+                let minutes = self.prefs.goals.get(id)?;
+                (now.saturating_duration_since(*started)
+                    >= Duration::from_secs(u64::from(*minutes) * 60))
+                .then(|| id.clone())
+            })
+            .collect();
+        for id in finished {
+            if let Some(name) = self.stop_running(&id) {
+                let text = format!("{name} reached its goal and was stopped");
+                info!("{text}");
+                self.set_notice(Level::Info, text);
+                if let Some(notice) = &mut self.notice {
+                    notice.at = now;
+                }
+            }
+        }
+    }
+
+    pub fn selected_goal(&self) -> Option<u16> {
+        self.prefs.goals.get(self.selected_game.as_ref()?).copied()
+    }
+
+    pub fn set_selected_goal(&mut self, minutes: Option<u16>) {
+        if minutes.is_some_and(|m| !(1..=10080).contains(&m)) {
+            return;
+        }
+        let Some(id) = &self.selected_game else {
+            return;
+        };
+        if let Some(minutes) = minutes {
+            self.prefs.goals.insert(id.clone(), minutes);
+        } else {
+            self.prefs.goals.remove(id);
+        }
     }
 
     pub fn has_running(&self) -> bool {
@@ -649,6 +695,7 @@ impl AppState {
             supervisor.stop_all();
         }
         self.rows.clear();
+        self.goal_starts.clear();
         self.selected_running = None;
     }
 
@@ -682,6 +729,8 @@ impl AppState {
         if let Some(supervisor) = &self.supervisor {
             self.rows = supervisor.rows();
         }
+        self.goal_starts
+            .retain(|id, _| self.rows.iter().any(|row| &row.game_id == id));
         if self
             .selected_running
             .as_deref()
