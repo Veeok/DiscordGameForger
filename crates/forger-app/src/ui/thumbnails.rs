@@ -120,6 +120,8 @@ pub fn begin_frame(ctx: &egui::Context) {
     while let Ok(loaded) = cache.rx.try_recv() {
         cache.pending.remove(&loaded.id);
         if loaded.hash.is_empty() {
+            // A stale job was dropped; its row is still waiting, so look again once scrolling settles.
+            ctx.request_repaint_after(IDLE);
             continue;
         }
         if cache.entries.len() >= CAPACITY
@@ -196,6 +198,9 @@ pub fn paint(ui: &egui::Ui, rect: egui::Rect, id: &str, hash: Option<&str>) -> b
     };
     if cache.tx.try_send(job).is_ok() {
         cache.pending.insert(id.to_owned());
+    } else {
+        // The queue is full: retry after the worker has drained some of it.
+        ui.ctx().request_repaint_after(IDLE);
     }
     false
 }
