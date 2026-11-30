@@ -141,9 +141,16 @@ fn search_field(ui: &mut Ui, state: &mut AppState, t: Tokens) {
     );
     magnifier(ui, layout.icon, t.text);
 
+    // The input is one text row tall, centred in the 40 px field.
+    let font = tokens::font(ui.ctx(), 14.0, Weight::Regular);
+    let row = ui.fonts_mut(|fonts| fonts.row_height(&font)).ceil();
+    let band = Rect::from_center_size(
+        layout.input.center(),
+        Vec2::new(layout.input.width(), row),
+    );
     let mut child = ui.new_child(
         egui::UiBuilder::new()
-            .max_rect(layout.input)
+            .max_rect(band)
             .layout(egui::Layout::left_to_right(Align::Center)),
     );
     // `input::placeholder { color: var(--text) }`: egui tints the hint with
@@ -153,12 +160,12 @@ fn search_field(ui: &mut Ui, state: &mut AppState, t: Tokens) {
     let edit = TextEdit::singleline(&mut state.query)
         .id(Id::new(SEARCH_ID))
         .hint_text(PLACEHOLDER)
-        .font(tokens::font(ui.ctx(), 14.0, Weight::Regular))
+        .font(font.clone())
         .text_color(t.fg)
         .background_color(Color32::TRANSPARENT)
         .frame(egui::Frame::new().inner_margin(egui::Margin::ZERO))
         .desired_width(f32::INFINITY);
-    let input = child.add_sized(layout.input.size(), edit);
+    let input = child.add_sized(band.size(), edit);
     ui.ctx()
         .accesskit_node_builder(input.id, |node| node.set_label(SEARCH_LABEL));
 
@@ -330,6 +337,15 @@ fn games_list(ui: &mut Ui, state: &mut AppState, t: Tokens, scroll_to: Option<us
                 let width = ui.available_width();
                 let (content, _) =
                     ui.allocate_exact_size(Vec2::new(width, content_h), Sense::hover());
+                // Keyboard navigation can land on a row that is not in the
+                // viewport yet, so the target is scrolled to by position.
+                if let Some(position) = scroll_to {
+                    let target = Rect::from_min_size(
+                        Pos2::new(content.left(), content.top() + position as f32 * ROW_H),
+                        Vec2::new(content.width(), ROW_H),
+                    );
+                    ui.scroll_to_rect(target, Some(Align::Center));
+                }
                 let first = ((viewport.min.y / ROW_H).floor().max(0.0) as usize)
                     .min(state.filtered.len());
                 let last = (((viewport.max.y / ROW_H).ceil() as usize) + 1)
@@ -343,9 +359,6 @@ fn games_list(ui: &mut Ui, state: &mut AppState, t: Tokens, scroll_to: Option<us
                     );
                     if draw_row(ui, state, row, position, t) {
                         clicked = Some(position);
-                    }
-                    if scroll_to == Some(position) {
-                        ui.scroll_to_rect(row, Some(Align::Center));
                     }
                 }
                 clicked
@@ -837,7 +850,14 @@ mod tests {
         );
         let painted = painted(&mut state);
 
-        assert!(painted.has(PLACEHOLDER), "the empty field shows its placeholder");
+        let placeholder = painted
+            .line(PLACEHOLDER)
+            .expect("the empty field shows its placeholder");
+        assert!(
+            (placeholder.pos.y + placeholder.size.y / 2.0 - 36.0).abs() <= 1.5,
+            "the input text is centred in the 40 px field: {:?}",
+            placeholder.pos
+        );
         assert!(painted.has(KBD_HINT), "the chip shows the shortcut");
         assert!(
             painted.has(&count),
@@ -987,6 +1007,41 @@ mod tests {
         bar.animate_to(Scrollbar::SCROLLING, false);
         assert_eq!(bar.alpha, Scrollbar::SCROLLING);
         assert!(!bar.animating());
+    }
+
+    #[test]
+    fn keyboard_navigation_scrolls_the_row_into_view() {
+        let mut state = catalog_state();
+        state.apply_query();
+        let mut harness = crate::ui::test_support::harness_for(state, Vec2::new(400.0, 640.0));
+        harness.run_steps(2);
+        assert!(
+            harness.state().state.catalog.as_ref().unwrap().len() > 30,
+            "the test needs more rows than fit on screen"
+        );
+
+        for _ in 0..30 {
+            harness.key_press(egui::Key::ArrowDown);
+            harness.run_steps(1);
+        }
+        let (position, name) = {
+            let state = &harness.state().state;
+            let position = state
+                .filtered
+                .iter()
+                .position(|index| state.game_id(*index) == state.selected_game.as_deref())
+                .expect("the arrows move the selection");
+            assert!(position >= 25, "the arrows keep walking: {position}");
+            (position, state.game_name(state.filtered[position]).to_owned())
+        };
+        assert!(position >= 25);
+        // Only the painted rows are in the accessibility tree, so finding the
+        // thirtieth row proves the list scrolled it into view.
+        harness.run_steps(1);
+        assert!(
+            harness.query_all_by_label(&name).next().is_some(),
+            "the selected row {name} is painted after the list scrolled"
+        );
     }
 
     #[test]
