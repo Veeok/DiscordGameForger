@@ -9,13 +9,11 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::{Harness, Node};
 use forger_core::cache::{CatalogSource, LoadedCatalog};
 use forger_core::catalog::Catalog;
-use forger_core::logging;
 use forger_core::supervisor::Supervisor;
 
-use crate::app::{self, LogView};
+use crate::app;
 use crate::state::{AppDirs, AppState, DETAILS_PLACEHOLDER, StartupMsg, Tab};
-
-const SAMPLE: &[u8] = include_bytes!("../../../tests/fixtures/detectable_sample.json");
+use crate::ui::test_support::{self, App as Ui};
 
 #[test]
 fn portrait_island_only_exists_after_selection() {
@@ -180,23 +178,8 @@ fn goals_are_per_game_validated_and_removable() {
     assert_eq!(state.selected_goal(), Some(10080));
 }
 
-struct Ui {
-    state: AppState,
-    logs: LogView,
-}
-
 fn harness_sized(state: AppState, size: egui::Vec2) -> Harness<'static, Ui> {
-    let ui = Ui {
-        state,
-        logs: LogView::new(logging::init()),
-    };
-    let harness = Harness::builder().with_size(size).build_ui_state(
-        |ui, s: &mut Ui| app::draw(ui, &mut s.state, &mut s.logs),
-        ui,
-    );
-    // The builder already ran one frame; the real theme applies from the next one.
-    crate::theme::apply(&harness.ctx);
-    harness
+    test_support::harness_for(state, size)
 }
 
 fn harness(state: AppState) -> Harness<'static, Ui> {
@@ -212,19 +195,11 @@ fn search_box<'a>(harness: &'a Harness<'_, Ui>) -> Node<'a> {
 }
 
 fn catalog() -> Catalog {
-    Catalog::from_json(SAMPLE).expect("sample catalog parses")
-}
-
-/// Absolute folders so path validation behaves as it does in the app.
-fn ui_dirs(tag: &str) -> AppDirs {
-    let base = std::env::temp_dir().join(format!("dgf-ui-dirs-{tag}"));
-    AppDirs::new(base.join("games"), base.join("bin"), base.join("cache"))
+    test_support::sample_games()
 }
 
 fn loaded_state() -> AppState {
-    let mut state = AppState::new(ui_dirs("loaded"), None, None);
-    state.set_catalog(catalog());
-    state
+    test_support::catalog_state()
 }
 
 fn index_of(state: &AppState, name: &str) -> usize {
@@ -285,7 +260,7 @@ fn the_loading_state_shows_a_spinner_and_disables_start() {
 
 #[test]
 fn typing_in_search_filters_the_games_list() {
-    let mut harness = harness(loaded_state());
+    let mut harness = test_support::harness_with_catalog(app::WINDOW_SIZE);
     harness.run_steps(2);
     let all = harness.state().state.filtered.len();
     assert!(all > 100);
