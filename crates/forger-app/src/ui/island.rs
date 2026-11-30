@@ -23,13 +23,10 @@ struct IslandLayout {
 fn island_layout(list_rect: egui::Rect) -> IslandLayout {
     let rect = egui::Rect::from_min_max(
         egui::pos2(
-            list_rect.left() + tokens::S2,
+            list_rect.left(),
             list_rect.bottom() - tokens::S2 - ISLAND_HEIGHT,
         ),
-        egui::pos2(
-            list_rect.right() - tokens::S2,
-            list_rect.bottom() - tokens::S2,
-        ),
+        egui::pos2(list_rect.right(), list_rect.bottom() - tokens::S2),
     );
     IslandLayout {
         rect,
@@ -219,6 +216,44 @@ fn play_focus_ring(rect: egui::Rect, focused: bool) -> Option<FocusRing> {
     })
 }
 
+fn island_fill(t: Tokens) -> egui::Color32 {
+    if t.bg == tokens::ON_PRIMARY {
+        t.bg
+    } else {
+        t.surface
+    }
+}
+
+fn goal_picker_idle_fill(t: Tokens) -> egui::Color32 {
+    t.surface
+}
+
+fn goal_menu_fill(t: Tokens) -> egui::Color32 {
+    if t.bg == tokens::ON_PRIMARY {
+        t.bg
+    } else {
+        t.muted
+    }
+}
+
+fn play_shadow(hovered: bool) -> egui::epaint::Shadow {
+    if hovered {
+        egui::epaint::Shadow {
+            offset: [0, 4],
+            blur: 14,
+            spread: 0,
+            color: tokens::PRIMARY_SHADOW_HOVER,
+        }
+    } else {
+        egui::epaint::Shadow {
+            offset: [0, 2],
+            blur: 8,
+            spread: 0,
+            color: tokens::PRIMARY_SHADOW,
+        }
+    }
+}
+
 pub fn show(ui: &mut egui::Ui, state: &mut AppState, list_rect: egui::Rect, t: Tokens) {
     let Some(index) = state.selected_index() else {
         return;
@@ -237,16 +272,15 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, list_rect: egui::Rect, t: T
         .map(|row| row.elapsed);
     let safe = state.details.contains("Will launch:");
     let status = status_presentation(running, minutes, elapsed, safe);
+    let island_response = ui.interact(rect, ui.id().with("selected-game-island"), Sense::hover());
+    island_response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Other, true, "Player"));
 
     paint_shadows(ui, rect, t);
     ui.painter().rect(
         rect,
         tokens::R,
-        if ui.visuals().dark_mode {
-            t.surface
-        } else {
-            t.bg
-        },
+        island_fill(t),
         Stroke::new(1.0, t.border),
         egui::StrokeKind::Inside,
     );
@@ -274,6 +308,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, list_rect: egui::Rect, t: T
             .max_rect(content)
             .layout(Layout::left_to_right(Align::Center)),
         |ui| {
+            ui.set_width(content.width());
             ui.spacing_mut().item_spacing.x = 12.0;
             let count_width = if state.rows.len() >= 2 { 64.0 } else { 0.0 };
             let goal_width = if minutes.is_some() { 64.0 } else { 44.0 };
@@ -350,7 +385,7 @@ fn show_now(ui: &mut egui::Ui, width: f32, name: &str, status: &StatusPresentati
         Layout::top_down(Align::Min),
         |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
-            ui.set_max_width(width);
+            ui.set_width(width);
             ui.add(
                 Label::new(
                     RichText::new(name)
@@ -421,7 +456,7 @@ fn goal_button(ui: &mut egui::Ui, minutes: Option<u16>, width: f32, t: Tokens) -
     let fill = if open || response.hovered() || response.has_focus() {
         t.muted
     } else {
-        t.surface
+        goal_picker_idle_fill(t)
     };
     ui.painter().rect_filled(rect, tokens::R, fill);
     if response.has_focus() {
@@ -524,11 +559,7 @@ fn show_goal_menu(
     } else {
         0.0
     };
-    let menu_fill = if ui.visuals().dark_mode {
-        t.muted
-    } else {
-        t.bg
-    };
+    let menu_fill = goal_menu_fill(t);
     let frame = egui::Frame::new()
         .fill(menu_fill.linear_multiply(open_progress.max(0.01)))
         .stroke(Stroke::new(1.0, t.border))
@@ -725,13 +756,11 @@ fn play_button(ui: &mut egui::Ui, running: bool, enabled: bool, t: Tokens) -> eg
         1.0 + 0.04 * hover
     };
     let radius = 24.0 * scale;
-    let shadow_radius = radius + 4.0 + 2.0 * hover;
     if enabled {
-        ui.painter().circle_filled(
-            rect.center() + egui::vec2(0.0, 2.0),
-            shadow_radius,
-            t.shadow,
-        );
+        let caster =
+            egui::Rect::from_center_size(rect.center(), egui::vec2(radius * 2.0, radius * 2.0));
+        ui.painter()
+            .add(play_shadow(response.hovered()).as_shape(caster, 24));
     }
     ui.painter().circle_filled(
         rect.center(),
@@ -831,9 +860,70 @@ mod tests {
     fn island_has_no_game_image() {
         let list = egui::Rect::from_min_max(egui::pos2(16.0, 100.0), egui::pos2(384.0, 584.0));
         let layout = island_layout(list);
-        assert_eq!(layout.rect.width(), list.width() - 32.0);
+        assert_eq!(layout.rect.width(), list.width());
         assert_eq!(layout.rect.bottom(), list.bottom() - 16.0);
         assert!(layout.game_image.is_none());
+    }
+
+    #[test]
+    fn island_edges_match_search_with_and_without_running_rail() {
+        let mut harness = test_support::harness_for(selected_state(), egui::vec2(400.0, 640.0));
+        harness.run_steps(3);
+        let search = harness.get_by_label("Search games").rect();
+        let island = harness.get_by_label("Player").rect();
+        let play = harness.get_by_label("Play").rect();
+        assert!((island.left() - search.left()).abs() < 0.5);
+        assert!((island.right() - search.right()).abs() < 0.5);
+        assert!(
+            (play.right() - (island.right() - 8.0)).abs() < 0.5,
+            "play {play:?}, island {island:?}, search {search:?}"
+        );
+
+        let state = &harness.state().state;
+        let running = Row {
+            game_id: state.game_id(0).unwrap().to_owned(),
+            name: state.game_name(0).to_owned(),
+            pid: 0,
+            elapsed: Duration::from_secs(1),
+        };
+        harness.state_mut().state.rows.push(running);
+        harness.run_steps(3);
+        let search = harness.get_by_label("Search games").rect();
+        let island = harness.get_by_label("Player").rect();
+        let stop = harness.get_by_label("Stop").rect();
+        assert!((island.left() - search.left()).abs() < 0.5);
+        assert!((island.right() - search.right()).abs() < 0.5);
+        assert!(
+            (stop.right() - (island.right() - 8.0)).abs() < 0.5,
+            "stop {stop:?}, island {island:?}, search {search:?}"
+        );
+    }
+
+    #[test]
+    fn island_goal_and_menu_fills_follow_theme_tokens() {
+        let dark = Tokens::new(true);
+        assert_eq!(island_fill(dark), dark.surface);
+        assert_eq!(goal_picker_idle_fill(dark), dark.surface);
+        assert_eq!(goal_menu_fill(dark), dark.muted);
+        assert_eq!(island_fill(dark), goal_picker_idle_fill(dark));
+
+        let light = Tokens::new(false);
+        assert_eq!(island_fill(light), light.bg);
+        assert_eq!(goal_picker_idle_fill(light), light.surface);
+        assert_eq!(goal_menu_fill(light), light.bg);
+    }
+
+    #[test]
+    fn play_shadow_uses_primary_blue_alpha_tokens() {
+        let idle = play_shadow(false);
+        assert_eq!(idle.offset, [0, 2]);
+        assert_eq!(idle.blur, 8);
+        assert_eq!(idle.color, tokens::PRIMARY_SHADOW);
+
+        let hovered = play_shadow(true);
+        assert_eq!(hovered.offset, [0, 4]);
+        assert_eq!(hovered.blur, 14);
+        assert_eq!(hovered.color, tokens::PRIMARY_SHADOW_HOVER);
     }
 
     #[test]

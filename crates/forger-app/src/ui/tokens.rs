@@ -6,6 +6,10 @@ use eframe::egui::{self, Color32, CornerRadius, FontFamily, FontId, Stroke, Text
 pub const PRIMARY: Color32 = Color32::from_rgb(36, 84, 214);
 pub const PRIMARY_HOVER: Color32 = Color32::from_rgb(30, 70, 181);
 pub const ON_PRIMARY: Color32 = Color32::from_rgb(237, 242, 255);
+/// `color-mix(in oklch, #2454d6 35%, transparent)`.
+pub const PRIMARY_SHADOW: Color32 = Color32::from_rgba_unmultiplied_const(36, 84, 214, 89);
+/// `color-mix(in oklch, #2454d6 45%, transparent)`.
+pub const PRIMARY_SHADOW_HOVER: Color32 = Color32::from_rgba_unmultiplied_const(36, 84, 214, 115);
 
 // ---------- Geometry (CSS `:root` L41–43) ----------
 

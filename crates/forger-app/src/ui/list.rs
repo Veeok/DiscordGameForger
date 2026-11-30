@@ -8,8 +8,8 @@ use super::{thumbnails, widgets};
 use crate::app::{SEARCH_ID, SEARCH_LABEL};
 use crate::state::AppState;
 
-/// Draws the search field and the list. Returns the rectangle the island may be
-/// drawn over when a game is selected, so `ui::draw` can compose the two.
+/// Draws the search field and list. Returns the visible list-column bounds for
+/// positioning the selected-game island.
 pub fn show(
     ui: &mut egui::Ui,
     state: &mut AppState,
@@ -150,9 +150,9 @@ pub fn show(
         }
     }
     selected.then(|| {
-        egui::Rect::from_min_size(
-            egui::pos2(bounds.left(), bounds.bottom() - 66.0),
-            egui::vec2(bounds.width(), 66.0),
+        egui::Rect::from_min_max(
+            egui::pos2(search.rect.left(), bounds.top()),
+            egui::pos2(search.rect.right(), bounds.bottom()),
         )
     })
 }
