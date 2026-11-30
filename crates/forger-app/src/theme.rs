@@ -47,6 +47,26 @@ pub const DISABLED_TEXT: Color32 = MUTED;
 pub const SEMIBOLD: &str = "semibold";
 pub const BOLD: &str = "bold";
 
+// ---------- Embedded Inter (SIL OFL, see `assets/fonts/OFL.txt`) ----------
+//
+// The four static faces the prototype's CSS asks for are subset to Basic Latin,
+// Latin-1, U+00B7, General Punctuation, the arrow block and U+2026, with every
+// layout feature (kerning included) kept. ~113 KB each.
+
+const INTER_REGULAR: &[u8] = include_bytes!("../assets/fonts/Inter-Regular.ttf");
+const INTER_MEDIUM: &[u8] = include_bytes!("../assets/fonts/Inter-Medium.ttf");
+const INTER_SEMIBOLD: &[u8] = include_bytes!("../assets/fonts/Inter-SemiBold.ttf");
+const INTER_BOLD: &[u8] = include_bytes!("../assets/fonts/Inter-Bold.ttf");
+
+/// The embedded faces in `tokens::Weight` order: the family name each one
+/// registers under (see `tokens::Weight::family`) and its data.
+const INTER_FACES: [(&str, &[u8]); 4] = [
+    ("inter-400", INTER_REGULAR),
+    ("inter-500", INTER_MEDIUM),
+    ("inter-600", INTER_SEMIBOLD),
+    ("inter-700", INTER_BOLD),
+];
+
 pub fn title_font(ctx: &egui::Context) -> FontId {
     let family = FontFamily::Name(BOLD.into());
     if ctx.fonts(|fonts| fonts.definitions().families.contains_key(&family)) {
@@ -213,10 +233,16 @@ pub fn apply(ctx: &egui::Context) {
     });
 }
 
-/// Segoe UI / Segoe UI Semibold / Consolas from the Windows font folder, falling
-/// back to egui's bundled fonts when a file is missing.
+/// Segoe UI for the glyphs the Latin subset lacks, then egui's bundled fonts
+/// (which carry the emoji faces). Inter itself is embedded, see
+/// [`INTER_FACES`].
 fn fonts() -> FontDefinitions {
     let mut fonts = FontDefinitions::default();
+    for (key, bytes) in INTER_FACES {
+        fonts
+            .font_data
+            .insert(key.to_owned(), Arc::new(FontData::from_static(bytes)));
+    }
     let load = |fonts: &mut FontDefinitions, key: &str, file: &str| -> bool {
         match crate::platform::read_font(file) {
             Some(bytes) => {
@@ -226,53 +252,64 @@ fn fonts() -> FontDefinitions {
                 true
             }
             None => {
-                log::warn!("Font {file} unavailable, using the bundled font");
+                log::debug!("Font {file} unavailable, using the embedded fallbacks");
                 false
             }
         }
     };
     let ui = load(&mut fonts, "segoe-ui", "segoeui.ttf");
     let semibold = load(&mut fonts, "segoe-ui-semibold", "seguisb.ttf");
-    let mono = load(&mut fonts, "consolas", "consola.ttf");
-    let inter =
-        load(&mut fonts, "inter", "Inter-Regular.ttf") || load(&mut fonts, "inter", "Inter.ttf");
-    let inter_bold = load(&mut fonts, "inter-bold", "Inter-Bold.ttf");
-    let segoe_bold = load(&mut fonts, "segoe-bold", "segoeuib.ttf");
+    let bold = load(&mut fonts, "segoe-bold", "segoeuib.ttf");
+    let cascadia = load(&mut fonts, "cascadia-mono", "CascadiaMono.ttf");
+    let consolas = load(&mut fonts, "consolas", "consola.ttf");
 
-    let proportional = fonts.families.entry(FontFamily::Proportional).or_default();
+    // What sits behind Inter: Segoe UI, then the bundled proportional chain that
+    // egui already registered (emoji and any glyph outside the Latin subset).
+    let mut behind = fonts
+        .families
+        .get(&FontFamily::Proportional)
+        .cloned()
+        .unwrap_or_default();
     if ui {
-        proportional.insert(0, "segoe-ui".to_owned());
+        behind.insert(0, "segoe-ui".to_owned());
     }
-    if inter {
-        proportional.insert(0, "inter".to_owned());
-    }
-    let mut semibold_family = proportional.clone();
-    let mut bold_family = proportional.clone();
-    if segoe_bold {
-        bold_family.insert(0, "segoe-bold".to_owned());
-    }
-    if inter_bold {
-        bold_family.insert(0, "inter-bold".to_owned());
-    }
-    fonts
-        .families
-        .insert(FontFamily::Name(BOLD.into()), bold_family);
-    if semibold {
-        semibold_family.insert(0, "segoe-ui-semibold".to_owned());
-    }
-    if inter_bold {
-        semibold_family.insert(0, "inter-bold".to_owned());
-    }
-    fonts
-        .families
-        .insert(FontFamily::Name(SEMIBOLD.into()), semibold_family);
-    if mono {
+
+    // One family per weight: egui cannot synthesise weights, so the CSS weights
+    // become families named exactly what `tokens::Weight::family` asks for.
+    for (index, (key, _)) in INTER_FACES.iter().enumerate() {
+        let mut chain = behind.clone();
+        match index {
+            2 if semibold => chain.insert(0, "segoe-ui-semibold".to_owned()),
+            3 if bold => chain.insert(0, "segoe-bold".to_owned()),
+            _ => {}
+        }
+        chain.insert(0, (*key).to_owned());
         fonts
             .families
-            .entry(FontFamily::Monospace)
-            .or_default()
-            .insert(0, "consolas".to_owned());
+            .insert(FontFamily::Name((*key).into()), chain);
     }
+    // The body face is Inter 400 (`--font-body` starts with "Inter").
+    let regular = fonts.families[&FontFamily::Name(INTER_FACES[0].0.into())].clone();
+    fonts.families.insert(FontFamily::Proportional, regular);
+    // Legacy header families, kept for `theme::semibold` and `title_font`.
+    for (weight, name) in [(2, SEMIBOLD), (3, BOLD)] {
+        let chain = fonts.families[&FontFamily::Name(INTER_FACES[weight].0.into())].clone();
+        fonts.families.insert(FontFamily::Name(name.into()), chain);
+    }
+
+    // `--font-mono: Cascadia Mono, Consolas, monospace`.
+    let mut mono = fonts
+        .families
+        .get(&FontFamily::Monospace)
+        .cloned()
+        .unwrap_or_default();
+    if consolas {
+        mono.insert(0, "consolas".to_owned());
+    }
+    if cascadia {
+        mono.insert(0, "cascadia-mono".to_owned());
+    }
+    fonts.families.insert(FontFamily::Monospace, mono);
     fonts
 }
 
@@ -309,6 +346,29 @@ fn needed_script(text: &str) -> Option<Script> {
     text.chars().find_map(script_of)
 }
 
+/// The families the lazily loaded CJK/Hangul face is appended to: every family
+/// the app draws text with, so a Korean or Japanese name works at any weight.
+fn cjk_families() -> Vec<InsertFontFamily> {
+    let mut families = vec![
+        FontFamily::Proportional,
+        FontFamily::Monospace,
+        FontFamily::Name(SEMIBOLD.into()),
+        FontFamily::Name(BOLD.into()),
+    ];
+    families.extend(
+        INTER_FACES
+            .iter()
+            .map(|(key, _)| FontFamily::Name((*key).into())),
+    );
+    families
+        .into_iter()
+        .map(|family| InsertFontFamily {
+            family,
+            priority: FontPriority::Lowest,
+        })
+        .collect()
+}
+
 /// Loads the CJK/Hangul fallback the first time a name that needs it is about
 /// to be drawn (C41). Never runs at startup, and only once per script.
 pub fn ensure_cjk(ctx: &egui::Context, text: &str) {
@@ -330,24 +390,10 @@ pub fn ensure_cjk(ctx: &egui::Context, text: &str) {
         return;
     };
     let name = format!("cjk-{file}");
-    let families = vec![
-        InsertFontFamily {
-            family: FontFamily::Name(SEMIBOLD.into()),
-            priority: FontPriority::Lowest,
-        },
-        InsertFontFamily {
-            family: FontFamily::Monospace,
-            priority: FontPriority::Lowest,
-        },
-        InsertFontFamily {
-            family: FontFamily::Proportional,
-            priority: FontPriority::Lowest,
-        },
-    ];
     ctx.add_font(FontInsert::new(
         &name,
         FontData::from_owned(bytes),
-        families,
+        cjk_families(),
     ));
     log::info!("Loaded the {file} fallback font for {script:?} game names.");
     // The font becomes active at the start of the next pass.
@@ -450,5 +496,232 @@ mod tests {
             fallback_files(Script::Hangul),
             ["malgunsl.ttf", "malgun.ttf"]
         );
+    }
+
+    // ---------- Embedded Inter ----------
+
+    /// The licence shipped beside the faces; the OFL requires it to travel with
+    /// the fonts (and `tools/parity-check.mjs foundation` looks for it).
+    const OFL: &str = include_str!("../assets/fonts/OFL.txt");
+
+    fn read_u16(font: &[u8], offset: usize) -> u16 {
+        u16::from_be_bytes([font[offset], font[offset + 1]])
+    }
+
+    fn read_u32(font: &[u8], offset: usize) -> u32 {
+        u32::from_be_bytes([
+            font[offset],
+            font[offset + 1],
+            font[offset + 2],
+            font[offset + 3],
+        ])
+    }
+
+    /// Offset of a table in a TrueType file's table directory.
+    fn sfnt_table(font: &[u8], tag: &[u8; 4]) -> Option<usize> {
+        let count = read_u16(font, 4) as usize;
+        (0..count)
+            .map(|index| 12 + index * 16)
+            .find(|record| &font[*record..*record + 4] == tag)
+            .map(|record| read_u32(font, record + 8) as usize)
+    }
+
+    /// `OS/2.usWeightClass`: 400 for Regular, 700 for Bold.
+    fn weight_class(font: &[u8]) -> Option<u16> {
+        sfnt_table(font, b"OS/2").map(|table| read_u16(font, table + 4))
+    }
+
+    /// A `name` table string for the Windows English record.
+    fn win_name(font: &[u8], wanted: u16) -> Option<String> {
+        let name = sfnt_table(font, b"name")?;
+        let (count, strings) = (
+            read_u16(font, name + 2) as usize,
+            name + read_u16(font, name + 4) as usize,
+        );
+        (0..count).find_map(|index| {
+            let record = name + 6 + index * 12;
+            let (platform, encoding, language, id) = (
+                read_u16(font, record),
+                read_u16(font, record + 2),
+                read_u16(font, record + 4),
+                read_u16(font, record + 6),
+            );
+            if (platform, encoding, language, id) != (3, 1, 0x409, wanted) {
+                return None;
+            }
+            let (length, offset) = (
+                read_u16(font, record + 8) as usize,
+                strings + read_u16(font, record + 10) as usize,
+            );
+            let units = font[offset..offset + length]
+                .chunks_exact(2)
+                .map(|pair| u16::from_be_bytes([pair[0], pair[1]]))
+                .collect::<Vec<_>>();
+            Some(String::from_utf16_lossy(&units))
+        })
+    }
+
+    /// The typographic family (name ID 16) when the face carries one; the static
+    /// Inter weights name themselves "Inter Medium", "Inter SemiBold" in ID 1.
+    fn family_name(font: &[u8]) -> Option<String> {
+        win_name(font, 16).or_else(|| win_name(font, 1))
+    }
+
+    #[test]
+    fn inter_weights_are_registered() {
+        let fonts = fonts();
+        for ((key, bytes), weight) in INTER_FACES.iter().zip([400u16, 500, 600, 700]) {
+            let family = FontFamily::Name((*key).into());
+            let chain = fonts
+                .families
+                .get(&family)
+                .unwrap_or_else(|| panic!("no {key} family"));
+            assert_eq!(chain.first().map(String::as_str), Some(*key), "{key}");
+            let data = fonts
+                .font_data
+                .get(*key)
+                .unwrap_or_else(|| panic!("no {key} font data"));
+            assert_eq!(
+                data.font.as_ref(),
+                *bytes,
+                "{key} is not its own embedded face"
+            );
+            assert_eq!(family_name(bytes).as_deref(), Some("Inter"), "{key}");
+            assert_eq!(weight_class(bytes), Some(weight), "{key}");
+        }
+    }
+
+    #[test]
+    fn the_licence_ships_with_the_faces() {
+        assert!(
+            OFL.contains("SIL Open Font License"),
+            "OFL.txt is not the OFL"
+        );
+        assert!(OFL.contains("The Inter Project Authors"));
+    }
+
+    #[test]
+    fn proportional_starts_with_inter() {
+        let fonts = fonts();
+        let chain = fonts
+            .families
+            .get(&FontFamily::Proportional)
+            .expect("proportional family");
+        assert_eq!(chain.first().map(String::as_str), Some("inter-400"));
+        assert_eq!(
+            chain.iter().filter(|face| *face == "inter-400").count(),
+            1,
+            "inter-400 is listed twice"
+        );
+        // Everything after Inter resolves to a face that was registered too.
+        for face in chain.iter().skip(1) {
+            assert!(fonts.font_data.contains_key(face), "{face} is not loaded");
+        }
+    }
+
+    #[test]
+    fn mono_prefers_cascadia_over_consolas_and_the_bundled_face() {
+        let fonts = fonts();
+        let mono = fonts
+            .families
+            .get(&FontFamily::Monospace)
+            .expect("monospace family");
+        let position = |name: &str| mono.iter().position(|face| face == name);
+        if let (Some(cascadia), Some(consolas)) = (position("cascadia-mono"), position("consolas"))
+        {
+            assert!(cascadia < consolas, "Consolas comes before Cascadia Mono");
+        }
+        if let Some(bundled) = position("Hack") {
+            assert!(
+                position("consolas").is_none_or(|consolas| consolas < bundled),
+                "the bundled mono face must come last"
+            );
+        }
+    }
+
+    #[test]
+    fn the_embedded_faces_measure_text() {
+        let ctx = egui::Context::default();
+        apply(&ctx);
+        let mut widths = Vec::new();
+        let mut resolved = Vec::new();
+        let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let ctx = ui.ctx();
+            for (key, _) in INTER_FACES {
+                widths.push(ctx.fonts_mut(|fonts| {
+                    fonts
+                        .layout_no_wrap(
+                            "Running 12:34".to_owned(),
+                            FontId::new(13.0, FontFamily::Name(key.into())),
+                            Color32::WHITE,
+                        )
+                        .size()
+                        .x
+                }));
+            }
+            // `tokens::font` finds the families `apply` registered, so every
+            // weight the components ask for resolves to its own face.
+            for weight in [
+                crate::ui::tokens::Weight::Regular,
+                crate::ui::tokens::Weight::Medium,
+                crate::ui::tokens::Weight::SemiBold,
+                crate::ui::tokens::Weight::Bold,
+            ] {
+                resolved.push(crate::ui::tokens::font(ctx, 13.0, weight));
+            }
+        });
+        assert!(widths.iter().all(|width| *width > 20.0), "{widths:?}");
+        // A heavier face is never narrower than a lighter one.
+        assert!(
+            widths.windows(2).all(|pair| pair[0] <= pair[1]),
+            "{widths:?}"
+        );
+        assert!(widths[3] > widths[0], "{widths:?}");
+        let families = resolved
+            .iter()
+            .map(|font| font.family.clone())
+            .collect::<Vec<_>>();
+        assert_eq!(families.len(), 4);
+        for (font, (key, _)) in resolved.iter().zip(INTER_FACES) {
+            assert_eq!(
+                font.family,
+                FontFamily::Name(key.into()),
+                "tokens::font fell back to {}",
+                key
+            );
+        }
+    }
+
+    #[test]
+    fn cjk_fallback_still_present() {
+        // The bundled proportional chain stays behind Inter, so emoji and any
+        // glyph the Latin subset lacks still draw.
+        let fonts = fonts();
+        let chain = &fonts.families[&FontFamily::Proportional];
+        assert!(chain.len() > 1, "Inter has nothing behind it");
+        assert!(
+            chain.iter().skip(1).any(|face| face == "NotoEmoji-Regular"),
+            "the bundled emoji fallback was dropped"
+        );
+        // And the lazy system CJK/Hangul face is appended to every text family.
+        let families = cjk_families()
+            .into_iter()
+            .map(|insert| insert.family)
+            .collect::<Vec<_>>();
+        for expected in [
+            FontFamily::Proportional,
+            FontFamily::Monospace,
+            FontFamily::Name(SEMIBOLD.into()),
+            FontFamily::Name(BOLD.into()),
+            FontFamily::Name("inter-400".into()),
+            FontFamily::Name("inter-500".into()),
+            FontFamily::Name("inter-600".into()),
+            FontFamily::Name("inter-700".into()),
+        ] {
+            assert!(
+                families.contains(&expected),
+                "{expected} is missing from the CJK fallback list"
+            );
+        }
     }
 }
