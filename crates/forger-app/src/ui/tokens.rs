@@ -69,6 +69,9 @@ impl Tokens {
         v.text_edit_bg_color = Some(self.surface);
         v.selection.bg_fill = self.selected;
         v.selection.stroke = Stroke::new(1.0, self.fg);
+        v.hyperlink_color = self.fg;
+        v.warn_fg_color = self.fg;
+        v.error_fg_color = self.fg;
         v.window_stroke = Stroke::new(1.0, self.border);
         v.window_corner_radius = CornerRadius::same(8);
         v.menu_corner_radius = CornerRadius::same(8);
@@ -87,5 +90,24 @@ impl Tokens {
         }
         v.widgets.hovered.weak_bg_fill = self.muted;
         v.widgets.active.weak_bg_fill = self.selected;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn both_themes_keep_generic_controls_and_links_neutral() {
+        for dark in [false, true] {
+            let t = Tokens::new(dark);
+            let mut style = egui::Style::default();
+            t.style(&mut style, dark, 0.2);
+            assert_eq!(style.visuals.selection.bg_fill, t.selected);
+            assert_eq!(style.visuals.selection.stroke.color, t.fg);
+            assert_eq!(style.visuals.hyperlink_color, t.fg);
+            assert_eq!(style.visuals.warn_fg_color, t.fg);
+            assert_eq!(style.visuals.error_fg_color, t.fg);
+            assert_ne!(t.selected, PRIMARY);
+        }
     }
 }

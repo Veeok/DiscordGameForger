@@ -544,6 +544,8 @@ fn drawer(ctx: &egui::Context, state: &mut AppState, t: Tokens) {
         )
         .frame(Frame::new().fill(t.surface).inner_margin(16))
         .show(ctx, |ui| {
+            let (dark, duration) = (ui.visuals().dark_mode, ui.style().animation_time);
+            t.style(ui.style_mut(), dark, duration);
             ui.set_width((size.x - 88.0).min(264.0));
             ui.set_min_height((size.y - 121.0).max(100.0));
             ui.horizontal(|ui| {
