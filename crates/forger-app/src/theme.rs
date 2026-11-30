@@ -50,8 +50,9 @@ pub const BOLD: &str = "bold";
 // ---------- Embedded Inter (SIL OFL, see `assets/fonts/OFL.txt`) ----------
 //
 // The four static faces the prototype's CSS asks for are subset to Basic Latin,
-// Latin-1, U+00B7, General Punctuation, the arrow block and U+2026, with every
-// layout feature (kerning included) kept. ~113 KB each.
+// Latin-1, Latin Extended-A/B, the combining diacritics, Latin Extended
+// Additional, U+00B7, General Punctuation, the arrow block and U+2026, with
+// every layout feature kept (kerning, `mark`/`mkmk`). ~210 KB each.
 
 const INTER_REGULAR: &[u8] = include_bytes!("../assets/fonts/Inter-Regular.ttf");
 const INTER_MEDIUM: &[u8] = include_bytes!("../assets/fonts/Inter-Medium.ttf");
@@ -690,6 +691,105 @@ mod tests {
                 key
             );
         }
+    }
+
+    /// Whether the face's `cmap` maps `c` (format 4 and format 12 subtables, the
+    /// two Inter ships).
+    fn has_codepoint(font: &[u8], c: u32) -> bool {
+        let Some(cmap) = sfnt_table(font, b"cmap") else {
+            return false;
+        };
+        let count = read_u16(font, cmap + 2) as usize;
+        (0..count).any(|index| {
+            let record = cmap + 4 + index * 8;
+            let table = cmap + read_u32(font, record + 4) as usize;
+            match read_u16(font, table) {
+                4 => in_format_4(font, table, c),
+                12 => in_format_12(font, table, c),
+                _ => false,
+            }
+        })
+    }
+
+    /// `cmap` subtable format 4: segmented mapping of the BMP.
+    fn in_format_4(font: &[u8], table: usize, c: u32) -> bool {
+        let Ok(c) = u16::try_from(c) else {
+            return false;
+        };
+        let segments = read_u16(font, table + 6) as usize / 2;
+        let ends = table + 14;
+        let starts = ends + segments * 2 + 2; // + reservedPad
+        let deltas = starts + segments * 2;
+        let ranges = deltas + segments * 2;
+        (0..segments).any(|segment| {
+            let (start, end) = (
+                read_u16(font, starts + segment * 2),
+                read_u16(font, ends + segment * 2),
+            );
+            if c < start || c > end {
+                return false;
+            }
+            let delta = read_u16(font, deltas + segment * 2) as i32;
+            let range = read_u16(font, ranges + segment * 2) as usize;
+            let glyph = if range == 0 {
+                (i32::from(c) + delta) as u16
+            } else {
+                let at = ranges + segment * 2 + range + (c - start) as usize * 2;
+                let glyph = read_u16(font, at);
+                if glyph == 0 {
+                    0
+                } else {
+                    (i32::from(glyph) + delta) as u16
+                }
+            };
+            glyph != 0
+        })
+    }
+
+    /// `cmap` subtable format 12: sequential map groups over the whole repertoire.
+    fn in_format_12(font: &[u8], table: usize, c: u32) -> bool {
+        let groups = read_u32(font, table + 12) as usize;
+        (0..groups).any(|group| {
+            let at = table + 16 + group * 12;
+            (read_u32(font, at)..=read_u32(font, at + 4)).contains(&c)
+        })
+    }
+
+    /// Discord carries Polish, Czech, Turkish, Romanian and Vietnamese names; a
+    /// glyph missing from Inter 400 would silently fall back to Segoe UI and look
+    /// foreign mid-word, so the embedded face must cover Latin Extended-A/B,
+    /// Latin Extended Additional and the combining diacritics.
+    #[test]
+    fn latin_extended_names_need_no_fallback() {
+        for name in [
+            "Łódź Ștefan Đức",
+            "Žluťoučký kůň",
+            "İstanbul Şişli Ğüşi",
+            "Ploiești Țuț",
+            "Nguyễn Thị Ánh Đặng",
+            // Decomposed: base letters plus combining marks, not the precomposed
+            // Latin Extended Additional forms.
+            "Ło\u{0301}dz\u{0301} So\u{031B}fn",
+        ] {
+            for ch in name.chars().filter(|ch| !ch.is_whitespace()) {
+                assert!(
+                    has_codepoint(INTER_REGULAR, ch as u32),
+                    "U+{:04X} of {name} is not in Inter 400",
+                    ch as u32
+                );
+            }
+        }
+        // The whole family can shape the sample end to end.
+        let ctx = egui::Context::default();
+        apply(&ctx);
+        let sample = FontId::new(13.0, FontFamily::Name("inter-400".into()));
+        let mut drawn = false;
+        let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+            drawn = ui
+                .ctx()
+                .fonts_mut(|fonts| fonts.has_glyphs(&sample, "Łódź Ștefan Đức"));
+        });
+        assert!(drawn, "inter-400 cannot draw Łódź Ștefan Đức");
     }
 
     #[test]
