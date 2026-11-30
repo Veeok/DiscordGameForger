@@ -1,4 +1,5 @@
 //! Native portrait surface; all game actions still go through AppState.
+pub mod thumbnails;
 pub mod tokens;
 mod widgets;
 
@@ -15,6 +16,7 @@ use tokens::Tokens;
 use widgets::{Icon, icon_button};
 
 pub fn draw(ui: &mut egui::Ui, state: &mut AppState, logs: &mut LogView, scroll_to: Option<usize>) {
+    thumbnails::begin_frame(ui.ctx());
     resize_edges(ui.ctx());
     let dark = match state.prefs.theme {
         Appearance::System => ui
@@ -38,9 +40,10 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState, logs: &mut LogView, scroll_
     );
     let theme_key = Id::new("native-applied-theme");
     let mode = (dark, state.prefs.reduce_motion || os_motion);
-    if ui.ctx().data(|d|d.get_temp::<(bool,bool)>(theme_key)) != Some(mode) {
-        ui.ctx().all_styles_mut(|style|t.style(style,dark,if mode.1 {0.0}else{0.2}));
-        ui.ctx().data_mut(|d|d.insert_temp(theme_key,mode));
+    if ui.ctx().data(|d| d.get_temp::<(bool, bool)>(theme_key)) != Some(mode) {
+        ui.ctx()
+            .all_styles_mut(|style| t.style(style, dark, if mode.1 { 0.0 } else { 0.2 }));
+        ui.ctx().data_mut(|d| d.insert_temp(theme_key, mode));
     }
     titlebar(ui, state, t);
     egui::Panel::bottom("native-status")
@@ -122,7 +125,7 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState, logs: &mut LogView, scroll_
                 for row in &state.rows {
                     let (rect, r) = ui.allocate_exact_size(egui::vec2(44.0, 44.0), Sense::click());
                     let art = egui::Rect::from_center_size(rect.center(), egui::vec2(28.0, 28.0));
-                    widgets::tile(ui, art, &row.name, t);
+                    game_art(ui, state, art, &row.game_id, &row.name, t);
                     if state.selected_game.as_deref() == Some(&row.game_id) {
                         ui.painter().rect_stroke(
                             art.expand(3.0),
@@ -168,7 +171,7 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState, logs: &mut LogView, scroll_
             let selected = state.selected_game.is_some();
             let height = (ui.available_height() - if selected { 88.0 } else { 0.0 }).max(48.0);
             if !state.loading && !state.filtered.is_empty() {
-                ScrollArea::vertical()
+                let list = ScrollArea::vertical()
                     .id_salt("native-games")
                     .max_height(height)
                     .auto_shrink([false, false])
@@ -199,15 +202,24 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState, logs: &mut LogView, scroll_
                                     if selected { t.selected } else { t.muted },
                                 );
                             }
-                            widgets::tile(
-                                ui,
-                                egui::Rect::from_min_size(
-                                    rect.min + egui::vec2(8.0, 8.0),
-                                    egui::vec2(32.0, 32.0),
-                                ),
-                                name,
-                                t,
+                            let art = egui::Rect::from_min_size(
+                                rect.min + egui::vec2(8.0, 8.0),
+                                egui::vec2(32.0, 32.0),
                             );
+                            let game = state.catalog.as_ref().and_then(|c| c.get(index));
+                            if !game.is_some_and(|g| {
+                                thumbnails::paint(ui, art, &g.id, g.icon_hash.as_deref())
+                            }) {
+                                widgets::tile(
+                                    ui,
+                                    egui::Rect::from_min_size(
+                                        rect.min + egui::vec2(8.0, 8.0),
+                                        egui::vec2(32.0, 32.0),
+                                    ),
+                                    name,
+                                    t,
+                                );
+                            }
                             let text_rect = egui::Rect::from_min_max(
                                 rect.min + egui::vec2(52.0, 4.0),
                                 rect.max - egui::vec2(16.0, 0.0),
@@ -242,6 +254,7 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState, logs: &mut LogView, scroll_
                             state.select_game(index);
                         }
                     });
+                thumbnails::note_scroll(ui.ctx(), list.state.offset.y);
             }
             if state.loading {
                 ui.label(crate::state::LOADING_TEXT);
@@ -427,9 +440,11 @@ fn island(ui: &mut egui::Ui, state: &mut AppState, rect: egui::Rect, t: Tokens) 
         .corner_radius(8)
         .inner_margin(Margin::symmetric(8, 8))
         .show(&mut child, |ui| {
-            ui.set_min_width(rect.width()-18.0);
+            ui.set_min_width(rect.width() - 18.0);
             ui.horizontal(|ui| {
-                let name_width = (ui.available_width() - 120.0).max(48.0);
+                let (art, _) = ui.allocate_exact_size(egui::vec2(32.0, 32.0), Sense::hover());
+                game_art(ui, state, art, &id, state.game_name(index), t);
+                let name_width = (ui.available_width() - 120.0).max(24.0);
                 ui.allocate_ui_with_layout(
                     egui::vec2(name_width, 48.0),
                     Layout::top_down(Align::Min),
@@ -507,6 +522,17 @@ fn select_id(state: &mut AppState, id: &str) {
     }
 }
 
+fn game_art(ui: &egui::Ui, state: &AppState, rect: egui::Rect, id: &str, name: &str, t: Tokens) {
+    let hash = state
+        .catalog
+        .as_ref()
+        .and_then(|c| c.games().iter().find(|g| g.id == id))
+        .and_then(|g| g.icon_hash.as_deref());
+    if !thumbnails::paint(ui, rect, id, hash) {
+        widgets::tile(ui, rect, name, t);
+    }
+}
+
 fn drawer(ctx: &egui::Context, state: &mut AppState, t: Tokens) {
     let size = ctx.content_rect().size();
     let response = Modal::new(Id::new("running-drawer"))
@@ -549,6 +575,9 @@ fn drawer(ctx: &egui::Context, state: &mut AppState, t: Tokens) {
                         .corner_radius(8)
                         .inner_margin(12)
                         .show(ui, |ui| {
+                            let (art, _) =
+                                ui.allocate_exact_size(egui::vec2(32.0, 32.0), Sense::hover());
+                            game_art(ui, state, art, &row.game_id, &row.name, t);
                             if ui
                                 .selectable_label(
                                     state.selected_game.as_deref() == Some(&row.game_id),

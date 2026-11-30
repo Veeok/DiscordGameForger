@@ -70,6 +70,7 @@ mod tests {
                     name: (*name).to_owned(),
                     executables: vec![exe("game.exe", WIN32)],
                     aliases: Vec::new(),
+                    icon_hash: None,
                 })
                 .collect(),
         )
@@ -84,6 +85,7 @@ mod tests {
                     name: (*name).to_owned(),
                     executables: vec![exe("game.exe", WIN32)],
                     aliases: aliases.iter().map(|alias| (*alias).to_owned()).collect(),
+                    icon_hash: None,
                 })
                 .collect(),
         )
@@ -156,6 +158,7 @@ mod tests {
             name: "Chess2".to_owned(),
             executables: Vec::new(),
             aliases: Vec::new(),
+            icon_hash: None,
         };
         assert_eq!(details_text(&game), "No executable details found.");
     }
@@ -167,6 +170,7 @@ mod tests {
             name: "Mac Only".to_owned(),
             executables: vec![exe("Game.app", "darwin")],
             aliases: Vec::new(),
+            icon_hash: None,
         };
         assert_eq!(details_text(&game), "Executable paths:\n");
     }
@@ -182,6 +186,7 @@ mod tests {
                 exe(">hl2.exe", WIN32),
             ],
             aliases: Vec::new(),
+            icon_hash: None,
         };
         assert_eq!(
             details_text(&game),

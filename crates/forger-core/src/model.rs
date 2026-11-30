@@ -31,6 +31,8 @@ pub struct Game {
     /// Alternative names Discord users search for ("fnaf", "GTA V", …).
     #[serde(default, deserialize_with = "null_as_empty")]
     pub aliases: Vec<String>,
+    #[serde(default, alias = "icon")]
+    pub icon_hash: Option<String>,
 }
 
 impl Game {
@@ -52,6 +54,18 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn icon_hash_accepts_both_discord_spellings_and_missing_values() {
+        for key in ["icon_hash", "icon"] {
+            let game: Game =
+                serde_json::from_str(&format!(r#"{{"id":"1","name":"g","{key}":"abc123"}}"#))
+                    .unwrap();
+            assert_eq!(game.icon_hash.as_deref(), Some("abc123"));
+        }
+        let game: Game = serde_json::from_str(r#"{"id":"1","name":"g","icon_hash":null}"#).unwrap();
+        assert_eq!(game.icon_hash, None);
+    }
 
     #[test]
     fn null_and_missing_executables_are_empty() {

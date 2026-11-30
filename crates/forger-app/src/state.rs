@@ -1285,6 +1285,7 @@ mod tests {
             name: "Chess2".to_owned(),
             executables: Vec::new(),
             aliases: Vec::new(),
+            icon_hash: None,
         };
         assert_eq!(
             launch_details(Path::new(r"C:\Games\bin\games"), &game),

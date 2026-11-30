@@ -16,6 +16,7 @@ eframe.workspace = true
 log.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+image = { version = "=0.25.10", default-features = false, features = ["png"] }
 windows-sys = { workspace = true, features = ["Win32_Graphics_Dwm", "Win32_UI_WindowsAndMessaging"] }
 raw-window-handle.workspace = true
 

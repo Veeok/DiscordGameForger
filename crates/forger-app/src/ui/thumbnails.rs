@@ -1,0 +1,367 @@
+//! One bounded CDN worker; decoded textures are retained by a bounded LRU.
+use eframe::egui::{self, ColorImage, Id, TextureHandle};
+use forger_core::net::{Fetcher, HttpFetcher};
+use std::{
+    collections::{HashMap, HashSet},
+    path::{Path, PathBuf},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering},
+        mpsc::{self, Receiver, SyncSender},
+    },
+    time::{Duration, Instant},
+};
+
+const CAPACITY: usize = 128;
+const QUEUE: usize = 16;
+const IDLE: Duration = Duration::from_millis(90);
+const MAX_PNG: usize = 2 * 1024 * 1024;
+const KEY: &str = "native-thumbnails";
+
+struct Job {
+    id: String,
+    hash: String,
+    epoch: u64,
+}
+struct Loaded {
+    id: String,
+    hash: String,
+    image: Option<ColorImage>,
+}
+struct Entry {
+    hash: String,
+    texture: Option<TextureHandle>,
+    used: u64,
+}
+struct Cache {
+    tx: SyncSender<Job>,
+    rx: Receiver<Loaded>,
+    entries: HashMap<String, Entry>,
+    pending: HashSet<String>,
+    epoch: Arc<AtomicU64>,
+    scroll_at: Instant,
+    scroll_offset: f32,
+    clock: u64,
+}
+
+pub fn install(ctx: &egui::Context, root: PathBuf) {
+    let (tx, jobs) = mpsc::sync_channel::<Job>(QUEUE);
+    let (results, rx) = mpsc::sync_channel(QUEUE);
+    let epoch = Arc::new(AtomicU64::new(0));
+    let generation = epoch.clone();
+    let wake = ctx.clone();
+    let spawn = std::thread::Builder::new()
+        .name("game-icons".into())
+        .spawn(move || {
+            let fetcher = HttpFetcher::new();
+            while let Ok(job) = jobs.recv() {
+                let image = if job.epoch == generation.load(Ordering::Relaxed) {
+                    load(&fetcher, &root, &job.id, &job.hash)
+                } else {
+                    None
+                };
+                // Stale jobs are acknowledged but not cached as failures.
+                let hash = if job.epoch == generation.load(Ordering::Relaxed) {
+                    job.hash
+                } else {
+                    String::new()
+                };
+                if results
+                    .send(Loaded {
+                        id: job.id,
+                        hash,
+                        image,
+                    })
+                    .is_err()
+                {
+                    break;
+                }
+                wake.request_repaint();
+            }
+        });
+    if let Err(error) = spawn {
+        log::warn!("Game icons unavailable: {error}");
+        return;
+    }
+    ctx.data_mut(|d| {
+        d.insert_temp(
+            Id::new(KEY),
+            Arc::new(Mutex::new(Cache {
+                tx,
+                rx,
+                entries: HashMap::new(),
+                pending: HashSet::new(),
+                epoch,
+                scroll_at: Instant::now(),
+                scroll_offset: 0.0,
+                clock: 0,
+            })),
+        )
+    });
+    ctx.request_repaint_after(IDLE);
+}
+
+fn cache(ctx: &egui::Context) -> Option<Arc<Mutex<Cache>>> {
+    ctx.data(|d| d.get_temp(Id::new(KEY)))
+}
+
+pub fn shutdown(ctx: &egui::Context) {
+    ctx.data_mut(|d| d.remove::<Arc<Mutex<Cache>>>(Id::new(KEY)));
+}
+
+pub fn begin_frame(ctx: &egui::Context) {
+    let Some(cache) = cache(ctx) else { return };
+    let Ok(mut cache) = cache.lock() else { return };
+    if ctx.input(|i| i.smooth_scroll_delta != egui::Vec2::ZERO) {
+        cache.scroll_at = Instant::now();
+        cache.epoch.fetch_add(1, Ordering::Relaxed);
+        ctx.request_repaint_after(IDLE);
+    }
+    while let Ok(loaded) = cache.rx.try_recv() {
+        cache.pending.remove(&loaded.id);
+        if loaded.hash.is_empty() {
+            continue;
+        }
+        if cache.entries.len() >= CAPACITY
+            && !cache.entries.contains_key(&loaded.id)
+            && let Some(oldest) = cache
+                .entries
+                .iter()
+                .min_by_key(|(_, e)| e.used)
+                .map(|(id, _)| id.clone())
+        {
+            cache.entries.remove(&oldest);
+        }
+        let texture = loaded
+            .image
+            .map(|image| ctx.load_texture(&loaded.id, image, egui::TextureOptions::LINEAR));
+        let used = cache.clock;
+        cache.entries.insert(
+            loaded.id,
+            Entry {
+                hash: loaded.hash,
+                texture,
+                used,
+            },
+        );
+    }
+}
+
+pub fn note_scroll(ctx: &egui::Context, offset: f32) {
+    let Some(cache) = cache(ctx) else { return };
+    let Ok(mut cache) = cache.lock() else { return };
+    if cache.scroll_offset != offset {
+        cache.scroll_offset = offset;
+        cache.scroll_at = Instant::now();
+        cache.epoch.fetch_add(1, Ordering::Relaxed);
+        ctx.request_repaint_after(IDLE);
+    }
+}
+
+pub fn paint(ui: &egui::Ui, rect: egui::Rect, id: &str, hash: Option<&str>) -> bool {
+    let Some(hash) = hash.filter(|hash| valid_key(id, hash)) else {
+        return false;
+    };
+    let Some(cache) = cache(ui.ctx()) else {
+        return false;
+    };
+    let Ok(mut cache) = cache.lock() else {
+        return false;
+    };
+    cache.clock = cache.clock.wrapping_add(1);
+    let used = cache.clock;
+    if let Some(entry) = cache.entries.get_mut(id).filter(|entry| entry.hash == hash) {
+        entry.used = used;
+        if let Some(texture) = &entry.texture {
+            egui::Image::new((texture.id(), rect.size()))
+                .corner_radius(4)
+                .paint_at(ui, rect);
+            return true;
+        }
+        return false;
+    }
+    // show_rows may include overscan. Never queue a row outside the actual clip.
+    if !ui.is_rect_visible(rect) || cache.pending.contains(id) {
+        return false;
+    }
+    let elapsed = cache.scroll_at.elapsed();
+    if elapsed < IDLE {
+        ui.ctx().request_repaint_after(IDLE - elapsed);
+        return false;
+    }
+    let job = Job {
+        id: id.to_owned(),
+        hash: hash.to_owned(),
+        epoch: cache.epoch.load(Ordering::Relaxed),
+    };
+    if cache.tx.try_send(job).is_ok() {
+        cache.pending.insert(id.to_owned());
+    }
+    false
+}
+
+fn valid_key(id: &str, hash: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 32
+        && id.bytes().all(|b| b.is_ascii_digit())
+        && !hash.is_empty()
+        && hash != "a_"
+        && hash.len() <= 128
+        && hash
+            .strip_prefix("a_")
+            .unwrap_or(hash)
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit())
+}
+
+fn decode(bytes: &[u8]) -> Option<ColorImage> {
+    if bytes.len() > MAX_PNG {
+        return None;
+    }
+    let reader =
+        image::ImageReader::with_format(std::io::Cursor::new(bytes), image::ImageFormat::Png);
+    let (w, h) = reader.into_dimensions().ok()?;
+    if w == 0 || h == 0 || w > 256 || h > 256 {
+        return None;
+    }
+    let rgba = image::load_from_memory_with_format(bytes, image::ImageFormat::Png)
+        .ok()?
+        .to_rgba8();
+    Some(ColorImage::from_rgba_unmultiplied(
+        [w as usize, h as usize],
+        rgba.as_raw(),
+    ))
+}
+
+fn load(fetcher: &dyn Fetcher, root: &Path, id: &str, hash: &str) -> Option<ColorImage> {
+    if !valid_key(id, hash) {
+        return None;
+    }
+    let path = root.join(format!("{id}-{hash}.png"));
+    if std::fs::metadata(&path).is_ok_and(|m| m.len() <= MAX_PNG as u64)
+        && let Ok(bytes) = std::fs::read(&path)
+        && let Some(image) = decode(&bytes)
+    {
+        return Some(image);
+    }
+    let bytes = fetcher
+        .get(&format!(
+            "https://cdn.discordapp.com/app-icons/{id}/{hash}.png?size=64"
+        ))
+        .ok()?;
+    let image = decode(&bytes)?;
+    if std::fs::create_dir_all(root).is_ok() {
+        let temporary = path.with_extension("png.tmp");
+        if std::fs::write(&temporary, &bytes)
+            .and_then(|()| std::fs::rename(&temporary, &path))
+            .is_err()
+        {
+            let _ = std::fs::remove_file(temporary);
+        }
+    }
+    Some(image)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn decoded_texture_lru_is_bounded_and_shutdown_disconnects_the_worker() {
+        let ctx = egui::Context::default();
+        let (tx, jobs) = mpsc::sync_channel(QUEUE);
+        let (results, rx) = mpsc::sync_channel(QUEUE);
+        ctx.data_mut(|d| {
+            d.insert_temp(
+                Id::new(KEY),
+                Arc::new(Mutex::new(Cache {
+                    tx,
+                    rx,
+                    entries: HashMap::new(),
+                    pending: HashSet::new(),
+                    epoch: Arc::new(AtomicU64::new(0)),
+                    scroll_at: Instant::now(),
+                    scroll_offset: 0.0,
+                    clock: 0,
+                })),
+            )
+        });
+        for n in 0..CAPACITY + 10 {
+            results
+                .send(Loaded {
+                    id: n.to_string(),
+                    hash: "abc".into(),
+                    image: Some(ColorImage::new([1, 1], vec![egui::Color32::WHITE])),
+                })
+                .unwrap();
+            begin_frame(&ctx);
+            cache(&ctx).unwrap().lock().unwrap().clock += 1;
+        }
+        {
+            let shared = cache(&ctx).unwrap();
+            let cache = shared.lock().unwrap();
+            assert_eq!(cache.entries.len(), CAPACITY);
+            assert!(!cache.entries.contains_key("0"));
+            assert!(cache.entries.contains_key(&(CAPACITY + 9).to_string()));
+        }
+        shutdown(&ctx);
+        assert!(matches!(
+            jobs.try_recv(),
+            Err(mpsc::TryRecvError::Disconnected)
+        ));
+    }
+    #[test]
+    fn valid_disk_icons_are_reused_and_corrupt_files_are_refetched() {
+        struct Fake {
+            calls: AtomicU64,
+            bytes: Vec<u8>,
+        }
+        impl Fetcher for Fake {
+            fn get(&self, _: &str) -> Result<Vec<u8>, forger_core::net::NetError> {
+                self.calls.fetch_add(1, Ordering::Relaxed);
+                Ok(self.bytes.clone())
+            }
+        }
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::RgbaImage::new(64, 64)
+            .write_to(&mut png, image::ImageFormat::Png)
+            .unwrap();
+        let fetcher = Fake {
+            calls: AtomicU64::new(0),
+            bytes: png.into_inner(),
+        };
+        let dir = tempfile::tempdir().unwrap();
+        assert!(load(&fetcher, dir.path(), "123", "abc").is_some());
+        assert!(load(&fetcher, dir.path(), "123", "abc").is_some());
+        assert_eq!(fetcher.calls.load(Ordering::Relaxed), 1);
+        std::fs::write(dir.path().join("123-abc.png"), b"broken").unwrap();
+        assert!(load(&fetcher, dir.path(), "123", "abc").is_some());
+        assert_eq!(fetcher.calls.load(Ordering::Relaxed), 2);
+    }
+    #[test]
+    fn untrusted_icon_keys_cannot_escape_the_cache_or_cdn_path() {
+        assert!(valid_key("123", "abc123"));
+        assert!(valid_key("123", "a_abc123"));
+        for (id, hash) in [
+            ("../1", "abc"),
+            ("1", "../abc"),
+            ("1", ""),
+            ("1", "ab?x"),
+            ("", "abc"),
+        ] {
+            assert!(!valid_key(id, hash));
+        }
+    }
+    #[test]
+    fn only_bounded_pngs_are_decoded() {
+        assert!(decode(b"not png").is_none());
+        let image = image::RgbaImage::from_pixel(64, 64, image::Rgba([10, 20, 30, 255]));
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        image.write_to(&mut bytes, image::ImageFormat::Png).unwrap();
+        let decoded = decode(bytes.get_ref()).unwrap();
+        assert_eq!(decoded.size, [64, 64]);
+        let large = image::RgbaImage::new(257, 1);
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        large.write_to(&mut bytes, image::ImageFormat::Png).unwrap();
+        assert!(decode(bytes.get_ref()).is_none());
+    }
+}

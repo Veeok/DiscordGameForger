@@ -155,6 +155,7 @@ impl LogView {
 }
 
 pub struct ForgerApp {
+    icon_context: egui::Context,
     state: AppState,
     logs: LogView,
     rx: Receiver<StartupMsg>,
@@ -166,12 +167,14 @@ pub struct ForgerApp {
 
 impl ForgerApp {
     pub fn new(ctx: &egui::Context, state: AppState, logs: LogHandle) -> Self {
+        crate::ui::thumbnails::install(ctx, state.cache_dir().join("icons"));
         let (tx, rx) = mpsc::channel();
         if state.prefs.auto_update_check {
             spawn_version_check(ctx.clone(), tx.clone());
         }
         spawn_catalog(ctx.clone(), tx.clone(), state.cache_dir().to_path_buf());
         Self {
+            icon_context: ctx.clone(),
             prefs_changed_at: None,
             wide_window: state.prefs.window_size[0] >= 880.0,
             saved_prefs: state.prefs.clone(),
@@ -238,6 +241,7 @@ impl eframe::App for ForgerApp {
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        crate::ui::thumbnails::shutdown(&self.icon_context);
         if let Some(root) = self.state.cache_dir().parent()
             && let Err(error) = self.state.prefs.save(&root.join("preferences.json"))
         {

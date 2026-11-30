@@ -311,6 +311,7 @@ fn arrow_entry_is_the_fallback_when_nothing_else_is_valid() {
         id: "356888577310851072".into(),
         name: "Team Fortress 2".into(),
         aliases: Vec::new(),
+        icon_hash: None,
         executables: vec![
             Executable {
                 name: "tf?.exe".into(),
@@ -340,6 +341,7 @@ fn plain_executable_carries_the_entry_arguments() {
         id: "356888577310851072".into(),
         name: "Team Fortress 2".into(),
         aliases: Vec::new(),
+        icon_hash: None,
         executables: vec![
             Executable {
                 name: ">hl2.exe".into(),
@@ -434,6 +436,7 @@ fn fixture_game(expected: &GoldenFixture) -> Game {
         id: expected.id.clone(),
         name: expected.name.clone(),
         aliases: Vec::new(),
+        icon_hash: None,
         executables: expected
             .exes
             .iter()

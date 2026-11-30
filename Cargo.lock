@@ -1117,6 +1117,7 @@ dependencies = [
  "eframe",
  "egui_kittest",
  "forger-core",
+ "image",
  "log",
  "raw-window-handle",
  "serde",

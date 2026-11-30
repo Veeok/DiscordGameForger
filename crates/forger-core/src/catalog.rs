@@ -133,6 +133,7 @@ mod tests {
             name: name.to_owned(),
             executables,
             aliases: Vec::new(),
+            icon_hash: None,
         }
     }
 
@@ -142,6 +143,7 @@ mod tests {
             name: name.to_owned(),
             executables: vec![exe("game.exe", WIN32)],
             aliases: aliases.iter().map(|alias| (*alias).to_owned()).collect(),
+            icon_hash: None,
         }
     }
 
