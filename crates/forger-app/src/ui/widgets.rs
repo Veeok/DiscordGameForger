@@ -11,6 +11,7 @@ pub enum Icon {
     Activity,
     Play,
     Stop,
+    Goal,
 }
 
 pub fn icon(ui: &Ui, rect: egui::Rect, icon: Icon, color: Color32) {
@@ -20,6 +21,24 @@ pub fn icon(ui: &Ui, rect: egui::Rect, icon: Icon, color: Color32) {
         p.line_segment([at(a.0, a.1), at(b.0, b.1)], Stroke::new(1.7, color));
     };
     match icon {
+        Icon::Goal => {
+            let points: Vec<_> = (0..=32)
+                .map(|i| {
+                    let angle = -std::f32::consts::FRAC_PI_4
+                        + (i as f32 / 32.0) * std::f32::consts::PI * 1.75;
+                    at(12.0 + 8.0 * angle.cos(), 12.0 + 8.0 * angle.sin())
+                })
+                .collect();
+            p.add(egui::Shape::line(points, Stroke::new(1.8, color)));
+            for (a, b) in [
+                ((20.0, 4.0), (20.0, 8.0)),
+                ((20.0, 8.0), (16.0, 8.0)),
+                ((12.0, 8.0), (12.0, 12.0)),
+                ((12.0, 12.0), (14.5, 14.5)),
+            ] {
+                line(a, b);
+            }
+        }
         Icon::Close => {
             line((6.0, 6.0), (18.0, 18.0));
             line((18.0, 6.0), (6.0, 18.0));
@@ -89,9 +108,14 @@ pub fn icon_button(ui: &mut Ui, symbol: Icon, label: &str, size: Vec2, t: Tokens
             egui::StrokeKind::Inside,
         );
     }
+    let glyph_size = if matches!(symbol, Icon::Goal) {
+        18.0
+    } else {
+        16.0
+    };
     icon(
         ui,
-        egui::Rect::from_center_size(rect.center(), egui::vec2(16.0, 16.0)),
+        egui::Rect::from_center_size(rect.center(), egui::vec2(glyph_size, glyph_size)),
         symbol,
         t.text,
     );

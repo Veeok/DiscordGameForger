@@ -83,6 +83,27 @@ fn portrait_goal_picker_sets_a_preset() {
 }
 
 #[test]
+fn portrait_island_count_opens_running_without_changing_selection() {
+    let mut state = loaded_state();
+    state.select_game(0);
+    for index in 0..2 {
+        state.rows.push(forger_core::supervisor::Row {
+            game_id: state.game_id(index).unwrap().into(),
+            name: state.game_name(index).into(),
+            pid: 0,
+            elapsed: Duration::from_secs(30),
+        });
+    }
+    let selection = state.selected_game.clone();
+    let mut h = harness_sized(state, egui::vec2(400.0, 640.0));
+    h.run_steps(3);
+    h.get_by_label("2 running").click();
+    h.run_steps(3);
+    assert!(h.state().state.running_open);
+    assert_eq!(h.state().state.selected_game, selection);
+}
+
+#[test]
 fn portrait_settings_and_running_drawer_close_with_escape() {
     let mut h = harness_sized(loaded_state(), egui::vec2(400.0, 640.0));
     h.run_steps(3);
