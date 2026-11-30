@@ -122,6 +122,10 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState, logs: &mut LogView, scroll_
                     state.running_open = true;
                 }
                 let mut select = None;
+                ScrollArea::vertical().id_salt("rail-icons")
+                    .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+                    .auto_shrink([false,false]).show(ui,|ui| {
+                ui.spacing_mut().item_spacing.y=4.0;
                 for row in &state.rows {
                     let (rect, r) = ui.allocate_exact_size(egui::vec2(44.0, 44.0), Sense::click());
                     let art = egui::Rect::from_center_size(rect.center(), egui::vec2(28.0, 28.0));
@@ -135,12 +139,13 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState, logs: &mut LogView, scroll_
                         );
                     }
                     r.widget_info(|| {
-                        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &row.name)
+                        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("Show {}",row.name))
                     });
                     if r.on_hover_text(&row.name).clicked() {
                         select = Some(row.game_id.clone());
                     }
                 }
+                });
                 if let Some(id) = select {
                     select_id(state, &id);
                 }

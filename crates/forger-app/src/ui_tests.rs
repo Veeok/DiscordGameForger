@@ -95,8 +95,15 @@ fn portrait_island_count_opens_running_without_changing_selection() {
         });
     }
     let selection = state.selected_game.clone();
+    let second_id=state.rows[1].game_id.clone();
+    let second_name=state.rows[1].name.clone();
     let mut h = harness_sized(state, egui::vec2(400.0, 640.0));
     h.run_steps(3);
+    h.get_by_label(&format!("Show {second_name}")).click();
+    h.run_steps(3);
+    assert_eq!(h.state().state.selected_game.as_deref(),Some(second_id.as_str()));
+    h.state_mut().state.selected_game=selection.clone();
+    h.run_steps(2);
     h.get_by_label("2 running").click();
     h.run_steps(3);
     assert!(h.state().state.running_open);
