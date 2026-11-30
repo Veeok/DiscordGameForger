@@ -167,6 +167,24 @@ pub fn tile(ui: &Ui, rect: egui::Rect, name: &str, t: Tokens) {
     );
 }
 
+/// Filled contours from game-spoofer.svg, recolored to the prototype's fg ink.
+pub fn app_mark(ui: &Ui, rect: egui::Rect, t: Tokens) {
+    let scale = rect.width() / 256.0;
+    let at = |x: f32, y: f32| rect.min + egui::vec2(x, y) * scale;
+    ui.painter().rect_filled(
+        egui::Rect::from_min_max(at(8.0, 8.0), at(248.0, 248.0)),
+        56.0 * scale,
+        t.fg,
+    );
+    ui.painter().add(egui::Shape::convex_polygon(
+        vec![at(92.0, 70.0), at(92.0, 186.0), at(186.0, 128.0)],
+        t.surface,
+        Stroke::NONE,
+    ));
+    ui.painter()
+        .circle_filled(at(188.0, 188.0), 28.0 * scale, t.surface);
+}
+
 pub fn switch(ui: &mut Ui, value: &mut bool, label: &str, t: Tokens) -> Response {
     let (rect, mut response) = ui.allocate_exact_size(egui::vec2(40.0, 24.0), Sense::click());
     if response.clicked() {

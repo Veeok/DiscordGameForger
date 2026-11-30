@@ -45,6 +45,16 @@ pub const DISABLED_TEXT: Color32 = MUTED;
 
 /// Font family of the accent headers ("Segoe UI Semibold" in the original).
 pub const SEMIBOLD: &str = "semibold";
+pub const BOLD: &str = "bold";
+
+pub fn title_font(ctx: &egui::Context) -> FontId {
+    let family = FontFamily::Name(BOLD.into());
+    if ctx.fonts(|fonts| fonts.definitions().families.contains_key(&family)) {
+        FontId::new(13.0, family)
+    } else {
+        FontId::proportional(13.0)
+    }
+}
 
 const RADIUS: u8 = 4;
 const BODY_SIZE: f32 = 13.0;
@@ -227,6 +237,7 @@ fn fonts() -> FontDefinitions {
     let inter =
         load(&mut fonts, "inter", "Inter-Regular.ttf") || load(&mut fonts, "inter", "Inter.ttf");
     let inter_bold = load(&mut fonts, "inter-bold", "Inter-Bold.ttf");
+    let segoe_bold = load(&mut fonts, "segoe-bold", "segoeuib.ttf");
 
     let proportional = fonts.families.entry(FontFamily::Proportional).or_default();
     if ui {
@@ -236,6 +247,16 @@ fn fonts() -> FontDefinitions {
         proportional.insert(0, "inter".to_owned());
     }
     let mut semibold_family = proportional.clone();
+    let mut bold_family = proportional.clone();
+    if segoe_bold {
+        bold_family.insert(0, "segoe-bold".to_owned());
+    }
+    if inter_bold {
+        bold_family.insert(0, "inter-bold".to_owned());
+    }
+    fonts
+        .families
+        .insert(FontFamily::Name(BOLD.into()), bold_family);
     if semibold {
         semibold_family.insert(0, "segoe-ui-semibold".to_owned());
     }

@@ -370,11 +370,19 @@ fn titlebar(ui: &mut egui::Ui, state: &mut AppState, t: Tokens) {
                 let w = (ui.available_width() - 188.0).max(80.0);
                 let (rect, r) =
                     ui.allocate_exact_size(egui::vec2(w, 44.0), Sense::click_and_drag());
+                widgets::app_mark(
+                    ui,
+                    egui::Rect::from_min_size(
+                        rect.min + egui::vec2(16.0, 14.0),
+                        egui::vec2(16.0, 16.0),
+                    ),
+                    t,
+                );
                 ui.painter().text(
-                    rect.left_center() + egui::vec2(16.0, 0.0),
+                    rect.left_center() + egui::vec2(40.0, 0.0),
                     Align2::LEFT_CENTER,
                     "Game Spoofer",
-                    crate::theme::semibold(ui.ctx()),
+                    crate::theme::title_font(ui.ctx()),
                     t.fg,
                 );
                 if r.drag_started() {
@@ -387,7 +395,14 @@ fn titlebar(ui: &mut egui::Ui, state: &mut AppState, t: Tokens) {
                 {
                     state.settings_open = true;
                 }
-                ui.add_space(4.0);
+                let (divider, _) = ui.allocate_exact_size(egui::vec2(4.0, 44.0), Sense::hover());
+                ui.painter().line_segment(
+                    [
+                        divider.center() - egui::vec2(0.0, 8.0),
+                        divider.center() + egui::vec2(0.0, 8.0),
+                    ],
+                    Stroke::new(1.0, t.border),
+                );
                 if icon_button(ui, Icon::Minimize, "Minimize", egui::vec2(46.0, 44.0), t).clicked()
                 {
                     ui.ctx()
