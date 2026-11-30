@@ -101,6 +101,16 @@ fn portrait_island_count_opens_running_without_changing_selection() {
     h.run_steps(3);
     assert!(h.state().state.running_open);
     assert_eq!(h.state().state.selected_game, selection);
+    let name = h.state().state.rows[0].name.clone();
+    h.get_by_role_and_label(Role::Button, &format!("Stop {name}"));
+    let row = h
+        .query_all_by_role_and_label(Role::Button, &name)
+        .find(|node| node.rect().height() == 64.0)
+        .expect("the drawer has a full-height selectable row");
+    assert!(
+        row.rect().width() > 200.0,
+        "the complete row, not a name pill, is selectable"
+    );
 }
 
 #[test]
