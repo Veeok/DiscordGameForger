@@ -313,6 +313,15 @@ fn drawer_contents(ui: &mut egui::Ui, drawer: egui::Rect, state: &mut AppState, 
                     egui::vec2(32.0, 32.0),
                 );
                 game_art(ui, state, art, &row.game_id, &row.name, t);
+                let art_response =
+                    ui.interact(art, Id::new(("running-art", &row.game_id)), Sense::hover());
+                art_response.widget_info(|| {
+                    egui::WidgetInfo::labeled(
+                        egui::WidgetType::Image,
+                        true,
+                        format!("Running game art: {}", row.name),
+                    )
+                });
 
                 let stop_rect = egui::Rect::from_center_size(
                     egui::pos2(rect.right() - 40.0, rect.center().y),
@@ -369,7 +378,8 @@ fn drawer_contents(ui: &mut egui::Ui, drawer: egui::Rect, state: &mut AppState, 
                     egui::pos2(text_left, rect.top() + 10.0),
                     egui::pos2(text_right, rect.top() + 32.0),
                 );
-                ui.put(
+                place_left_label(
+                    ui,
                     name_rect,
                     Label::new(
                         egui::RichText::new(&row.name)
@@ -389,14 +399,12 @@ fn drawer_contents(ui: &mut egui::Ui, drawer: egui::Rect, state: &mut AppState, 
                         0.65 + 0.35 * (input.time * std::f64::consts::TAU / 1.6).cos() as f32
                     })
                 };
-                let dot_center = egui::pos2(text_left + 3.0, rect.top() + 45.0);
-                ui.painter()
-                    .circle_filled(dot_center, 3.0, t.fg.gamma_multiply(pulse));
                 let timer_rect = egui::Rect::from_min_max(
                     egui::pos2(text_left + 12.0, rect.top() + 34.0),
                     egui::pos2(text_right, rect.bottom() - 8.0),
                 );
-                ui.put(
+                let timer_response = place_left_label(
+                    ui,
                     timer_rect,
                     Label::new(
                         egui::RichText::new(forger_core::supervisor::format_elapsed(row.elapsed))
@@ -406,6 +414,22 @@ fn drawer_contents(ui: &mut egui::Ui, drawer: egui::Rect, state: &mut AppState, 
                     .truncate()
                     .selectable(false),
                 );
+                let dot_center = egui::pos2(text_left + 3.0, timer_response.rect.center().y);
+                let dot_rect = egui::Rect::from_center_size(dot_center, egui::vec2(6.0, 6.0));
+                let dot_response = ui.interact(
+                    dot_rect,
+                    Id::new(("running-timer-dot", &row.game_id)),
+                    Sense::hover(),
+                );
+                dot_response.widget_info(|| {
+                    egui::WidgetInfo::labeled(
+                        egui::WidgetType::Other,
+                        true,
+                        format!("Running timer dot: {}", row.name),
+                    )
+                });
+                ui.painter()
+                    .circle_filled(dot_center, 3.0, t.fg.gamma_multiply(pulse));
 
                 if stop_button.clicked() {
                     stop = Some(row.game_id.clone());
@@ -420,6 +444,16 @@ fn drawer_contents(ui: &mut egui::Ui, drawer: egui::Rect, state: &mut AppState, 
     if let Some(id) = stop {
         state.stop_running(&id);
     }
+}
+
+fn place_left_label(ui: &mut egui::Ui, rect: egui::Rect, label: Label) -> egui::Response {
+    ui.scope_builder(
+        egui::UiBuilder::new()
+            .max_rect(rect)
+            .layout(Layout::left_to_right(Align::Center)),
+        |ui| ui.add(label),
+    )
+    .inner
 }
 
 fn empty_state(ui: &mut egui::Ui, t: Tokens) {
@@ -584,18 +618,28 @@ mod tests {
     fn rows_are_left_aligned_with_dot_timer_and_stop() {
         let harness = open_harness(1);
         let name = harness.state().state.rows[0].name.clone();
-        let row = harness
-            .query_all_by_role_and_label(Role::Button, &name)
-            .find(|node| node.rect().height() >= 56.0)
-            .expect("whole running row is selectable");
-        let timer = harness
-            .query_all_by_role_and_label(Role::Label, "00:00:05")
-            .find(|node| row.rect().contains(node.rect().center()))
-            .expect("drawer timer is inside the selectable row");
         let stop_label = format!("Stop {name}");
         let stop = harness.get_by_role_and_label(Role::Button, &stop_label);
+        let row = harness
+            .query_all_by_role_and_label(Role::Button, &name)
+            .max_by(|a, b| a.rect().left().total_cmp(&b.rect().left()))
+            .expect("whole running row is selectable");
+        let name_label = harness
+            .query_all_by_role_and_label(Role::Label, &name)
+            .max_by(|a, b| a.rect().left().total_cmp(&b.rect().left()))
+            .expect("drawer name is inside the selectable row");
+        let art_label = format!("Running game art: {name}");
+        let art = harness.get_by_role_and_label(Role::Image, &art_label);
+        let timer = harness
+            .query_all_by_role_and_label(Role::Label, "00:00:05")
+            .max_by(|a, b| a.rect().left().total_cmp(&b.rect().left()))
+            .expect("drawer timer is inside the selectable row");
+        let dot_label = format!("Running timer dot: {name}");
+        let dot = harness.get_by_label(&dot_label);
 
-        assert!(row.rect().left() < timer.rect().left());
+        assert_eq!(name_label.rect().left(), art.rect().right() + 12.0);
+        assert_eq!(timer.rect().left(), dot.rect().right() + 6.0);
+        assert_eq!(dot.rect().center().y, timer.rect().center().y);
         assert!(timer.rect().right() <= stop.rect().left());
         assert_eq!(stop.rect().height(), 32.0);
         assert!(stop.rect().center().y >= row.rect().top());
