@@ -370,10 +370,11 @@ fn games_list(ui: &mut Ui, state: &mut AppState, t: Tokens, scroll_to: Option<us
     // `is-scrolling` for 900 ms after the offset moves; `at-edge` while the
     // pointer is in the 16 px band at the right edge and the list overflows.
     let offset = click.state.offset.y;
-    let scrolled = (offset - bar.offset).abs() > 0.5;
-    if scrolled {
+    if (offset - bar.offset).abs() > 0.5 {
         bar.offset = offset;
         bar.idle = 0.0;
+    } else {
+        bar.idle = (bar.idle + dt).min(SCROLL_IDLE);
     }
     let overflow = content_h > list.height();
     let at_edge = overflow && pointer_at_edge(ui, list);
@@ -445,15 +446,12 @@ fn draw_row(
     let max_width = (text_right - text_left).max(1.0);
     let name_galley = truncated(ui.ctx(), &name, 14.0, Weight::Medium, t.fg, 0.0, max_width);
     let sub_galley = truncated(ui.ctx(), &subtitle, 12.0, Weight::Regular, t.text, 0.01, max_width);
-    let height = name_galley.size().y + sub_galley.size().y;
+    let name_h = name_galley.size().y;
+    let height = name_h + sub_galley.size().y;
     let top = row.center().y - height / 2.0;
     let painter = ui.painter();
     painter.galley(Pos2::new(text_left, top), name_galley, t.fg);
-    painter.galley(
-        Pos2::new(text_left, top + height / 2.0),
-        sub_galley,
-        t.text,
-    );
+    painter.galley(Pos2::new(text_left, top + name_h), sub_galley, t.text);
 
     if running {
         ui.painter().circle_filled(
@@ -683,7 +681,6 @@ impl Scrollbar {
             self.progress = 1.0;
             return;
         }
-        self.idle += dt;
         if self.progress < 1.0 {
             self.progress = (self.progress + dt / self.duration).min(1.0);
             self.alpha = self.from + (self.to - self.from) * tokens::ease_out(self.progress);
