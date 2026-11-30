@@ -24,8 +24,9 @@ pub const NOTHING_RUNNING: &str = "Nothing running — pick a game and press Sta
 pub const LOADING_TEXT: &str = "Loading Discord's game list…";
 pub const NO_VALID_PATH_TITLE: &str = "No Valid Game Path";
 pub const NO_VALID_PATH_TEXT: &str = "No valid game paths were detected.\n\nPlease open a Github issue if this is unexpected.\nOpen Github issues page?";
-/// How long an informational status-bar notice stays visible (C08).
-pub const NOTICE_TTL: Duration = Duration::from_secs(8);
+/// How long an informational notice stays visible: the prototype's toast is
+/// removed after 2.2 s (`toast()` in the script), so the toast and the state agree (C08).
+pub const NOTICE_TTL: Duration = Duration::from_millis(2200);
 const POLL_INTERVAL: Duration = Duration::from_secs(1);
 
 /// Where the app keeps its files; the UI only needs the cache for a retry.

@@ -47,6 +47,7 @@ pub const DISABLED_TEXT: Color32 = MUTED;
 pub const SEMIBOLD: &str = "semibold";
 pub const BOLD: &str = "bold";
 
+#[allow(dead_code)] // The title bar now takes its 13px/700 face from `ui::tokens::font`.
 pub fn title_font(ctx: &egui::Context) -> FontId {
     let family = FontFamily::Name(BOLD.into());
     if ctx.fonts(|fonts| fonts.definitions().families.contains_key(&family)) {
