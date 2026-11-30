@@ -293,6 +293,27 @@ impl AppState {
             .map_or("", |g| g.name.as_str())
     }
 
+    /// The genres line of a row: the first two themes joined with " · ", or
+    /// "Game" when Discord sent none (`.row .sub`, prototype `g.themes.join(' · ')
+    /// || 'Game'` — the prototype keeps two themes per game, so only two show).
+    pub fn row_subtitle(&self, index: usize) -> String {
+        let Some(game) = self.catalog.as_ref().and_then(|c| c.get(index)) else {
+            return String::from("Game");
+        };
+        let joined = game
+            .themes
+            .iter()
+            .take(2)
+            .map(String::as_str)
+            .collect::<Vec<_>>()
+            .join(" · ");
+        if joined.is_empty() {
+            String::from("Game")
+        } else {
+            joined
+        }
+    }
+
     /// The catalog index of the selected game, if it still exists.
     pub fn selected_index(&self) -> Option<usize> {
         let id = self.selected_game.as_deref()?;
@@ -963,6 +984,51 @@ mod tests {
     }
 
     #[test]
+    fn row_subtitle_uses_two_themes_or_game() {
+        use forger_core::model::WIN32;
+        let exe = Executable {
+            name: "game.exe".to_owned(),
+            os: WIN32.to_owned(),
+            is_launcher: false,
+            arguments: None,
+        };
+        let themed = |id: &str, name: &str, themes: &[&str]| Game {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            executables: vec![exe.clone()],
+            aliases: Vec::new(),
+            icon_hash: None,
+            themes: themes.iter().map(|theme| (*theme).to_owned()).collect(),
+        };
+        let mut state = AppState::new(dirs(), None, None);
+        state.set_catalog(Catalog::from_games(vec![
+            themed("1", "Many", &["Action", "Fantasy", "RPG"]),
+            themed("2", "None", &[]),
+            themed("3", "One", &["Educational"]),
+        ]));
+        assert_eq!(state.row_subtitle(index_of(&state, "Many")), "Action · Fantasy");
+        assert_eq!(state.row_subtitle(index_of(&state, "None")), "Game");
+        assert_eq!(state.row_subtitle(index_of(&state, "One")), "Educational");
+        // Out of range never panics: there is no row to describe.
+        assert_eq!(state.row_subtitle(usize::MAX), "Game");
+    }
+
+    #[test]
+    fn the_sample_catalog_carries_discord_themes() {
+        let state = state();
+        assert_eq!(
+            state.row_subtitle(index_of(&state, "Rounds")),
+            "Action · Comedy"
+        );
+        assert_eq!(
+            state.row_subtitle(index_of(&state, "The Walking Dead: A New Frontier")),
+            "Action · Drama",
+            "the row keeps the first two themes"
+        );
+        assert_eq!(state.row_subtitle(index_of(&state, "Zup! X")), "Game");
+    }
+
+    #[test]
     fn count_text_shows_the_filtered_total() {
         let mut state = state();
         let total = state.catalog.as_ref().unwrap().len();
@@ -1286,6 +1352,7 @@ mod tests {
             executables: Vec::new(),
             aliases: Vec::new(),
             icon_hash: None,
+            themes: Vec::new(),
         };
         assert_eq!(
             launch_details(Path::new(r"C:\Games\bin\games"), &game),

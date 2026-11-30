@@ -33,6 +33,10 @@ pub struct Game {
     pub aliases: Vec<String>,
     #[serde(default, alias = "icon")]
     pub icon_hash: Option<String>,
+    /// Discord's genres for the game ("Action", "Fantasy", …). The API sends
+    /// `null` for games without any, so the field is defaulted like `aliases`.
+    #[serde(default, deserialize_with = "null_as_empty")]
+    pub themes: Vec<String>,
 }
 
 impl Game {
@@ -86,6 +90,19 @@ mod tests {
         assert!(games[0].aliases.is_empty());
         assert!(games[1].aliases.is_empty());
         assert_eq!(games[2].aliases, ["Cee", "see"]);
+    }
+
+    #[test]
+    fn themes_parse_and_null_is_empty() {
+        let games: Vec<Game> = serde_json::from_str(
+            r#"[{"id":"1","name":"a","themes":["Action","Fantasy"]},
+                {"id":"2","name":"b","themes":null},
+                {"id":"3","name":"c"}]"#,
+        )
+        .unwrap();
+        assert_eq!(games[0].themes, ["Action", "Fantasy"]);
+        assert!(games[1].themes.is_empty(), "null themes are empty");
+        assert!(games[2].themes.is_empty(), "missing themes are empty");
     }
 
     #[test]

@@ -134,6 +134,7 @@ mod tests {
             executables,
             aliases: Vec::new(),
             icon_hash: None,
+            themes: Vec::new(),
         }
     }
 
@@ -144,6 +145,7 @@ mod tests {
             executables: vec![exe("game.exe", WIN32)],
             aliases: aliases.iter().map(|alias| (*alias).to_owned()).collect(),
             icon_hash: None,
+            themes: Vec::new(),
         }
     }
 
@@ -240,6 +242,23 @@ mod tests {
         .unwrap();
         assert_eq!(names(&catalog), ["Foo"]);
         assert_eq!(catalog.source_count(), 3);
+    }
+
+    #[test]
+    fn themes_survive_the_catalog_and_its_cache_round_trip() {
+        // The cache stores the response body verbatim, so parsing the bytes a
+        // second time is exactly what a cache hit does.
+        let body = br#"[{"id":"1","name":"Themed","themes":["Action","Fantasy"],
+            "executables":[{"name":"a.exe","os":"win32"}]}]"#;
+        let first = Catalog::from_json(body).unwrap();
+        assert_eq!(first.get(0).unwrap().themes, ["Action", "Fantasy"]);
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(crate::cache::CACHE_FILE);
+        std::fs::write(&path, body).unwrap();
+        let cached = std::fs::read(&path).unwrap();
+        let second = Catalog::from_json(&cached).unwrap();
+        assert_eq!(second.get(0).unwrap().themes, ["Action", "Fantasy"]);
     }
 
     #[test]
