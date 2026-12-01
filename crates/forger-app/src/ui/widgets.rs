@@ -185,6 +185,9 @@ pub fn app_mark(ui: &Ui, rect: egui::Rect, t: Tokens) {
         .circle_filled(at(188.0, 188.0), 28.0 * scale, t.surface);
 }
 
+// The settings dialog owns its animated switch (hover shade, 150 ms slide);
+// this plain one stays for any other surface that needs a switch.
+#[allow(dead_code)]
 pub fn switch(ui: &mut Ui, value: &mut bool, label: &str, t: Tokens) -> Response {
     let (rect, mut response) = ui.allocate_exact_size(egui::vec2(40.0, 24.0), Sense::click());
     if response.clicked() {
