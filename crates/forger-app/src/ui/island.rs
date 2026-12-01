@@ -845,17 +845,13 @@ fn show_goal_menu(
         return;
     }
 
-    let open = egui::Popup::is_id_open(&ctx, popup_id) || arrow;
-    if open && !was_open {
-        // Just opened: run the enter transition from the hidden state.
-        memory.opened_at = Some(now);
-        memory.closed_at = None;
-    }
     let open_progress = if animate {
+        // A menu that was just clicked open starts its enter transition on the frame after
+        // the popup first paints (`opened_at` is recorded below, once it is on screen).
         let started = memory.opened_at.unwrap_or(now);
         Leg::start(0.0, 1.0, tokens::DUR_FAST, tokens::ease_out, started).value(now)
     } else {
-        f32::from(open)
+        1.0
     };
 
     let frame = egui::Frame::new()
@@ -991,6 +987,11 @@ fn show_goal_menu(
 
     let is_open = egui::Popup::is_id_open(&ctx, popup_id);
     if shown.is_some() {
+        if !memory.open {
+            // First frame on screen: run the enter transition from the hidden state.
+            memory.opened_at = Some(now);
+            memory.closed_at = None;
+        }
         memory.frame = ctx
             .memory(|memory| memory.area_rect(popup_id))
             .filter(|rect| rect.is_positive())
@@ -1746,6 +1747,32 @@ mod tests {
         assert!(
             !harness.ctx.requested_repaint_last_pass(),
             "a closed menu must not request repaints"
+        );
+    }
+
+    #[test]
+    fn goal_menu_opens_from_a_click_and_fades_in() {
+        let mut harness = app_harness(selected_state());
+        harness.run_steps(3);
+        harness.get_by_label("Set session goal").click();
+        harness.run_steps(2);
+        let memory = recorded_menu(&harness.ctx);
+        assert!(memory.open, "the clicked menu is on screen");
+        let started = memory
+            .opened_at
+            .expect("a click-opened menu starts its enter transition");
+        let now = harness.ctx.input(|input| input.time);
+        let mid = Leg::start(0.0, 1.0, tokens::DUR_FAST, tokens::ease_out, started).value(now);
+        assert!(mid > 0.0 && mid < 1.0, "fading in: {mid}");
+        assert!(harness.query_by_label("No goal").is_some());
+
+        harness.run_steps(20);
+        let now = harness.ctx.input(|input| input.time);
+        let done = Leg::start(0.0, 1.0, tokens::DUR_FAST, tokens::ease_out, started).value(now);
+        assert_eq!(done, 1.0, "the menu reaches full opacity");
+        assert!(
+            !harness.ctx.requested_repaint_last_pass(),
+            "an open, settled menu must not request repaints"
         );
     }
 
