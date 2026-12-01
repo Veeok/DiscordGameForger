@@ -196,7 +196,12 @@ Audit 04 (title bar, landed: 1 visible, 5 minor) is folded into this task. Its t
   - `toast_lines_are_21px` (A07#2).
   - `info_toast_fades_out_before_it_is_cleared`: state keeps the notice for 2.2 + 0.18 s (A07#3).
 - [ ] Owner decision, default kept: the update card's downloading/ready states (A06#1/#2). The prototype simulates a download. The app has no updater, so Install opens the releases page. DESIGN.md forbids showing a success that didn't happen. Don't implement fake progress.
-- [ ] When Audit 05 (status bar) lands, append its verified rows.
+- [ ] Audit 05 (landed: 4 visible, 4 minor). Tests follow the script's `setListStatus` states verbatim, and `state.rs` may expose the list-status enum it needs:
+  - `startup_reads_connecting_with_text_dot`: "Connecting to Discord…" with a static `--text` dot, not "Checking Discord for new games…" pulsing (A05#1).
+  - `saved_list_state_is_reachable`: "Saved game list · Check for new games" until the first successful check, with the prototype's dot colour (A05#2).
+  - `wide_label_shows_checked_ago`: "· checked {ago}" in wide; portrait moves it into the caption (L568, A05#3).
+  - `new_games_state_renders`: "N new games added" (A05#3).
+  - Then the rest of A05's verified rows.
 - [ ] Gate, then commit `fix(ui): status bar, activity and toast parity from the audit`.
 
 ### Task 7: Captions
@@ -256,7 +261,7 @@ Audit 04 (title bar, landed: 1 visible, 5 minor) is folded into this task. Its t
 | Audit | Owning task |
 |---|---|
 | 04 title bar | Task 1 (folded in; Task 1 now owns `titlebar.rs`) |
-| 05 status bar | Task 6 |
+| 05 status bar | Task 6 (folded in) |
 | 10 list states | Task 2 (folded in; scrollbar helper used by Tasks 4, 6, 8) |
 | 11 island layout | Task 3 (folded in) |
 | 16 running rail | Task 4 (folded in; the wide rail stays in Task 8) |
