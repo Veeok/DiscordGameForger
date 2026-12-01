@@ -177,7 +177,11 @@ Audit 04 (title bar, landed: 1 visible, 5 minor) is folded into this task. Its t
   - `buttons_ease_fill_and_press_1px` (L266–270, A14#7).
   - `wide_settings_typesetting`: title 24 px/1.2, no tracking; descriptions 13 px, margin-top 4 (L609, L613, A03#2).
 - [ ] Rejected: number-field stepper (A14#5). A browser artefact with no prototype design.
-- [ ] When Audit 17 (settings) lands, append its verified rows.
+- [ ] Audit 17 (landed: 2 visible, 6 minor). Tests:
+  - `setting_row_titles_inherit_text_colour`: `#settingsDialog { color: var(--text) }` (L585), and `.setting-row strong` has no colour (L618). Dark 172,177,185; light 71,85,105. The p2 reference PNG predates this CSS (A17#1).
+  - `wide_settings_dialog_geometry`: 440 px wide, 24 px padding, 16 px rows, segmented picker beside its label, title 24 px; the `.portrait` overrides apply only below 880 px (L119–126, L585–626, A17#2). This merges with `wide_settings_typesetting`.
+  - `close_button_ring_and_caption_only_on_keyboard_focus`: a dialog opened with the mouse shows neither; Tab shows both (A17#3).
+  - Then the rest of A17's verified rows.
 - [ ] Gate, then commit `fix(ui): settings and custom duration parity from the audit`.
 
 ### Task 6: Status bar, activity log, update card, toast lifecycle
@@ -265,7 +269,7 @@ Audit 04 (title bar, landed: 1 visible, 5 minor) is folded into this task. Its t
 | 10 list states | Task 2 (folded in; scrollbar helper used by Tasks 4, 6, 8) |
 | 11 island layout | Task 3 (folded in) |
 | 16 running rail | Task 4 (folded in; the wide rail stays in Task 8) |
-| 17 settings | Task 5 |
+| 17 settings | Task 5 (folded in) |
 | 19 wide detail | Task 8 (folded in) |
 
 ## Already done (for the record)
