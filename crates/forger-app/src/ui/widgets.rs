@@ -210,6 +210,26 @@ pub fn switch(ui: &mut Ui, value: &mut bool, label: &str, t: Tokens) -> Response
     response.on_hover_text(label)
 }
 
+/// `:focus-visible`, the way a browser decides it: a key press arms the focus rings,
+/// a pointer press disarms them, and the last of the two is remembered.
+pub fn focus_visible(ctx: &egui::Context) -> bool {
+    let id = egui::Id::new("focus-visible");
+    let latest = ctx.input(|input| {
+        input.events.iter().rev().find_map(|event| match event {
+            egui::Event::Key { pressed: true, .. } => Some(true),
+            egui::Event::PointerButton { pressed: true, .. } => Some(false),
+            _ => None,
+        })
+    });
+    match latest {
+        Some(visible) => {
+            ctx.data_mut(|data| data.insert_temp(id, visible));
+            visible
+        }
+        None => ctx.data(|data| data.get_temp(id)).unwrap_or(true),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

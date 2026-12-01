@@ -43,12 +43,21 @@ pub(super) fn ambient(ui: &egui::Ui) -> bool {
 /// list skeleton and the icon `.art-slot`: a fill multiplier from 1 to 0.5 and back.
 /// Rests at 1 when the loop can't run (reduced motion, window behind).
 pub(super) fn pulse(ui: &egui::Ui) -> f32 {
+    pulse_over(ui, 1.2)
+}
+
+/// [`pulse`] on a loop of `period` seconds (the running timer dot uses 1.6 s).
+pub(super) fn pulse_over(ui: &egui::Ui, period: f64) -> f32 {
     if !ambient(ui) {
         return 1.0;
     }
     ui.ctx().request_repaint_after(AMBIENT_FRAME);
-    let time = ui.input(|input| input.time);
-    0.75 + 0.25 * (std::f64::consts::TAU * time / 1.2).cos() as f32
+    pulse_at(ui.input(|input| input.time), period)
+}
+
+/// The pulse multiplier `time` seconds into a `period`-second loop: 1 → 0.5 → 1.
+pub(super) fn pulse_at(time: f64, period: f64) -> f32 {
+    0.75 + 0.25 * (std::f64::consts::TAU * time / period).cos() as f32
 }
 
 // ---------- CSS transitions ----------

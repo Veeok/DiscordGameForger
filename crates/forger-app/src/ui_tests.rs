@@ -33,15 +33,15 @@ fn portrait_play_stop_controls_real_process_and_rail_visibility() {
     state.select_game(index_of(&state, "Team Fortress 2"));
     let mut h = harness_sized(state, egui::vec2(400.0, 640.0));
     h.run_steps(3);
-    assert!(h.query_by_label("Running games").is_none());
+    assert!(h.query_by_label("Expand running games").is_none());
     h.get_by_label("Play").click();
     h.run_steps(3);
     assert_eq!(h.state().state.rows.len(), 1);
-    h.get_by_label("Running games");
+    h.get_by_label("Expand running games, 1 running");
     h.get_by_label("Stop").click();
     h.run_steps(3);
     assert!(h.state().state.rows.is_empty());
-    assert!(h.query_by_label("Running games").is_none());
+    assert!(h.query_by_label("Expand running games").is_none());
     h.state_mut().state.shutdown();
     remove_dir(&dir);
 }

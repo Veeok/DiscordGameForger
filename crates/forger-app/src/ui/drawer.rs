@@ -26,7 +26,20 @@ const RAIL_WIDTH: f32 = 48.0;
 const DRAWER_MAX_WIDTH: f32 = 296.0;
 const DRAWER_GUTTER: f32 = 56.0;
 const HEADER_HEIGHT: f32 = 56.0;
+/// `.run`: 1 px border, 12 px padding, the 21 px name over the 16.9 px time, and
+/// back: 63.9 px.
 const ROW_HEIGHT: f32 = 64.0;
+/// `.run` border plus padding, on every side.
+const ROW_INSET: f32 = 13.0;
+/// `body { line-height: 1.5 }` at 14 px, and `.run .time { font: 500 13px/1.3 }`.
+const NAME_LINE: f32 = 21.0;
+const TIME_LINE: f32 = 16.9;
+/// `.run .time::before { animation: pulse 1.6s ease-in-out infinite }`.
+const TIMER_PULSE: f64 = 1.6;
+/// `.pane-toggle { font-size: 18px }`.
+const CHEVRON_SIZE: f32 = 18.0;
+/// `.rail { padding: 12px 0 }`.
+const RAIL_PAD: f32 = 12.0;
 
 // ---------- Motion ----------
 //
@@ -127,6 +140,9 @@ struct Store {
     count: Option<CountTrack>,
     /// Set on the frame the drawer opens; the row loop turns it into flights.
     open_flight: Option<f64>,
+    /// A rail icon or drawer row was clicked: `select(g, true)` scrolls the list
+    /// to the game even when it was already selected.
+    follow: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -241,29 +257,63 @@ struct RowGeom {
     stop: Rect,
 }
 
-fn row_geom(rect: Rect) -> RowGeom {
-    let art = Rect::from_center_size(
-        egui::pos2(rect.left() + 28.0, rect.center().y),
+/// `grid-template-columns: 32px 1fr auto; gap: 12px; align-items: center`: the art,
+/// the name over the time (one block, centred), and the Stop button at its own width.
+fn row_geom(rect: Rect, stop_width: f32) -> RowGeom {
+    let art = Rect::from_min_size(
+        egui::pos2(rect.left() + ROW_INSET, rect.center().y - 16.0),
         egui::vec2(32.0, 32.0),
     );
-    let stop = Rect::from_center_size(
-        egui::pos2(rect.right() - 40.0, rect.center().y),
-        egui::vec2(56.0, 32.0),
+    let stop = Rect::from_min_size(
+        egui::pos2(
+            rect.right() - ROW_INSET - stop_width,
+            rect.center().y - 16.0,
+        ),
+        egui::vec2(stop_width, 32.0),
     );
     let text_left = art.right() + 12.0;
-    let text_right = stop.left() - 8.0;
+    let text_right = stop.left() - 12.0;
+    let top = rect.center().y - (NAME_LINE + TIME_LINE) / 2.0;
     RowGeom {
         art,
         name: Rect::from_min_max(
-            egui::pos2(text_left, rect.top() + 10.0),
-            egui::pos2(text_right, rect.top() + 32.0),
+            egui::pos2(text_left, top),
+            egui::pos2(text_right, top + NAME_LINE),
         ),
+        // `.time { display: flex; gap: 6px }` after the 6 px `::before` dot.
         timer: Rect::from_min_max(
-            egui::pos2(text_left + 12.0, rect.top() + 34.0),
-            egui::pos2(text_right, rect.bottom() - 8.0),
+            egui::pos2(text_left + 12.0, top + NAME_LINE),
+            egui::pos2(text_right, top + NAME_LINE + TIME_LINE),
         ),
         stop,
     }
+}
+
+/// `.btn.btn-sm` label: `600 13px`, `letter-spacing: 0.02em`.
+fn stop_job(ctx: &egui::Context, color: Color32) -> LayoutJob {
+    tokens::text(ctx, "Stop", 13.0, Weight::SemiBold, color, 0.02)
+}
+
+/// The Stop button's `auto` column: its label, `padding: 0 12px` and the 1 px border.
+fn stop_width(ctx: &egui::Context) -> f32 {
+    let job = stop_job(ctx, Color32::PLACEHOLDER);
+    ctx.fonts_mut(|fonts| fonts.layout_job(job)).size().x + 26.0
+}
+
+/// The Stop button: `--surface`, `--muted` and a `--text` border under the pointer,
+/// and `:active { transform: translateY(1px) }`.
+fn paint_stop(ui: &egui::Ui, rect: Rect, hovered: bool, pressed: bool, t: Tokens) {
+    let rect = rect.translate(egui::vec2(0.0, if pressed { 1.0 } else { 0.0 }));
+    let painter = ui.painter();
+    painter.rect_filled(rect, R, if hovered { t.muted } else { t.surface });
+    painter.rect_stroke(
+        rect,
+        R,
+        Stroke::new(1.0, if hovered { t.text } else { t.border }),
+        egui::StrokeKind::Inside,
+    );
+    let galley = painter.layout_job(stop_job(ui.ctx(), t.fg));
+    painter.galley(rect.center() - galley.size() / 2.0, galley, t.fg);
 }
 
 /// One line, elided with `…` (`.run .name { text-overflow: ellipsis }`).
@@ -294,7 +344,7 @@ fn paint_leaving(
     t: Tokens,
 ) {
     let rect = leaving.rect.translate(egui::vec2(dx, 0.0));
-    let geom = row_geom(rect);
+    let geom = row_geom(rect, stop_width(ui.ctx()));
     let mut ghost = ui.new_child(
         UiBuilder::new()
             .max_rect(rect)
@@ -345,21 +395,7 @@ fn paint_leaving(
         3.0,
         t.fg,
     );
-
-    painter.rect_filled(geom.stop, R, t.surface);
-    painter.rect_stroke(
-        geom.stop,
-        R,
-        Stroke::new(1.0, t.border),
-        egui::StrokeKind::Inside,
-    );
-    painter.text(
-        geom.stop.center(),
-        Align2::CENTER_CENTER,
-        "Stop",
-        tokens::font(ghost.ctx(), 13.0, Weight::SemiBold),
-        t.fg,
-    );
+    paint_stop(&ghost, geom.stop, false, false, t);
 }
 
 /// The ghosts of `flyRunIcons`, painted on the tooltip layer so they travel over
@@ -564,6 +600,11 @@ pub fn rail(ui: &mut egui::Ui, state: &mut AppState, t: Tokens) {
     let now = ctx.input(|input| input.time);
     let animated = motion(&ctx);
     let present = state.has_running();
+    if running_emptied(&ctx, state) && state.running_open {
+        // `renderAll` closes the drawer from the last `done()`, after the stopped
+        // row's 180 ms leave; without motion it closes at once.
+        begin_close(&ctx, state, if animated { LEAVE_HOLD } else { 0.0 });
+    }
     let (column, alpha, animating) = store_mut(&ctx, |store| {
         let track = store.rail.get_or_insert_with(RailTrack::collapsed);
         track.to(present, now, animated);
@@ -625,25 +666,27 @@ pub fn rail(ui: &mut egui::Ui, state: &mut AppState, t: Tokens) {
                 egui::pos2(strip.left() + 2.0, strip.top() + 12.0),
                 egui::vec2(44.0, 44.0),
             );
-            let caption_text = format!("Running games · {}", state.rows.len());
             let button = strip_ui.interact(button_rect, rail_button_id(), Sense::click());
-            button.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Running games")
-            });
+            let label = rail_label(state.rows.len());
+            button
+                .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &label));
             paint_icon_button(&strip_ui, button_rect, &button, Icon::Running, t);
-            caption::attach(&button, &caption_text);
+            caption::attach(&button, &rail_caption(state.rows.len()));
             if button.clicked() {
                 state.running_open = true;
             }
 
+            // `.rail-runs { border-top }` spans the 44 px icons; `:empty` hides it.
             let divider_y = button_rect.bottom() + 8.0;
-            strip_ui.painter().line_segment(
-                [
-                    egui::pos2(strip.left() + 8.0, divider_y),
-                    egui::pos2(strip.right() - 8.0, divider_y),
-                ],
-                Stroke::new(1.0, t.border),
-            );
+            if !state.rows.is_empty() {
+                strip_ui.painter().line_segment(
+                    [
+                        egui::pos2(button_rect.left(), divider_y),
+                        egui::pos2(button_rect.right(), divider_y),
+                    ],
+                    Stroke::new(1.0, t.border),
+                );
+            }
 
             let mut select = None;
             let mut rects = BTreeMap::new();
@@ -657,10 +700,7 @@ pub fn rail(ui: &mut egui::Ui, state: &mut AppState, t: Tokens) {
                     .map(|flight| flight.game_id.clone())
                     .collect()
             });
-            let scroll_rect = egui::Rect::from_min_max(
-                egui::pos2(strip.left(), divider_y + 1.0),
-                strip.right_bottom(),
-            );
+            let scroll_rect = rail_scroll_rect(strip, divider_y);
             let mut child = strip_ui.new_child(
                 UiBuilder::new()
                     .max_rect(scroll_rect)
@@ -700,11 +740,12 @@ pub fn rail(ui: &mut egui::Ui, state: &mut AppState, t: Tokens) {
                         ctx.accesskit_node_builder(response.id, |node| {
                             node.set_selected(selected);
                         });
+                        // `.rail button { border-radius: var(--r) }` reaches these too.
                         if response.hovered() {
-                            icon_ui.painter().rect_filled(rect, R_SM, t.hover);
+                            icon_ui.painter().rect_filled(rect, R, t.hover);
                         }
-                        if response.has_focus() {
-                            paint_focus_ring(&icon_ui, rect, R_SM, t);
+                        if response.has_focus() && widgets::focus_visible(&ctx) {
+                            paint_focus_ring(&icon_ui, rect, R, t);
                         }
                         if selected {
                             icon_ui.painter().rect_filled(art.expand(4.0), R, t.fg);
@@ -718,17 +759,7 @@ pub fn rail(ui: &mut egui::Ui, state: &mut AppState, t: Tokens) {
                         if response.clicked() {
                             select = Some(row.game_id.clone());
                         }
-                        if response.hovered() {
-                            caption::attach(&response, &row.name);
-                        }
-                        if selected {
-                            icon_ui.painter().rect_stroke(
-                                art,
-                                4,
-                                Stroke::new(1.0, t.border),
-                                egui::StrokeKind::Inside,
-                            );
-                        }
+                        caption::attach(&response, &row.name);
                         if animated && scale < 1.0 {
                             ctx.request_repaint();
                         }
@@ -738,6 +769,7 @@ pub fn rail(ui: &mut egui::Ui, state: &mut AppState, t: Tokens) {
             store_mut(&ctx, |store| store.rail_rects = rects);
             if let Some(id) = select {
                 select_id(state, &id);
+                store_mut(&ctx, |store| store.follow = true);
             }
             if !state.running_open {
                 // The drawer is gone; its flying icons still need painting.
@@ -754,7 +786,7 @@ pub fn show(ctx: &egui::Context, state: &mut AppState, t: Tokens) {
         egui::pos2(window.right(), window.bottom() - STATUSBAR_HEIGHT),
     );
     let width = DRAWER_MAX_WIDTH.min((main.width() - DRAWER_GUTTER).max(0.0));
-    let openness = drawer_openness(ctx, state);
+    let (openness, scrim_alpha) = drawer_openness(ctx, state);
     if !state.running_open {
         return;
     }
@@ -767,19 +799,19 @@ pub fn show(ctx: &egui::Context, state: &mut AppState, t: Tokens) {
             let rect = egui::Rect::from_min_size(ui.min_rect().min, main.size());
             let response = ui.interact(rect, Id::new("running-drawer-scrim-hit"), Sense::click());
             ui.painter()
-                .rect_filled(rect, 0, t.scrim.gamma_multiply(openness));
+                .rect_filled(rect, 0, t.scrim.gamma_multiply(scrim_alpha));
             response
         })
         .inner;
 
     if scrim.clicked() {
-        begin_close(ctx, state);
+        begin_close(ctx, state, 0.0);
     }
     if !state.settings_open
         && !state.custom_goal_open
         && ctx.input(|input| input.key_pressed(egui::Key::Escape))
     {
-        begin_close(ctx, state);
+        begin_close(ctx, state, 0.0);
     }
 
     let x = main.right() - width + (width + 32.0) * (1.0 - openness);
@@ -850,30 +882,28 @@ fn drawer_contents(
     if focus_on_open {
         collapse.request_focus();
     }
-    if collapse.hovered() {
-        ui.painter().rect_filled(collapse_rect, R_SM, t.hover);
-    }
-    if collapse.has_focus() {
-        paint_focus_ring(ui, collapse_rect, R_SM, t);
-    }
+    let ink = toggle_chrome(ui, collapse_rect, &collapse, t);
     ui.painter().text(
         collapse_rect.center(),
         Align2::CENTER_CENTER,
         "›",
-        tokens::font(ui.ctx(), 24.0, Weight::Regular),
-        t.text,
+        tokens::font(ui.ctx(), CHEVRON_SIZE, Weight::Regular),
+        ink,
     );
     caption::attach(&collapse, "Collapse running games");
     if collapse.clicked() {
-        begin_close(&ctx, state);
+        begin_close(&ctx, state, 0.0);
     }
 
-    let count_rect = egui::Rect::from_min_size(
-        egui::pos2(collapse_rect.left() - 32.0, header.top()),
-        egui::vec2(24.0, HEADER_HEIGHT),
+    // `.count` sits a `gap: var(--s1)` before the toggle, as wide as its digits.
+    let count = state.rows.len();
+    let count_job = LayoutJob::simple_singleline(count.to_string(), tokens::mono(12.0), t.fg);
+    let count_width = ctx.fonts_mut(|fonts| fonts.layout_job(count_job)).size().x;
+    let count_rect = egui::Rect::from_min_max(
+        egui::pos2(collapse_rect.left() - 8.0 - count_width, header.top()),
+        egui::pos2(collapse_rect.left() - 8.0, header.bottom()),
     );
     // `replay(rc, 'bump')`: the number pops every time the count changes.
-    let count = state.rows.len();
     let (scale, alpha, bumping) = store_mut(&ctx, |store| {
         let track = store.count.get_or_insert(CountTrack {
             value: count,
@@ -958,8 +988,14 @@ fn drawer_contents(
         ctx.request_repaint();
     }
 
+    let stop_w = stop_width(&ctx);
+    let keyboard = widgets::focus_visible(&ctx);
     if state.rows.is_empty() {
-        empty_state(&mut list_ui, t);
+        // The stopped row is still leaving; `renderRunning` shows the empty state
+        // only once it is gone.
+        if store(&ctx, |store| store.leaving.is_empty()) {
+            empty_state(&mut list_ui, t);
+        }
         store_mut(&ctx, |store| store.open_flight = None);
     } else {
         let flights = store(&ctx, |store| store.flights.clone());
@@ -983,7 +1019,7 @@ fn drawer_contents(
                         alpha: 1.0,
                     });
                     let rect = slot.translate(egui::vec2(0.0, style.dy));
-                    let geom = row_geom(rect);
+                    let geom = row_geom(rect, stop_w);
                     let mut row_ui = ui.new_child(
                         UiBuilder::new()
                             .max_rect(rect)
@@ -991,11 +1027,10 @@ fn drawer_contents(
                     );
                     row_ui.set_clip_rect(ui.clip_rect());
                     row_ui.set_opacity(style.alpha);
-                    let response = row_ui.interact(
-                        rect,
-                        Id::new(("running-row", &row.game_id)),
-                        Sense::click(),
-                    );
+                    // `<li class="run">` takes clicks but no tabindex: not a tab stop,
+                    // so it never shows a focus ring.
+                    let response =
+                        row_ui.interact(rect, Id::new(("running-row", &row.game_id)), Sense::CLICK);
                     response.widget_info(|| {
                         egui::WidgetInfo::selected(
                             egui::WidgetType::Button,
@@ -1011,9 +1046,6 @@ fn drawer_contents(
                         Stroke::new(1.0, if response.hovered() { t.text } else { t.border }),
                         egui::StrokeKind::Inside,
                     );
-                    if response.has_focus() {
-                        paint_focus_ring(&row_ui, rect.shrink(3.0), R_SM, t);
-                    }
 
                     let art_response = row_ui.interact(
                         geom.art,
@@ -1060,38 +1092,16 @@ fn drawer_contents(
                             format!("Stop {}", row.name),
                         )
                     });
-                    row_ui.painter().rect_filled(
+                    paint_stop(
+                        &row_ui,
                         geom.stop,
-                        R,
-                        if stop_button.hovered() {
-                            t.muted
-                        } else {
-                            t.surface
-                        },
+                        stop_button.hovered(),
+                        stop_button.is_pointer_button_down_on(),
+                        t,
                     );
-                    row_ui.painter().rect_stroke(
-                        geom.stop,
-                        R,
-                        Stroke::new(
-                            1.0,
-                            if stop_button.hovered() {
-                                t.text
-                            } else {
-                                t.border
-                            },
-                        ),
-                        egui::StrokeKind::Inside,
-                    );
-                    if stop_button.has_focus() {
+                    if stop_button.has_focus() && keyboard {
                         paint_focus_ring(&row_ui, geom.stop, R, t);
                     }
-                    row_ui.painter().text(
-                        geom.stop.center(),
-                        Align2::CENTER_CENTER,
-                        "Stop",
-                        tokens::font(&ctx, 13.0, Weight::SemiBold),
-                        t.fg,
-                    );
 
                     place_left_label(
                         &mut row_ui,
@@ -1105,14 +1115,7 @@ fn drawer_contents(
                         .selectable(false),
                     );
 
-                    let pulse = if !super::motion::ambient(&row_ui) {
-                        1.0
-                    } else {
-                        ctx.request_repaint_after(super::motion::AMBIENT_FRAME);
-                        ctx.input(|input| {
-                            0.65 + 0.35 * (input.time * std::f64::consts::TAU / 1.6).cos() as f32
-                        })
-                    };
+                    let pulse = super::motion::pulse_over(&row_ui, TIMER_PULSE);
                     let timer_response = place_left_label(
                         &mut row_ui,
                         geom.timer,
@@ -1167,6 +1170,7 @@ fn drawer_contents(
         });
         if let Some(id) = select {
             select_id(state, &id);
+            store_mut(&ctx, |store| store.follow = true);
         }
         if let Some(id) = stop {
             state.stop_running(&id);
@@ -1196,27 +1200,39 @@ fn place_left_label(ui: &mut egui::Ui, rect: egui::Rect, label: Label) -> egui::
     .inner
 }
 
+/// `.run-empty { padding: var(--s4) var(--s2); font-size: 13px }` with its `strong`
+/// title on a 21 px line and `margin-bottom: 4px`.
 fn empty_state(ui: &mut egui::Ui, t: Tokens) {
-    ui.add_space(24.0);
+    ui.add_space(32.0);
     ui.vertical_centered(|ui| {
         ui.spacing_mut().item_spacing.y = 4.0;
-        ui.add(
-            Label::new(
-                egui::RichText::new("Nothing running")
-                    .font(tokens::font(ui.ctx(), 14.0, Weight::Medium))
-                    .color(t.fg),
-            )
-            .selectable(false),
-        );
-        ui.add(
-            Label::new(
-                egui::RichText::new("Games you start appear here with a timer.")
-                    .font(tokens::font(ui.ctx(), 13.0, Weight::Regular))
-                    .color(t.text),
-            )
-            .selectable(false),
-        );
+        let ctx = ui.ctx().clone();
+        let line = |text: &str, size: f32, weight: Weight, color: Color32| {
+            let mut job = tokens::text(&ctx, text, size, weight, color, 0.0);
+            job.sections[0].format.line_height = Some(size * 1.5);
+            Label::new(job).selectable(false)
+        };
+        ui.add(line("Nothing running", 14.0, Weight::Medium, t.fg));
+        ui.add(line(
+            "Games you start appear here with a timer.",
+            13.0,
+            Weight::Regular,
+            t.text,
+        ));
     });
+}
+
+/// `.rail button, .pane-toggle`: a `--muted` chip with `--r` corners under the
+/// pointer, and a ring for keyboard focus. Returns the ink: `--hover-fg` while
+/// hovered, else `--text`.
+fn toggle_chrome(ui: &egui::Ui, rect: Rect, response: &egui::Response, t: Tokens) -> Color32 {
+    if response.hovered() {
+        ui.painter().rect_filled(rect, R, t.muted);
+    }
+    if response.has_focus() && widgets::focus_visible(ui.ctx()) {
+        paint_focus_ring(ui, rect, R, t);
+    }
+    if response.hovered() { t.fg } else { t.text }
 }
 
 fn paint_icon_button(
@@ -1226,32 +1242,35 @@ fn paint_icon_button(
     icon: Icon,
     t: Tokens,
 ) {
-    if response.hovered() {
-        ui.painter().rect_filled(rect, R_SM, t.hover);
-    }
-    if response.has_focus() {
-        paint_focus_ring(ui, rect, R_SM, t);
-    }
+    let ink = toggle_chrome(ui, rect, response, t);
     widgets::icon(
         ui,
         egui::Rect::from_center_size(rect.center(), egui::vec2(18.0, 18.0)),
         icon,
-        t.text,
+        ink,
     );
 }
 
+/// `:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px }`, following
+/// the control's own `radius`.
 fn paint_focus_ring(ui: &egui::Ui, rect: egui::Rect, radius: u8, t: Tokens) {
     ui.painter().rect_stroke(
         rect.expand(2.0),
         radius.saturating_add(2),
         Stroke::new(2.0, t.fg),
-        egui::StrokeKind::Inside,
+        egui::StrokeKind::Outside,
     );
 }
 
-fn begin_close(ctx: &egui::Context, state: &AppState) {
+/// Starts the drawer's close `delay` seconds from now. A close already under way is
+/// left alone (`panels.run.open` is already false in the prototype).
+fn begin_close(ctx: &egui::Context, state: &AppState, delay: f64) {
+    let close_at_id = Id::new("running-drawer-close-at");
+    if ctx.data(|data| data.get_temp::<f64>(close_at_id)).is_some() {
+        return;
+    }
     let now = ctx.input(|input| input.time);
-    ctx.data_mut(|data| data.insert_temp(Id::new("running-drawer-close-at"), now));
+    ctx.data_mut(|data| data.insert_temp(close_at_id, now + delay));
     if motion(ctx) && state.has_running() {
         // `flyRunIcons(false)` runs before the panel starts moving, so the
         // icons travel back to the rail while the drawer slides away.
@@ -1260,14 +1279,25 @@ fn begin_close(ctx: &egui::Context, state: &AppState) {
     ctx.memory_mut(|memory| {
         if state.has_running() {
             memory.request_focus(rail_button_id());
-        } else if let Some(focused) = memory.focused() {
-            memory.surrender_focus(focused);
+        } else {
+            // The rail button leaves with the last game; the search box takes focus.
+            memory.request_focus(Id::new(crate::app::SEARCH_ID));
         }
     });
     ctx.request_repaint();
 }
 
-fn drawer_openness(ctx: &egui::Context, state: &mut AppState) -> f32 {
+/// The opening drawer `elapsed` seconds in: the panel's slide over `--dur-slow` and
+/// the scrim's own `--dur` fade, both `--ease-out`.
+fn opening_curves(elapsed: f32) -> (f32, f32) {
+    (
+        tokens::ease_out((elapsed / DUR_SLOW).clamp(0.0, 1.0)),
+        tokens::ease_out((elapsed / DUR).clamp(0.0, 1.0)),
+    )
+}
+
+/// The panel's slide and the scrim's opacity this frame, 0 closed to 1 open.
+fn drawer_openness(ctx: &egui::Context, state: &mut AppState) -> (f32, f32) {
     let now = ctx.input(|input| input.time);
     let reduced = ctx.global_style().animation_time == 0.0;
     let visible_id = Id::new("running-drawer-visible");
@@ -1282,10 +1312,11 @@ fn drawer_openness(ctx: &egui::Context, state: &mut AppState) -> f32 {
                 data.remove::<bool>(visible_id);
                 data.remove::<f64>(open_at_id);
             });
-            return 0.0;
+            return (0.0, 0.0);
         }
         ctx.request_repaint();
-        return 1.0 - tokens::ease_out(((now - close_at) as f32 / DUR).clamp(0.0, 1.0));
+        let open = 1.0 - tokens::ease_out(((now - close_at) as f32 / DUR).clamp(0.0, 1.0));
+        return (open, open);
     }
 
     let was_visible = ctx.data(|data| data.get_temp::<bool>(visible_id).unwrap_or(false));
@@ -1302,16 +1333,16 @@ fn drawer_openness(ctx: &egui::Context, state: &mut AppState) -> f32 {
         }
     }
     if reduced {
-        return 1.0;
+        return (1.0, 1.0);
     }
     let open_at = ctx
         .data(|data| data.get_temp::<f64>(open_at_id))
         .unwrap_or(now);
-    let progress = ((now - open_at) as f32 / DUR_SLOW).clamp(0.0, 1.0);
-    if progress < 1.0 {
+    let elapsed = (now - open_at) as f32;
+    if elapsed < DUR_SLOW {
         ctx.request_repaint();
     }
-    tokens::ease_out(progress)
+    opening_curves(elapsed)
 }
 
 fn select_id(state: &mut AppState, id: &str) {
@@ -1322,6 +1353,57 @@ fn select_id(state: &mut AppState, id: &str) {
     {
         state.select_game(index);
     }
+}
+
+/// True on the frame the last running game disappears (`hadRuns` flipping off in
+/// `renderAll`). Every caller in that frame gets the same answer.
+pub fn running_emptied(ctx: &egui::Context, state: &AppState) -> bool {
+    let id = Id::new("running-emptied");
+    let frame = ctx.cumulative_frame_nr();
+    let has = state.has_running();
+    ctx.data_mut(|data| {
+        let (seen, had, emptied) =
+            data.get_temp::<(u64, bool, bool)>(id)
+                .unwrap_or((u64::MAX, has, false));
+        if seen == frame {
+            return emptied;
+        }
+        let emptied = had && !has;
+        data.insert_temp(id, (frame, has, emptied));
+        emptied
+    })
+}
+
+/// Whether a rail icon or drawer row asked the list to scroll to the selection
+/// since the last call.
+pub fn take_follow(ctx: &egui::Context) -> bool {
+    store_mut(ctx, |store| std::mem::take(&mut store.follow))
+}
+
+/// The rail button's `aria-label`.
+fn rail_label(running: usize) -> String {
+    if running == 0 {
+        "Expand running games".to_owned()
+    } else {
+        format!("Expand running games, {running} running")
+    }
+}
+
+/// The rail button's `data-caption`.
+fn rail_caption(running: usize) -> String {
+    if running == 0 {
+        "Running games".to_owned()
+    } else {
+        format!("Running games · {running}")
+    }
+}
+
+/// The icon stack under the divider, ending at the rail's 12 px bottom padding.
+fn rail_scroll_rect(strip: Rect, divider_y: f32) -> Rect {
+    Rect::from_min_max(
+        egui::pos2(strip.left(), divider_y + 1.0),
+        egui::pos2(strip.right(), strip.bottom() - RAIL_PAD),
+    )
 }
 
 #[cfg(test)]
@@ -1335,7 +1417,7 @@ mod tests {
 
     use super::super::test_support::{self, App};
     use super::{
-        FlightTarget, LEAVE_SHIFT, POP_SCALE, RISE_LIFT, ROW_HEIGHT, ROW_STEP, flight_rect,
+        FlightTarget, LEAVE_SHIFT, POP_SCALE, RISE_LIFT, ROW_HEIGHT, ROW_STEP, Tokens, flight_rect,
         leave_style, pop_style, rise_style,
     };
     use crate::ui::motion::Leg;
@@ -1434,6 +1516,535 @@ mod tests {
         super::store(&harness.ctx, |store| {
             store.count.is_some_and(|count| count.bump.running(now))
         })
+    }
+
+    /// The last frame's shapes, flattened.
+    fn shapes(harness: &egui_kittest::Harness<'static, App>) -> Vec<egui::Shape> {
+        fn walk(shape: &egui::Shape, out: &mut Vec<egui::Shape>) {
+            match shape {
+                egui::Shape::Vec(list) => list.iter().for_each(|shape| walk(shape, out)),
+                other => out.push(other.clone()),
+            }
+        }
+        let mut out = Vec::new();
+        for clipped in &harness.output().shapes {
+            walk(&clipped.shape, &mut out);
+        }
+        out
+    }
+
+    /// Every painted text `text`: its galley's first section and where it was drawn.
+    fn texts(
+        harness: &egui_kittest::Harness<'static, App>,
+        text: &str,
+    ) -> Vec<(egui::TextFormat, egui::Rect)> {
+        shapes(harness)
+            .into_iter()
+            .filter_map(|shape| match shape {
+                egui::Shape::Text(shape) if shape.galley.job.text == text => Some((
+                    shape.galley.job.sections[0].format.clone(),
+                    egui::Rect::from_min_size(shape.pos, shape.galley.size()),
+                )),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn rects(harness: &egui_kittest::Harness<'static, App>) -> Vec<egui::epaint::RectShape> {
+        shapes(harness)
+            .into_iter()
+            .filter_map(|shape| match shape {
+                egui::Shape::Rect(rect) => Some(rect),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn tokens_of(harness: &egui_kittest::Harness<'static, App>) -> Tokens {
+        // The theme `ui::draw` applied: (dark, reduced motion).
+        let mode = harness
+            .ctx
+            .data(|data| data.get_temp::<(bool, bool)>(egui::Id::new("native-applied-theme")));
+        Tokens::new(mode.expect("the app applied a theme").0)
+    }
+
+    /// A `:focus-visible` ring: 2 px of `--fg`, 2 px outside `rect`, following its radius.
+    fn has_ring(harness: &egui_kittest::Harness<'static, App>, rect: egui::Rect) -> bool {
+        let fg = tokens_of(harness).fg;
+        rects(harness).iter().any(|shape| {
+            shape.stroke.width == 2.0
+                && shape.stroke.color == fg
+                && shape.stroke_kind == egui::StrokeKind::Outside
+                && (shape.rect.min - rect.expand(2.0).min).length() < 0.5
+                && (shape.rect.max - rect.expand(2.0).max).length() < 0.5
+        })
+    }
+
+    fn rail_button(harness: &egui_kittest::Harness<'static, App>, running: usize) -> egui::Rect {
+        harness
+            .get_by_role_and_label(
+                Role::Button,
+                &format!("Expand running games, {running} running"),
+            )
+            .rect()
+    }
+
+    // ---------- Audit 15: the drawer ----------
+
+    #[test]
+    fn running_emptied_is_true_on_the_frame_the_last_row_goes() {
+        let ctx = egui::Context::default();
+        let mut state = state_with_rows(1);
+        let frame = |state: &crate::state::AppState| {
+            let mut twice = (false, false);
+            let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+                twice = (
+                    super::running_emptied(ui.ctx(), state),
+                    super::running_emptied(ui.ctx(), state),
+                );
+            });
+            assert_eq!(twice.0, twice.1, "one answer per frame");
+            twice.0
+        };
+        assert!(!frame(&state));
+        state.rows.clear();
+        assert!(frame(&state));
+        assert!(!frame(&state));
+    }
+
+    #[test]
+    fn drawer_closes_when_last_game_stops() {
+        // `renderAll`: the last `done()` (after the 180 ms leave) runs
+        // `openPanel('run', false)`; focus goes to the search box.
+        let mut state = state_with_rows(1);
+        state.running_open = true;
+        let mut harness = motion_harness(state);
+        harness.run_steps(40);
+        harness.state_mut().state.rows.clear();
+        harness.step();
+        assert!(harness.state().state.running_open, "the row leaves first");
+        assert!(
+            harness.query_by_label("Nothing running").is_none(),
+            "no empty state under the leaving row"
+        );
+        harness.run_steps(30); // 0.5 s: past the 180 ms leave and the 200 ms slide
+        assert!(!harness.state().state.running_open);
+        assert!(
+            harness
+                .query_all_by_role(Role::TextInput)
+                .next()
+                .expect("the search box")
+                .is_focused()
+        );
+
+        let mut still_state = state_with_rows(1);
+        still_state.running_open = true;
+        still_state.prefs.reduce_motion = true;
+        let mut still = motion_harness(still_state);
+        still.run_steps(4);
+        still.state_mut().state.rows.clear();
+        still.step();
+        assert!(
+            !still.state().state.running_open,
+            "closed at once without motion"
+        );
+    }
+
+    #[test]
+    fn chevron_is_18px_with_hover_fg_and_r8_chip() {
+        let mut harness = open_harness(1);
+        let t = tokens_of(&harness);
+        let collapse = harness
+            .get_by_role_and_label(Role::Button, "Collapse running games")
+            .rect();
+        let (format, _) = texts(&harness, "›").pop().expect("the chevron");
+        assert_eq!(format.font_id.size, 18.0);
+        assert_eq!(format.color, t.text);
+
+        harness.hover_at(collapse.center());
+        harness.run_steps(2);
+        let (format, _) = texts(&harness, "›").pop().expect("the chevron");
+        assert_eq!(format.color, t.fg, "--hover-fg");
+        assert!(
+            rects(&harness).iter().any(|shape| shape.rect == collapse
+                && shape.fill == t.muted
+                && shape.corner_radius == egui::CornerRadius::same(super::R)),
+            "a --muted chip with --r corners"
+        );
+    }
+
+    #[test]
+    fn pulse_dot_uses_shared_pulse() {
+        // `.run .time::before { animation: pulse 1.6s }`, `pulse { 50% { opacity: .5 } }`.
+        use crate::ui::motion::pulse_at;
+        assert_eq!(pulse_at(0.0, super::TIMER_PULSE), 1.0);
+        assert!((pulse_at(0.8, super::TIMER_PULSE) - 0.5).abs() < 1e-4);
+        let low = (0..160)
+            .map(|step| pulse_at(f64::from(step) * 0.01, super::TIMER_PULSE))
+            .fold(1.0_f32, f32::min);
+        assert!(low >= 0.5 - 1e-4, "{low}");
+    }
+
+    #[test]
+    fn count_sits_8px_before_collapse() {
+        // `.running-head { padding: 0 12px 0 16px; gap: 8px }`, the count before the toggle.
+        let harness = open_harness(3);
+        let count = harness.get_by_role_and_label(Role::Label, "3").rect();
+        let collapse = harness
+            .get_by_role_and_label(Role::Button, "Collapse running games")
+            .rect();
+        assert!(
+            (count.right() - (collapse.left() - 8.0)).abs() < 0.5,
+            "{count:?} before {collapse:?}"
+        );
+    }
+
+    #[test]
+    fn empty_state_starts_40px_below_header() {
+        // `.run-list { padding: 8px }` + `.run-empty { padding-top: var(--s4) }`; the
+        // `strong` is a 21 px line with 4 px under it.
+        let harness = open_harness(0);
+        let collapse = harness
+            .get_by_role_and_label(Role::Button, "Collapse running games")
+            .rect();
+        let header_bottom = collapse.center().y + super::HEADER_HEIGHT / 2.0;
+        let title = harness
+            .get_by_role_and_label(Role::Label, "Nothing running")
+            .rect();
+        let body = harness
+            .get_by_role_and_label(Role::Label, "Games you start appear here with a timer.")
+            .rect();
+        assert!(
+            (title.top() - (header_bottom + 40.0)).abs() < 0.6,
+            "{title:?}"
+        );
+        assert!((title.height() - 21.0).abs() < 0.6, "{title:?}");
+        assert!(
+            (body.top() - (title.bottom() + 4.0)).abs() < 0.6,
+            "{body:?}"
+        );
+    }
+
+    #[test]
+    fn scrim_fades_on_its_own_200ms_leg() {
+        // `::before { transition: opacity var(--dur) var(--ease-out) }`, apart from the
+        // panel's slide.
+        let (slide, scrim) = super::opening_curves(0.1);
+        assert!(
+            scrim > 0.0 && scrim < 1.0 && slide < scrim,
+            "{slide} {scrim}"
+        );
+        let (slide, scrim) = super::opening_curves(super::DUR);
+        assert_eq!(scrim, 1.0);
+        assert!(slide < 1.0, "the slide runs on");
+        assert_eq!(super::opening_curves(super::DUR_SLOW), (1.0, 1.0));
+    }
+
+    #[test]
+    fn row_geometry_matches_css() {
+        // `.run { grid: 32px 1fr auto; gap: 12px; padding: 12px; border: 1px }` with the
+        // 21 px name over the 16.9 px time: 63.9 px tall.
+        let harness = open_harness(1);
+        let name = harness.state().state.rows[0].name.clone();
+        let row = drawer_row(&harness, &name);
+        let stop = harness
+            .get_by_role_and_label(Role::Button, &format!("Stop {name}"))
+            .rect();
+        let label = harness
+            .query_all_by_role_and_label(Role::Label, &name)
+            .max_by(|a, b| a.rect().left().total_cmp(&b.rect().left()))
+            .expect("the drawer name")
+            .rect();
+        let timer = harness
+            .query_all_by_role_and_label(Role::Label, "00:00:05")
+            .max_by(|a, b| a.rect().left().total_cmp(&b.rect().left()))
+            .expect("the drawer timer")
+            .rect();
+        assert_eq!(row.height(), ROW_HEIGHT);
+        assert!(
+            (label.center().y - row.top() - 23.5).abs() < 0.3,
+            "{label:?} in {row:?}"
+        );
+        assert!(
+            (timer.center().y - row.top() - 42.45).abs() < 0.3,
+            "{timer:?} in {row:?}"
+        );
+        assert!((stop.right() - (row.right() - 13.0)).abs() < 0.01);
+
+        let ctx = harness.ctx.clone();
+        let job = super::stop_job(&ctx, egui::Color32::WHITE);
+        let text = ctx.fonts_mut(|fonts| fonts.layout_job(job)).size().x;
+        assert!(
+            (stop.width() - (text + 26.0)).abs() < 0.01,
+            "auto width: {stop:?}"
+        );
+        let geom = super::row_geom(row, stop.width());
+        assert_eq!(geom.name.right(), stop.left() - 12.0, "the grid gap");
+    }
+
+    #[test]
+    fn stop_has_letter_spacing_and_press_offset() {
+        // `.btn { letter-spacing: 0.02em }`, `.btn:active { transform: translateY(1px) }`.
+        let mut harness = open_harness(1);
+        let name = harness.state().state.rows[0].name.clone();
+        let stop = harness
+            .get_by_role_and_label(Role::Button, &format!("Stop {name}"))
+            .rect();
+        let (format, rest) = texts(&harness, "Stop").pop().expect("the Stop label");
+        assert!((format.extra_letter_spacing - 0.26).abs() < 1e-4);
+        harness.hover_at(stop.center());
+        harness.event(egui::Event::PointerButton {
+            pos: stop.center(),
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        });
+        harness.run_steps(2);
+        let (_, pressed) = texts(&harness, "Stop").pop().expect("the Stop label");
+        assert!(
+            (pressed.top() - rest.top() - 1.0).abs() < 0.01,
+            "{pressed:?} vs {rest:?}"
+        );
+    }
+
+    #[test]
+    fn rows_ring_only_on_keyboard_focus() {
+        // `<li class="run">` has no tabindex: a click selects it, Tab passes it by, and it
+        // never draws a ring. Its Stop button rings only for keyboard focus.
+        let mut harness = open_harness(1);
+        let name = harness.state().state.rows[0].name.clone();
+        let row = drawer_row(&harness, &name);
+        harness
+            .query_all_by_role_and_label(Role::Button, &name)
+            .max_by(|a, b| a.rect().left().total_cmp(&b.rect().left()))
+            .expect("the drawer row")
+            .click();
+        harness.run_steps(2);
+        assert!(!has_ring(&harness, row) && !has_ring(&harness, row.shrink(3.0)));
+
+        let stop_label = format!("Stop {name}");
+        let stop = harness
+            .get_by_role_and_label(Role::Button, &stop_label)
+            .rect();
+        harness
+            .get_by_role_and_label(Role::Button, &stop_label)
+            .click();
+        harness.run_steps(2);
+        assert!(!has_ring(&harness, stop), "a pointer press shows no ring");
+
+        let mut harness = open_harness(1);
+        harness
+            .get_by_role_and_label(Role::Button, "Collapse running games")
+            .focus();
+        harness.run_steps(2);
+        harness.key_press(Key::Tab);
+        harness.run_steps(2);
+        assert!(
+            harness
+                .get_by_role_and_label(Role::Button, &stop_label)
+                .is_focused(),
+            "Tab goes from the toggle straight to Stop"
+        );
+        assert!(has_ring(&harness, stop));
+    }
+
+    #[test]
+    fn escape_during_close_is_ignored() {
+        let mut state = state_with_rows(1);
+        state.running_open = true;
+        let mut harness = motion_harness(state);
+        harness.run_steps(40);
+        let close_at = |harness: &egui_kittest::Harness<'static, App>| {
+            harness
+                .ctx
+                .data(|data| data.get_temp::<f64>(egui::Id::new("running-drawer-close-at")))
+        };
+        harness.key_press(Key::Escape);
+        harness.step();
+        let first = close_at(&harness).expect("closing");
+        harness.run_steps(4);
+        harness.key_press(Key::Escape);
+        harness.step();
+        assert_eq!(
+            close_at(&harness),
+            Some(first),
+            "the slide is not restarted"
+        );
+    }
+
+    // ---------- Audit 16: the rail ----------
+
+    #[test]
+    fn rail_divider_spans_44px() {
+        let mut harness = test_support::harness_for(state_with_rows(1), egui::vec2(400.0, 640.0));
+        harness.run_steps(3);
+        let button = rail_button(&harness, 1);
+        let y = button.bottom() + 8.0;
+        let divider = shapes(&harness).into_iter().find_map(|shape| match shape {
+            egui::Shape::LineSegment { points, .. }
+                if (points[0].y - y).abs() < 0.6 && (points[1].y - y).abs() < 0.6 =>
+            {
+                Some(points)
+            }
+            _ => None,
+        });
+        let [a, b] = divider.expect("the divider under the rail button");
+        assert_eq!((a.x, b.x), (button.left(), button.right()));
+    }
+
+    #[test]
+    fn selected_rail_icon_has_only_the_box_shadow_ring() {
+        // `box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--fg)`, no border.
+        let mut harness = test_support::harness_for(state_with_rows(1), egui::vec2(400.0, 640.0));
+        harness.run_steps(3);
+        let t = tokens_of(&harness);
+        let id = harness.state().state.rows[0].game_id.clone();
+        let art = super::store(&harness.ctx, |store| store.rail_rects.get(&id).copied())
+            .expect("the rail icon");
+        let rects = rects(&harness);
+        assert!(
+            rects
+                .iter()
+                .any(|s| s.rect == art.expand(4.0) && s.fill == t.fg)
+        );
+        assert!(
+            rects
+                .iter()
+                .any(|s| s.rect == art.expand(2.0) && s.fill == t.surface)
+        );
+        // A letter tile has its own `.tile` border, painted with its fill; nothing
+        // frames the art on top.
+        assert!(
+            !rects.iter().any(|s| s.rect == art
+                && s.fill == egui::Color32::TRANSPARENT
+                && s.stroke.width > 0.0),
+            "no 1 px frame over the art"
+        );
+    }
+
+    #[test]
+    fn rail_button_hover_is_r8_with_hover_fg_icon() {
+        let mut harness = test_support::harness_for(state_with_rows(1), egui::vec2(400.0, 640.0));
+        harness.run_steps(3);
+        let t = tokens_of(&harness);
+        let button = rail_button(&harness, 1);
+        harness.hover_at(button.center());
+        harness.run_steps(2);
+        assert!(rects(&harness).iter().any(|s| s.rect == button
+            && s.fill == t.muted
+            && s.corner_radius == egui::CornerRadius::same(super::R)));
+        let fg_ink = shapes(&harness).iter().any(|shape| match shape {
+            egui::Shape::LineSegment { points, stroke } => {
+                stroke.color == t.fg && button.contains(points[0])
+            }
+            egui::Shape::Path(path) => {
+                path.stroke.color == egui::epaint::ColorMode::Solid(t.fg)
+                    && path.points.iter().all(|p| button.contains(*p))
+            }
+            _ => false,
+        });
+        assert!(fg_ink, "the icon brightens to --hover-fg");
+    }
+
+    #[test]
+    fn rail_rings_sit_2px_out_for_keyboard_focus_only() {
+        // `:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px }`.
+        let mut harness = test_support::harness_for(state_with_rows(1), egui::vec2(400.0, 640.0));
+        harness.run_steps(3);
+        let button = rail_button(&harness, 1);
+        harness
+            .get_by_role_and_label(Role::Button, "Expand running games, 1 running")
+            .focus();
+        harness.run_steps(2);
+        assert!(has_ring(&harness, button));
+
+        let name = harness.state().state.rows[0].name.clone();
+        let icon = harness
+            .get_by_role_and_label(Role::Button, &format!("Show {name}"))
+            .rect();
+        harness
+            .get_by_role_and_label(Role::Button, &format!("Show {name}"))
+            .click();
+        harness.run_steps(2);
+        assert!(!has_ring(&harness, icon), "a click shows no ring");
+    }
+
+    #[test]
+    fn rail_icon_stack_stops_12px_above_the_strip_bottom() {
+        let strip = egui::Rect::from_min_size(egui::pos2(352.0, 45.0), egui::vec2(48.0, 551.0));
+        let scroll = super::rail_scroll_rect(strip, 109.0);
+        assert_eq!(scroll.bottom(), strip.bottom() - 12.0);
+        assert_eq!(scroll.top(), 110.0);
+    }
+
+    #[test]
+    fn rail_button_names_and_captions_the_count() {
+        assert_eq!(super::rail_label(2), "Expand running games, 2 running");
+        assert_eq!(super::rail_label(0), "Expand running games");
+        assert_eq!(super::rail_caption(2), "Running games · 2");
+        assert_eq!(super::rail_caption(0), "Running games");
+
+        // While the strip leaves with nothing running, the divider is gone too.
+        let mut harness = motion_harness(state_with_rows(1));
+        harness.run_steps(30);
+        harness.state_mut().state.rows.clear();
+        harness.step();
+        let button = harness
+            .get_by_role_and_label(Role::Button, "Expand running games")
+            .rect();
+        let y = button.bottom() + 8.0;
+        assert!(!shapes(&harness).iter().any(|shape| matches!(
+            shape,
+            egui::Shape::LineSegment { points, .. } if (points[0].y - y).abs() < 0.6
+        )));
+    }
+
+    #[test]
+    fn rail_icon_caption_shows_for_keyboard_focus() {
+        let mut harness = test_support::harness_for(state_with_rows(1), egui::vec2(400.0, 640.0));
+        harness.run_steps(3);
+        let name = harness.state().state.rows[0].name.clone();
+        let before = harness.query_all_by_label(&name).count();
+        harness
+            .get_by_role_and_label(Role::Button, &format!("Show {name}"))
+            .focus();
+        harness.run_steps(3);
+        assert_eq!(harness.query_all_by_label(&name).count(), before + 1);
+    }
+
+    #[test]
+    fn clicking_the_selected_rail_icon_scrolls_its_row_into_view() {
+        // `select(g, true)` scrolls even when the selection does not change.
+        let mut state = state_with_rows(1);
+        state.selected_game = Some(state.rows[0].game_id.clone());
+        let name = state.rows[0].name.clone();
+        let mut harness = motion_harness(state);
+        harness.run_steps(10);
+        let in_list = |harness: &egui_kittest::Harness<'static, App>| {
+            harness
+                .query_all_by_role_and_label(Role::Button, &name)
+                .any(|node| node.rect().left() < 100.0)
+        };
+        assert!(in_list(&harness));
+        harness.hover_at(egui::pos2(150.0, 320.0));
+        for (phase, delta) in [
+            (egui::TouchPhase::Start, 0.0),
+            (egui::TouchPhase::Move, -3000.0),
+        ] {
+            harness.event(egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(0.0, delta),
+                phase,
+                modifiers: egui::Modifiers::NONE,
+            });
+        }
+        harness.run_steps(10);
+        assert!(!in_list(&harness), "scrolled away from the selected row");
+        harness
+            .get_by_role_and_label(Role::Button, &format!("Show {name}"))
+            .click();
+        harness.run_steps(10);
+        assert!(in_list(&harness), "the row is back in view");
     }
 
     #[test]
@@ -1577,7 +2188,7 @@ mod tests {
     fn rail_icon_pops_in_when_a_game_starts() {
         let mut harness = motion_harness(state_with_rows(0));
         harness.run_steps(12);
-        assert!(harness.query_by_label("Running games").is_none());
+        assert!(harness.query_by_label("Expand running games").is_none());
 
         let row = extra_row(&harness.state().state, 0);
         let id = row.game_id.clone();
@@ -1731,7 +2342,7 @@ mod tests {
         );
         assert_eq!(rail_column(&harness), 0.0);
         assert!(
-            harness.query_by_label("Running games").is_none(),
+            harness.query_by_label("Expand running games").is_none(),
             "the strip reserves no column and paints nothing once it is gone"
         );
         assert!(!harness.ctx.has_requested_repaint());
@@ -1904,7 +2515,9 @@ mod tests {
     fn opening_from_rail_focuses_collapse_button() {
         let mut harness = test_support::harness_for(state_with_rows(1), egui::vec2(400.0, 640.0));
         harness.run_steps(3);
-        harness.get_by_label("Running games").click();
+        harness
+            .get_by_label("Expand running games, 1 running")
+            .click();
         harness.run_steps(3);
 
         assert!(
@@ -1924,7 +2537,11 @@ mod tests {
         harness.key_press(Key::Escape);
         harness.run_steps(3);
 
-        assert!(harness.get_by_label("Running games").is_focused());
+        assert!(
+            harness
+                .get_by_label("Expand running games, 1 running")
+                .is_focused()
+        );
     }
 
     #[test]
@@ -1951,18 +2568,22 @@ mod tests {
         ]);
         harness.run_steps(3);
 
-        assert!(harness.get_by_label("Running games").is_focused());
+        assert!(
+            harness
+                .get_by_label("Expand running games, 1 running")
+                .is_focused()
+        );
     }
 
     #[test]
     fn rail_hidden_without_running_games() {
         let mut empty = test_support::harness_for(state_with_rows(0), egui::vec2(400.0, 640.0));
         empty.run_steps(3);
-        assert!(empty.query_by_label("Running games").is_none());
+        assert!(empty.query_by_label("Expand running games").is_none());
 
         let mut running = test_support::harness_for(state_with_rows(1), egui::vec2(400.0, 640.0));
         running.run_steps(3);
-        running.get_by_role_and_label(Role::Button, "Running games");
+        running.get_by_role_and_label(Role::Button, "Expand running games, 1 running");
     }
 
     #[test]

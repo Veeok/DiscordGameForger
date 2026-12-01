@@ -260,7 +260,7 @@ function Capture-Parity([string]$theme) {
     # The next two states show no toast; it lives 2.2 s (state::NOTICE_TTL).
     Start-Sleep -Seconds 3
     # p4: the running drawer, opened from the rail.
-    if (-not (Invoke-ByName 'Running games')) { throw 'no control named Running games is reachable through UI Automation' }
+    if (-not (Invoke-ByName 'Expand running games, 1 running')) { throw 'no control named Expand running games, 1 running is reachable through UI Automation' }
     Shot 'p4-running-drawer.png'
     # p5: drawer closed again, Activity expanded.
     Send '{ESC}'
@@ -319,7 +319,7 @@ try {
       Sample 'one_spoof_running' 10
       Send '^k'; Send 'counter-strike'; Send '{DOWN}'; Send '{ENTER}'
       Shot '07-two-running.png'
-      if (-not (Invoke-ByName 'Running games')) { throw 'Running rail not accessible' }
+      if (-not (Invoke-ByName 'Expand running games, 2 running')) { throw 'Running rail not accessible' }
       Shot '08-drawer.png'
       Send '{ESC}'
       if (-not (Invoke-ByName 'Settings')) { throw 'Settings not accessible' }

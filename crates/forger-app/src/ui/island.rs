@@ -182,26 +182,6 @@ impl QuestFill {
     }
 }
 
-/// `:focus-visible`, the way a browser decides it: a key press arms the focus rings,
-/// a pointer press disarms them, and the last of the two is remembered.
-fn focus_visible(ctx: &egui::Context) -> bool {
-    let id = Id::new("island-focus-visible");
-    let latest = ctx.input(|input| {
-        input.events.iter().rev().find_map(|event| match event {
-            egui::Event::Key { pressed: true, .. } => Some(true),
-            egui::Event::PointerButton { pressed: true, .. } => Some(false),
-            _ => None,
-        })
-    });
-    match latest {
-        Some(visible) => {
-            ctx.data_mut(|data| data.insert_temp(id, visible));
-            visible
-        }
-        None => ctx.data(|data| data.get_temp(id)).unwrap_or(true),
-    }
-}
-
 /// `.goal-picker` padding (`0 8px 0 12px`), clock or label, 4 px gap, 12 px chevron.
 const PICKER_PAD_LEFT: f32 = 12.0;
 const PICKER_PAD_RIGHT: f32 = 8.0;
@@ -833,7 +813,7 @@ fn count_chip(ui: &mut egui::Ui, text: &str, width: f32, t: Tokens, ghost: bool)
         galley.clone(),
         ink.gamma_multiply(opacity),
     );
-    if response.has_focus() && focus_visible(ui.ctx()) {
+    if response.has_focus() && widgets::focus_visible(ui.ctx()) {
         painter.rect_stroke(
             rect.expand(2.0),
             tokens::R + 2,
@@ -876,7 +856,7 @@ fn goal_button(
         goal_picker_idle_fill(t)
     };
     ui.painter().rect_filled(rect, tokens::R, fill);
-    if response.has_focus() && focus_visible(ui.ctx()) {
+    if response.has_focus() && widgets::focus_visible(ui.ctx()) {
         ui.painter().rect_stroke(
             rect.expand(2.0),
             tokens::R + 2,
@@ -1073,7 +1053,7 @@ fn show_goal_menu(
             ui.set_min_width(GOAL_MENU_WIDTH - 8.0);
             // Options sit flush: 40 px rows and the 9 px separator, no gaps between.
             ui.spacing_mut().item_spacing = Vec2::ZERO;
-            let keyboard = focus_visible(ui.ctx());
+            let keyboard = widgets::focus_visible(ui.ctx());
             let fade = if animate { tokens::DUR_FAST } else { 0.0 };
             let items = goal_items(minutes);
             let option_count = items
@@ -1395,7 +1375,10 @@ fn play_button(
             mix(tokens::PRIMARY, tokens::PRIMARY_HOVER, tint)
         },
     );
-    if let Some(ring) = play_focus_ring(rect, response.has_focus() && focus_visible(ui.ctx())) {
+    if let Some(ring) = play_focus_ring(
+        rect,
+        response.has_focus() && widgets::focus_visible(ui.ctx()),
+    ) {
         ui.painter()
             .circle_stroke(rect.center(), ring.radius, ring.stroke);
     }
@@ -1708,7 +1691,7 @@ mod tests {
                     events,
                     ..Default::default()
                 },
-                |ui| visible = focus_visible(ui.ctx()),
+                |ui| visible = widgets::focus_visible(ui.ctx()),
             );
             visible
         };

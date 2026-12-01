@@ -65,6 +65,17 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState, logs: &mut LogView, scroll_
         // The rail owns its column, so it also paints the strip out when the last
         // game stops; called every frame, it reserves nothing once it is gone.
         drawer::rail(ui, state, t);
+        // A rail icon or drawer row brings its game's row into view, even when the
+        // selection did not change (`select(g, true)`).
+        let follow = if drawer::take_follow(ui.ctx()) {
+            state
+                .filtered
+                .iter()
+                .position(|&index| state.game_id(index) == state.selected_game.as_deref())
+        } else {
+            None
+        };
+        let scroll_to = scroll_to.or(follow);
         egui::CentralPanel::default()
             // The list runs down to the status bar, under the island (`.list` has no
             // bottom inset; the island sits `bottom: var(--s2)` above the pane edge).
