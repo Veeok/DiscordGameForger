@@ -603,7 +603,7 @@ fn paint_eq(ui: &mut egui::Ui, t: Tokens) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), Sense::hover());
     let animate = ui.style().animation_time > 0.0;
     let seconds = if animate {
-        ui.ctx().request_repaint_after(Duration::from_millis(16));
+        ui.ctx().request_repaint_after(super::motion::AMBIENT_FRAME);
         ui.input(|input| input.time)
     } else {
         0.45

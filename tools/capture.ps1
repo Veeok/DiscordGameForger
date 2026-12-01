@@ -293,6 +293,8 @@ try {
   # A cold cache makes the first screenshot show the loading state (C37).
   Remove-Item -Recurse -Force (Join-Path $exeDir 'cache') -ErrorAction SilentlyContinue
   Remove-Item -Force $log -ErrorAction SilentlyContinue
+  # Saved goals and window size from an earlier run would change the flow's controls.
+  Remove-Item -Force (Join-Path $exeDir 'preferences.json') -ErrorAction SilentlyContinue
   }
   $sw = [Diagnostics.Stopwatch]::StartNew()
   Start-App

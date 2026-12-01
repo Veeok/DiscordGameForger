@@ -1108,7 +1108,7 @@ fn drawer_contents(
                     let pulse = if !animated {
                         1.0
                     } else {
-                        ctx.request_repaint_after(std::time::Duration::from_millis(16));
+                        ctx.request_repaint_after(super::motion::AMBIENT_FRAME);
                         ctx.input(|input| {
                             0.65 + 0.35 * (input.time * std::f64::consts::TAU / 1.6).cos() as f32
                         })

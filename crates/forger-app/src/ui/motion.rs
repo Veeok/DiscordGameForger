@@ -26,6 +26,11 @@ const SEGMENTS: usize = 96;
 /// How long a recorded origin stays usable: the flip is noticed on the next frame.
 const ORIGIN_TTL: f64 = 0.5;
 
+/// Repaint interval of the looping ambient animations (the island's eq bars, the
+/// running timer's pulsing dot). They run for as long as a game plays and move
+/// under a pixel per frame at 20 fps, so 60 fps would only burn CPU.
+pub(super) const AMBIENT_FRAME: std::time::Duration = std::time::Duration::from_millis(50);
+
 // ---------- CSS transitions ----------
 //
 // One leg of a `transition` or an `@keyframes` run, kept in `ctx` temp data
