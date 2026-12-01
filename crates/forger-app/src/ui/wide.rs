@@ -107,6 +107,30 @@ fn reset_widths(state: &mut AppState) {
     });
 }
 
+fn displayed_widths(
+    total: f32,
+    saved: [f32; 2],
+    library_open: bool,
+    running_open: bool,
+) -> [f32; 2] {
+    let other_library = if running_open { saved[1] } else { RAIL_WIDTH };
+    let other_running = if library_open { saved[0] } else { RAIL_WIDTH };
+    let cap_library = (total - 320.0 - other_library).clamp(150.0, MAX_PANE);
+    let cap_running = (total - 320.0 - other_running).clamp(150.0, MAX_PANE);
+    [
+        if library_open {
+            saved[0].min(cap_library)
+        } else {
+            RAIL_WIDTH
+        },
+        if running_open {
+            saved[1].min(cap_running)
+        } else {
+            RAIL_WIDTH
+        },
+    ]
+}
+
 pub(crate) fn show(
     ui: &mut egui::Ui,
     state: &mut AppState,
@@ -133,16 +157,12 @@ pub(crate) fn show(
         .frame(Frame::new().fill(t.bg))
         .show(ui, |ui| {
             let body = ui.max_rect();
-            let library_width = if panels.library_open {
-                state.prefs.panel_widths[0].clamp(MIN_PANE, MAX_PANE)
-            } else {
-                RAIL_WIDTH
-            };
-            let running_width = if panels.running_open {
-                state.prefs.panel_widths[1].clamp(MIN_PANE, MAX_PANE)
-            } else {
-                RAIL_WIDTH
-            };
+            let [library_width, running_width] = displayed_widths(
+                body.width(),
+                state.prefs.panel_widths,
+                panels.library_open,
+                panels.running_open,
+            );
             let library = Rect::from_min_max(
                 body.min,
                 egui::pos2(body.left() + library_width, body.bottom()),
@@ -176,7 +196,10 @@ pub(crate) fn show(
                 let island_width = 400.0_f32.min((center.width() - 48.0).max(0.0));
                 let island_bounds = Rect::from_min_max(
                     egui::pos2(center.center().x - island_width / 2.0, center.top()),
-                    egui::pos2(center.center().x + island_width / 2.0, center.bottom() + 8.0),
+                    egui::pos2(
+                        center.center().x + island_width / 2.0,
+                        center.bottom() + 8.0,
+                    ),
                 );
                 island::show(ui, state, island_bounds, t);
             }
@@ -207,7 +230,11 @@ pub(crate) fn show(
 
 fn pane_background(ui: &egui::Ui, rect: Rect, t: Tokens, right_border: bool) {
     ui.painter().rect_filled(rect, 0, t.surface);
-    let x = if right_border { rect.right() } else { rect.left() };
+    let x = if right_border {
+        rect.right()
+    } else {
+        rect.left()
+    };
     ui.painter().line_segment(
         [egui::pos2(x, rect.top()), egui::pos2(x, rect.bottom())],
         Stroke::new(1.0, t.border),
@@ -258,7 +285,11 @@ fn panel_rail(
         egui::pos2(rect.center().x, rect.top() + 34.0),
         egui::vec2(44.0, 44.0),
     );
-    let response = ui.interact(button_rect, Id::new(("wide-rail", panel as u8)), Sense::click());
+    let response = ui.interact(
+        button_rect,
+        Id::new(("wide-rail", panel as u8)),
+        Sense::click(),
+    );
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, label));
     if response.hovered() {
         ui.painter().rect_filled(button_rect, tokens::R_SM, t.hover);
@@ -402,7 +433,7 @@ fn running_pane(
                     WidgetInfo::selected(
                         WidgetType::Button,
                         true,
-                        state.selected_game.as_deref() == Some(row.game_id.as_str()),
+                        state.selected_running.as_deref() == Some(row.game_id.as_str()),
                         &row.name,
                     )
                 });
@@ -410,10 +441,7 @@ fn running_pane(
                     row_rect,
                     tokens::R,
                     t.bg,
-                    Stroke::new(
-                        1.0,
-                        if response.hovered() { t.text } else { t.border },
-                    ),
+                    Stroke::new(1.0, if response.hovered() { t.text } else { t.border }),
                     StrokeKind::Inside,
                 );
                 if response.has_focus() {
@@ -434,16 +462,16 @@ fn running_pane(
                     Sense::click(),
                 );
                 stop_button.widget_info(|| {
-                    WidgetInfo::labeled(
-                        WidgetType::Button,
-                        true,
-                        format!("Stop {}", row.name),
-                    )
+                    WidgetInfo::labeled(WidgetType::Button, true, format!("Stop {}", row.name))
                 });
                 ui.painter().rect(
                     stop_rect,
                     tokens::R,
-                    if stop_button.hovered() { t.muted } else { t.surface },
+                    if stop_button.hovered() {
+                        t.muted
+                    } else {
+                        t.surface
+                    },
                     Stroke::new(1.0, t.border),
                     StrokeKind::Inside,
                 );
@@ -459,12 +487,23 @@ fn running_pane(
                 }
                 let text_left = art.right() + 12.0;
                 let text_right = stop_rect.left() - 8.0;
-                ui.painter().text(
-                    egui::pos2(text_left, row_rect.top() + 21.0),
-                    Align2::LEFT_CENTER,
-                    &row.name,
-                    tokens::font(ui.ctx(), 14.0, Weight::Medium),
-                    t.fg,
+                let name_rect = Rect::from_min_max(
+                    egui::pos2(text_left, row_rect.top() + 8.0),
+                    egui::pos2(text_right, row_rect.top() + 33.0),
+                );
+                let mut name_ui = ui.new_child(
+                    egui::UiBuilder::new()
+                        .max_rect(name_rect)
+                        .layout(Layout::left_to_right(Align::Center)),
+                );
+                name_ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(&row.name)
+                            .font(tokens::font(ui.ctx(), 14.0, Weight::Medium))
+                            .color(t.fg),
+                    )
+                    .truncate()
+                    .selectable(false),
                 );
                 ui.painter().circle_filled(
                     egui::pos2(text_left + 3.0, row_rect.top() + 44.0),
@@ -497,7 +536,11 @@ fn running_pane(
             }
         });
     if let Some(id) = selected {
-        state.selected_game = Some(id.clone());
+        if let Some(index) = state.catalog.as_ref().and_then(|catalog| {
+            (0..catalog.len()).find(|&index| catalog.get(index).is_some_and(|game| game.id == id))
+        }) {
+            state.select_game(index);
+        }
         state.selected_running = Some(id);
     }
     if let Some(id) = stop {
@@ -546,7 +589,12 @@ fn gutter(
             .data(|data| data.get_temp::<f32>(response.id.with("base")))
             .unwrap_or(value);
         let sign = if panel == Panel::Library { 1.0 } else { -1.0 };
-        apply_resize(panel, resized_width(base, sign * response.drag_delta().x), panels, state);
+        apply_resize(
+            panel,
+            resized_width(base, sign * response.drag_delta().x),
+            panels,
+            state,
+        );
     }
     if response.has_focus() {
         if ui.input(|input| input.key_pressed(Key::Enter)) {
@@ -554,8 +602,12 @@ fn gutter(
         }
         for key in [Key::ArrowLeft, Key::ArrowRight] {
             if ui.input(|input| input.key_pressed(key))
-                && let Some(resize) =
-                    keyboard_resize(state.prefs.panel_widths[index], panels.is_open(panel), panel, key)
+                && let Some(resize) = keyboard_resize(
+                    state.prefs.panel_widths[index],
+                    panels.is_open(panel),
+                    panel,
+                    key,
+                )
             {
                 apply_resize(panel, resize, panels, state);
             }
@@ -564,7 +616,10 @@ fn gutter(
     if response.hovered() || response.has_focus() || response.dragged() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
         ui.painter().rect_filled(
-            Rect::from_center_size(rect.center(), egui::vec2(if response.has_focus() { 2.0 } else { 1.0 }, rect.height())),
+            Rect::from_center_size(
+                rect.center(),
+                egui::vec2(if response.has_focus() { 2.0 } else { 1.0 }, rect.height()),
+            ),
             0,
             t.fg.gamma_multiply(if response.has_focus() { 1.0 } else { 0.5 }),
         );
@@ -588,9 +643,7 @@ fn reset_button(ui: &mut egui::Ui, state: &mut AppState, t: Tokens) {
         egui::vec2(28.0, 24.0),
     );
     let response = ui.interact(rect, Id::new("reset-panel-widths"), Sense::click());
-    response.widget_info(|| {
-        WidgetInfo::labeled(WidgetType::Button, true, "Reset panel widths")
-    });
+    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, "Reset panel widths"));
     if response.hovered() {
         ui.painter().rect_filled(rect, tokens::R_SM, t.muted);
     }
@@ -598,15 +651,12 @@ fn reset_button(ui: &mut egui::Ui, state: &mut AppState, t: Tokens) {
         focus_ring(ui, rect, t);
     }
     let icon = rect.shrink2(egui::vec2(6.0, 5.0));
-    ui.painter().rect_stroke(
-        icon,
-        2,
-        Stroke::new(1.4, t.text),
-        StrokeKind::Inside,
-    );
+    ui.painter()
+        .rect_stroke(icon, 2, Stroke::new(1.4, t.text), StrokeKind::Inside);
     for ratio in [1.0 / 3.0, 2.0 / 3.0] {
         let x = egui::lerp(icon.left()..=icon.right(), ratio);
-        ui.painter().vline(x, icon.y_range(), Stroke::new(1.4, t.text));
+        ui.painter()
+            .vline(x, icon.y_range(), Stroke::new(1.4, t.text));
     }
     caption::attach(&response, "Reset panel widths");
     if response.clicked() {
@@ -631,12 +681,8 @@ fn paint_library_icon(ui: &egui::Ui, rect: Rect, color: egui::Color32) {
                 rect.min + egui::vec2(column as f32 * (size + 2.0), row as f32 * (size + 2.0)),
                 Vec2::splat(size),
             );
-            ui.painter().rect_stroke(
-                tile,
-                1,
-                Stroke::new(1.4, color),
-                StrokeKind::Inside,
-            );
+            ui.painter()
+                .rect_stroke(tile, 1, Stroke::new(1.4, color), StrokeKind::Inside);
         }
     }
 }
@@ -652,7 +698,11 @@ fn detail_pane(ui: &mut egui::Ui, rect: Rect, state: &mut AppState, t: Tokens) {
         blank_detail(&mut child, rect, state.loading, t);
         return;
     };
-    let Some(game) = state.catalog.as_ref().and_then(|catalog| catalog.get(index)) else {
+    let Some(game) = state
+        .catalog
+        .as_ref()
+        .and_then(|catalog| catalog.get(index))
+    else {
         return;
     };
     let game_id = game.id.clone();
@@ -679,10 +729,8 @@ fn detail_pane(ui: &mut egui::Ui, rect: Rect, state: &mut AppState, t: Tokens) {
                 Stroke::new(1.0, t.border),
                 StrokeKind::Inside,
             );
-            let text_rect = Rect::from_min_max(
-                egui::pos2(art.right() + 16.0, header.top()),
-                header.max,
-            );
+            let text_rect =
+                Rect::from_min_max(egui::pos2(art.right() + 16.0, header.top()), header.max);
             let mut text_ui = ui.new_child(
                 egui::UiBuilder::new()
                     .max_rect(text_rect)
@@ -819,12 +867,8 @@ fn blank_detail(ui: &mut egui::Ui, rect: Rect, loading: bool, t: Tokens) {
         ] {
             ui.horizontal(|ui| {
                 let (circle, _) = ui.allocate_exact_size(egui::vec2(24.0, 24.0), Sense::hover());
-                ui.painter().circle(
-                    circle.center(),
-                    12.0,
-                    t.surface,
-                    Stroke::new(1.0, t.border),
-                );
+                ui.painter()
+                    .circle(circle.center(), 12.0, t.surface, Stroke::new(1.0, t.border));
                 ui.painter().text(
                     circle.center(),
                     Align2::CENTER_CENTER,
@@ -847,14 +891,13 @@ fn blank_detail(ui: &mut egui::Ui, rect: Rect, loading: bool, t: Tokens) {
 }
 
 fn file_row(ui: &mut egui::Ui, executable: &str, details: &str, t: Tokens) {
-    let rejected = details.lines().any(|line| {
-        line.contains(executable) && line.contains("(rejected:")
-    });
-    let chosen = details.lines().any(|line| {
-        line.contains(executable) && line.contains("(launching)")
-    });
-    let (rect, _) =
-        ui.allocate_exact_size(egui::vec2(ui.available_width(), 42.0), Sense::hover());
+    let rejected = details
+        .lines()
+        .any(|line| line.contains(executable) && line.contains("(rejected:"));
+    let chosen = details
+        .lines()
+        .any(|line| line.contains(executable) && line.contains("(launching)"));
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 42.0), Sense::hover());
     let badge = if chosen {
         "Will use"
     } else if rejected {
@@ -913,7 +956,7 @@ mod tests {
     use crate::prefs::Prefs;
     use crate::state::{AppDirs, AppState};
     use crate::ui::test_support;
-    use eframe::egui::{accesskit::Role, Key};
+    use eframe::egui::{Key, accesskit::Role};
     use egui_kittest::kittest::Queryable;
 
     #[test]
@@ -931,6 +974,18 @@ mod tests {
         panels.open(Panel::Library, false);
         assert!(!panels.library_open);
         assert!(panels.running_open);
+    }
+
+    #[test]
+    fn layout_caps_open_panes_to_keep_the_detail_area_usable() {
+        assert_eq!(
+            displayed_widths(900.0, [440.0, 440.0], true, true),
+            [150.0, 150.0]
+        );
+        assert_eq!(
+            displayed_widths(1280.0, [300.0, 256.0], true, true),
+            [300.0, 256.0]
+        );
     }
 
     #[test]
