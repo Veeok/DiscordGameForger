@@ -29,10 +29,9 @@
   - Stage files by name, never `git add -A` on `crates`.
   - Never rewrite history; never touch `master`.
   - The ledger records the commit range per task.
-- Context7 for library help (owner, 2026-12-01). Use the HTTP API, since the MCP server isn't connected:
-  - `https://context7.com/api/v1/search?query=<lib>`, then `https://context7.com/api/v1/<id>?topic=<topic>&tokens=<n>`.
-  - IDs: `/emilk/egui`, `/websites/rs_egui_egui`, `/websites/rs_eframe_eframe`, `/websites/rs_egui_kittest_0_33_1`.
-  - Context7 tracks newer egui, so confirm every API against the pinned 0.35 source in `%USERPROFILE%\.cargo\registry\src\*\egui-0.35.0` before using it.
+- Context7 for library help (owner, 2026-12-01). The MCP server is connected globally (`context7`, https://mcp.context7.com/mcp):
+  - Call `tools.context7["query-docs"]({ libraryId: "/emilk/egui", query, language: "Rust", version: "0.35.0" })`. Other IDs: `/websites/rs_eframe_eframe`, `/websites/rs_egui_kittest_0_33_1`; find more with `resolve-library-id`.
+  - Context7 has no 0.35 index and serves 0.36, so confirm every API against the pinned source in `%USERPROFILE%\.cargo\registry\src\*\egui-0.35.0` before using it.
 
 ## Review Focus
 
