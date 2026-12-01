@@ -19,8 +19,6 @@ use forger_core::update::UpdateStatus;
 use log::{error, info, warn};
 
 pub const DETAILS_PLACEHOLDER: &str = "Make a selection on the left to display details.";
-pub const NO_MATCH_PREFIX: &str = "No games match";
-pub const NOTHING_RUNNING: &str = "Nothing running — pick a game and press Start.";
 pub const LOADING_TEXT: &str = "Loading Discord's game list…";
 pub const NO_VALID_PATH_TITLE: &str = "No Valid Game Path";
 pub const NO_VALID_PATH_TEXT: &str = "No valid game paths were detected.\n\nPlease open a Github issue if this is unexpected.\nOpen Github issues page?";
@@ -58,16 +56,6 @@ pub struct Notice {
     pub at: Instant,
 }
 
-/// The lower half of the window shows one of these.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum Tab {
-    /// Executable paths of the selected game.
-    #[default]
-    Details,
-    /// The log ring buffer.
-    Log,
-}
-
 /// Results of the background startup work; each thread sends its own message.
 pub enum StartupMsg {
     Version(Result<UpdateStatus, String>),
@@ -97,8 +85,6 @@ pub struct AppState {
     pub rows: Vec<Row>,
     /// Id of the selected running row, never an index (C01).
     pub selected_running: Option<String>,
-    pub auto_stop: bool,
-    pub tab: Tab,
     /// Latest version when it is newer than this build.
     pub update_available: Option<String>,
     pub notice: Option<Notice>,
@@ -137,8 +123,6 @@ impl AppState {
             details: DETAILS_PLACEHOLDER.to_owned(),
             rows: Vec::new(),
             selected_running: None,
-            auto_stop: false,
-            tab: Tab::default(),
             update_available: None,
             notice: None,
             no_valid_path_dialog: false,
@@ -365,19 +349,6 @@ impl AppState {
         Some(next)
     }
 
-    /// The text of the games header: the total, or `12 of 484` while filtering.
-    pub fn count_text(&self) -> String {
-        let Some(catalog) = &self.catalog else {
-            return String::new();
-        };
-        let total = group_digits(catalog.len());
-        if self.filtered.len() == catalog.len() {
-            total
-        } else {
-            format!("{} of {total}", group_digits(self.filtered.len()))
-        }
-    }
-
     pub fn is_running(&self, game_id: &str) -> bool {
         self.rows.iter().any(|row| row.game_id == game_id)
     }
@@ -391,44 +362,6 @@ impl AppState {
             .as_deref()
             .is_some_and(|id| !self.is_running(id))
             && self.selected_index().is_some()
-    }
-
-    /// Stop is only actionable with a running row selected.
-    pub fn can_stop(&self) -> bool {
-        self.selected_running
-            .as_deref()
-            .is_some_and(|id| self.is_running(id))
-    }
-
-    /// Why Start is disabled, for its tooltip (A9).
-    pub fn start_disabled_reason(&self) -> String {
-        if let Some(reason) = &self.start_blocked {
-            return reason.clone();
-        }
-        if self.loading {
-            return "The game list is still loading.".to_owned();
-        }
-        // Name Retry only while the Retry button actually exists: a failed
-        // *update* of an already loaded list leaves it usable, without Retry
-        // (V1-F3). The real reason is then the selection below.
-        if self.can_retry() {
-            return "The game list could not be loaded; press Retry.".to_owned();
-        }
-        match self.selected_game.as_deref() {
-            None => "Select a game first.".to_owned(),
-            Some(id) if self.is_running(id) => "This game is already running.".to_owned(),
-            Some(_) if self.selected_index().is_none() => "Select a game first.".to_owned(),
-            Some(_) => "This game cannot be started.".to_owned(),
-        }
-    }
-
-    /// Why Stop is disabled, for its tooltip (A9).
-    pub fn stop_disabled_reason(&self) -> String {
-        if self.selected_running.is_some() {
-            "The selected spoof is no longer running.".to_owned()
-        } else {
-            "Select a running row to stop.".to_owned()
-        }
     }
 
     pub fn start_selected(&mut self, stub_bytes: &[u8]) {
@@ -613,26 +546,6 @@ impl AppState {
         name
     }
 
-    pub fn set_auto_stop(&mut self, enabled: bool) {
-        self.auto_stop = enabled;
-        if let Some(supervisor) = self.supervisor.as_mut() {
-            supervisor.set_auto_stop(enabled.then_some(config::AUTO_STOP_AFTER));
-        }
-        let minutes = config::AUTO_STOP_AFTER.as_secs() / 60;
-        info!(
-            "Auto stop after {minutes} minutes {}.",
-            if enabled { "enabled" } else { "disabled" }
-        );
-    }
-
-    /// The checkbox label, derived from the configured delay (R11-F21).
-    pub fn auto_stop_label() -> String {
-        format!(
-            "Auto-stop after {} min",
-            config::AUTO_STOP_AFTER.as_secs() / 60
-        )
-    }
-
     /// Reaps exited spoofs, refreshes timers and expires old notices.
     pub fn tick(&mut self, now: Instant) {
         if now >= self.next_poll {
@@ -729,19 +642,6 @@ impl AppState {
         self.rows.clear();
         self.goal_starts.clear();
         self.selected_running = None;
-    }
-
-    /// The status bar's right-hand catalog description (C03).
-    pub fn source_label(&self) -> Option<String> {
-        let source = self.source.as_ref()?;
-        let age = quantity(self.source_age);
-        Some(match source {
-            CatalogSource::Fresh | CatalogSource::NotModified => {
-                format!("Game list from cache (updated {age} ago)")
-            }
-            CatalogSource::Downloaded => "Game list updated".to_owned(),
-            CatalogSource::Offline { .. } => format!("Offline — using the cached list ({age} old)"),
-        })
     }
 
     pub fn issues_url() -> &'static str {
@@ -874,19 +774,6 @@ fn quantity(age: Option<Duration>) -> String {
     }
 }
 
-/// `10469` -> `10,469`.
-fn group_digits(value: usize) -> String {
-    let digits = value.to_string();
-    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
-    for (index, digit) in digits.chars().enumerate() {
-        if index > 0 && (digits.len() - index).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(digit);
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -915,14 +802,12 @@ mod tests {
     }
 
     #[test]
-    fn start_and_stop_need_an_actionable_selection() {
+    fn start_needs_an_actionable_selection() {
         let mut state = state();
         assert!(!state.can_start(), "nothing is selected");
-        assert!(!state.can_stop(), "nothing is running");
 
         state.select_game(index_of(&state, "Rounds"));
         assert!(state.can_start());
-        assert!(!state.can_stop());
     }
 
     #[test]
@@ -1030,30 +915,7 @@ mod tests {
     }
 
     #[test]
-    fn count_text_shows_the_filtered_total() {
-        let mut state = state();
-        let total = state.catalog.as_ref().unwrap().len();
-        assert_eq!(state.count_text(), group_digits(total));
-
-        state.query = "team fortress".to_owned();
-        state.apply_query();
-        assert_eq!(
-            state.count_text(),
-            format!("{} of {}", state.filtered.len(), group_digits(total))
-        );
-    }
-
-    #[test]
-    fn count_text_groups_thousands() {
-        assert_eq!(group_digits(0), "0");
-        assert_eq!(group_digits(999), "999");
-        assert_eq!(group_digits(1_000), "1,000");
-        assert_eq!(group_digits(10_469), "10,469");
-        assert_eq!(group_digits(1_234_567), "1,234,567");
-    }
-
-    #[test]
-    fn offline_catalog_sets_a_warning_and_a_source_label() {
+    fn offline_catalog_sets_a_warning() {
         let mut state = AppState::new(AppDirs::default(), None, None);
         let loaded = LoadedCatalog {
             catalog: catalog(),
@@ -1069,27 +931,6 @@ mod tests {
         assert_eq!(
             notice.text,
             "Offline — showing the cached game list from 3 min ago"
-        );
-        assert!(
-            state
-                .source_label()
-                .is_some_and(|label| label.contains("Offline"))
-        );
-    }
-
-    #[test]
-    fn source_labels_describe_where_the_list_came_from() {
-        let mut state = AppState::new(AppDirs::default(), None, None);
-        assert_eq!(state.source_label(), None);
-
-        state.source = Some(CatalogSource::Downloaded);
-        assert_eq!(state.source_label().as_deref(), Some("Game list updated"));
-
-        state.source = Some(CatalogSource::Fresh);
-        state.source_age = Some(Duration::from_secs(90));
-        assert_eq!(
-            state.source_label().as_deref(),
-            Some("Game list from cache (updated 1 min ago)")
         );
     }
 
@@ -1194,30 +1035,6 @@ mod tests {
     }
 
     #[test]
-    fn the_disabled_start_tooltip_only_names_retry_when_a_retry_exists() {
-        // A loaded catalog that merely failed to update keeps its list, and the
-        // list shows no Retry button: the tooltip must not name one (V1-F3).
-        let mut state = state();
-        state.handle(StartupMsg::Catalog(Err(
-            "could not download the game catalog: timed out".to_owned(),
-        )));
-        assert!(!state.can_retry());
-        assert_eq!(state.start_disabled_reason(), "Select a game first.");
-
-        // With no catalog at all the list offers Retry, so the tooltip may.
-        let mut state = AppState::new(AppDirs::default(), None, None);
-        state.handle(StartupMsg::Catalog(Err(
-            "could not download the game catalog: host not found".to_owned(),
-        )));
-        assert!(state.can_retry());
-        assert!(
-            state.start_disabled_reason().contains("press Retry"),
-            "{}",
-            state.start_disabled_reason()
-        );
-    }
-
-    #[test]
     fn a_successful_load_clears_only_the_catalog_error_notice() {
         // The setup reason blocks Start even after a failed load and a
         // successful retry; the status bar must not end up empty (V3-F4).
@@ -1279,7 +1096,6 @@ mod tests {
         let reason = "Cannot start games: the application folder could not be resolved: no access";
         let mut state = AppState::unstartable(AppDirs::default(), None, reason);
         assert!(!state.can_start(), "nothing is startable");
-        assert_eq!(state.start_disabled_reason(), reason);
         let notice = state.notice.as_ref().expect("an explanatory notice");
         assert_eq!(notice.level, Level::Error);
         assert_eq!(notice.text, reason);
@@ -1299,22 +1115,6 @@ mod tests {
             state.notice.as_ref().map(|notice| notice.level),
             Some(Level::Error),
             "a start attempt repeats the reason"
-        );
-    }
-
-    #[test]
-    fn disabled_buttons_explain_themselves() {
-        let mut state = AppState::new(AppDirs::default(), None, None);
-        assert_eq!(
-            state.start_disabled_reason(),
-            "The game list is still loading."
-        );
-        state.set_catalog(catalog());
-        state.select_game(index_of(&state, "Rounds"));
-        assert!(state.can_start());
-        assert_eq!(
-            state.stop_disabled_reason(),
-            "Select a running row to stop."
         );
     }
 
@@ -1359,17 +1159,5 @@ mod tests {
             launch_details(Path::new(r"C:\Games\bin\games"), &game),
             "No executable details found."
         );
-    }
-
-    #[test]
-    fn the_auto_stop_label_comes_from_the_configured_delay() {
-        assert_eq!(
-            AppState::auto_stop_label(),
-            format!(
-                "Auto-stop after {} min",
-                config::AUTO_STOP_AFTER.as_secs() / 60
-            )
-        );
-        assert_eq!(AppState::auto_stop_label(), "Auto-stop after 20 min");
     }
 }

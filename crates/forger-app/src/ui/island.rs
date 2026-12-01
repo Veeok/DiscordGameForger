@@ -288,14 +288,23 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, list_rect: egui::Rect, t: T
     let fraction = minutes.zip(elapsed).map_or(0.0, |(goal, elapsed)| {
         (elapsed.as_secs_f32() / (f32::from(goal) * 60.0)).min(1.0)
     });
+    // `.quest-track { inset: auto 0 0; height: 3px }` inside `.player` whose
+    // `overflow: hidden` clips it to the 8 px border radius: the track sits in
+    // the padding box, so it never covers the island's own border.
     let track = egui::Rect::from_min_max(
-        egui::pos2(rect.left(), rect.bottom() - 3.0),
-        rect.right_bottom(),
+        egui::pos2(rect.left() + 1.0, rect.bottom() - 4.0),
+        egui::pos2(rect.right() - 1.0, rect.bottom() - 1.0),
     );
-    ui.painter().rect_filled(track, 0, t.border);
+    let track_radius = egui::CornerRadius {
+        nw: 0,
+        ne: 0,
+        sw: tokens::R,
+        se: tokens::R,
+    };
+    ui.painter().rect_filled(track, track_radius, t.border);
     ui.painter().rect_filled(
         egui::Rect::from_min_size(track.min, egui::vec2(track.width() * fraction, 3.0)),
-        0,
+        track_radius,
         tokens::PRIMARY,
     );
 

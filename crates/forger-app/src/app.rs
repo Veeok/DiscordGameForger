@@ -22,38 +22,6 @@ use log::info;
 use crate::state::{self, AppState, StartupMsg};
 use crate::theme;
 
-// These remain public for callers and state tests even though the rejected wide
-// toolbar no longer renders them. Keep their compatibility surface reachable
-// without carrying the old widgets forward.
-#[allow(dead_code)]
-fn retain_legacy_wide_api(ui: &mut egui::Ui, state: &mut AppState) {
-    let _ = (
-        state::NO_MATCH_PREFIX,
-        state::NOTHING_RUNNING,
-        state.auto_stop,
-        state.tab,
-        state::Tab::Log,
-        theme::PRIMARY,
-        theme::DANGER,
-        theme::SELECTION_BORDER,
-        theme::SUCCESS,
-        theme::level_color(state::Level::Info),
-        theme::header("", ui.ctx()),
-        theme::muted(""),
-        theme::panel_frame(),
-    );
-    state.set_auto_stop(state.auto_stop);
-    let _ = (
-        state.count_text(),
-        state.can_stop(),
-        state.start_disabled_reason(),
-        state.stop_disabled_reason(),
-        AppState::auto_stop_label(),
-        state.source_label(),
-    );
-    let _ = theme::filled_button(ui, "", theme::PRIMARY, false, "");
-}
-
 #[cfg(test)]
 pub const WINDOW_SIZE: Vec2 = Vec2::new(900.0, 600.0);
 pub const MIN_WINDOW_SIZE: Vec2 = Vec2::new(320.0, 420.0);

@@ -5,8 +5,8 @@ use std::time::Instant;
 use crate::app::LogView;
 use crate::state::{AppState, Level, Notice};
 use eframe::egui::{
-    self, Align, Align2, Frame, Id, Key, Layout, Margin, Rect, ScrollArea, Sense, Stroke,
-    StrokeKind, Vec2, WidgetInfo, WidgetType,
+    self, Align, Align2, Frame, Id, Key, Layout, Rect, ScrollArea, Sense, Stroke, StrokeKind, Vec2,
+    WidgetInfo, WidgetType,
 };
 
 use super::caption;
@@ -21,6 +21,8 @@ const KEYBOARD_STEP: f32 = 16.0;
 const DEFAULT_WIDTHS: [f32; 2] = [300.0, 256.0];
 const RAIL_WIDTH: f32 = 48.0;
 const GUTTER_WIDTH: f32 = 9.0;
+/// `.pane-toggle { min-width: 44px }`.
+const TOGGLE_WIDTH: f32 = 44.0;
 const HEADER_HEIGHT: f32 = 56.0;
 const RUN_ROW_HEIGHT: f32 = 64.0;
 
@@ -115,8 +117,8 @@ fn displayed_widths(
 ) -> [f32; 2] {
     let other_library = if running_open { saved[1] } else { RAIL_WIDTH };
     let other_running = if library_open { saved[0] } else { RAIL_WIDTH };
-    let cap_library = (total - 320.0 - other_library).clamp(150.0, MAX_PANE);
-    let cap_running = (total - 320.0 - other_running).clamp(150.0, MAX_PANE);
+    let cap_library = pane_cap(total, other_library);
+    let cap_running = pane_cap(total, other_running);
     [
         if library_open {
             saved[0].min(cap_library)
@@ -131,18 +133,29 @@ fn displayed_widths(
     ]
 }
 
+/// `layout()` in the script: a pane never takes more than the window minus the
+/// 320 px the detail area needs and the other pane's current width.
+fn pane_cap(total: f32, other: f32) -> f32 {
+    (total - 320.0 - other).clamp(150.0, MAX_PANE)
+}
+
+/// `.player { width: min(400px, 100% - 48px); bottom: var(--s3) }`. The island
+/// insets itself by `--s2` from the rect it is given, so the rect ends 16 px
+/// above the detail bottom to land the island 24 px above it.
 fn wide_island_bounds(center: Rect) -> Rect {
     let width = 400.0_f32.min((center.width() - 48.0).max(0.0));
     Rect::from_min_max(
         egui::pos2(center.center().x - width / 2.0, center.top()),
-        egui::pos2(center.center().x + width / 2.0, center.bottom() - 8.0),
+        egui::pos2(center.center().x + width / 2.0, center.bottom() - 16.0),
     )
 }
 
+/// `.search { display:grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px;
+/// padding: 16px 16px 8px }` with a `.pane-toggle { min-width: 44px; height: 44px }`.
 fn library_control_rects(pane: Rect) -> (Rect, Rect) {
     let toggle = Rect::from_min_size(
-        egui::pos2(pane.right() - 60.0, pane.top() + 14.0),
-        egui::vec2(44.0, 44.0),
+        egui::pos2(pane.right() - 16.0 - TOGGLE_WIDTH, pane.top() + 14.0),
+        egui::vec2(TOGGLE_WIDTH, 44.0),
     );
     let field = Rect::from_min_max(
         egui::pos2(pane.left() + 16.0, pane.top() + 16.0),
@@ -218,18 +231,44 @@ pub(crate) fn show(
 
             gutter(
                 ui,
-                body,
-                library.right() - 5.0,
-                Panel::Library,
+                Gutter {
+                    body,
+                    x: library.right() - 5.0,
+                    panel: Panel::Library,
+                    exposed: GutterValue {
+                        now: library_width,
+                        max: pane_cap(
+                            body.width(),
+                            if panels.running_open {
+                                state.prefs.panel_widths[1]
+                            } else {
+                                RAIL_WIDTH
+                            },
+                        ),
+                    },
+                },
                 &mut panels,
                 state,
                 t,
             );
             gutter(
                 ui,
-                body,
-                running.left() - 4.0,
-                Panel::Running,
+                Gutter {
+                    body,
+                    x: running.left() - 4.0,
+                    panel: Panel::Running,
+                    exposed: GutterValue {
+                        now: running_width,
+                        max: pane_cap(
+                            body.width(),
+                            if panels.library_open {
+                                state.prefs.panel_widths[0]
+                            } else {
+                                RAIL_WIDTH
+                            },
+                        ),
+                    },
+                },
                 &mut panels,
                 state,
                 t,
@@ -261,9 +300,10 @@ fn library_pane(
     t: Tokens,
     panels: &mut Panels,
 ) {
+    let (field_rect, toggle_rect) = library_control_rects(rect);
     let content = Rect::from_min_max(
-        rect.min + egui::vec2(16.0, 16.0),
-        rect.max - egui::vec2(16.0, 0.0),
+        egui::pos2(rect.left() + 16.0, rect.top() + 16.0),
+        egui::pos2(rect.right() - 16.0, rect.bottom()),
     );
     let mut child = ui.new_child(
         egui::UiBuilder::new()
@@ -271,59 +311,10 @@ fn library_pane(
             .id_salt("wide-library")
             .layout(Layout::top_down(Align::Min)),
     );
-    list::show(&mut child, state, t, scroll_to);
-
-    let (field_rect, toggle_rect) = library_control_rects(rect);
-    repair_wide_search(ui, rect, field_rect, t);
+    list::show_with_field_width(&mut child, state, t, scroll_to, field_rect.width());
     if pane_button(ui, toggle_rect, "Collapse games", "‹", t).clicked() {
         panels.open(Panel::Library, false);
     }
-}
-
-fn repair_wide_search(ui: &egui::Ui, pane: Rect, field: Rect, t: Tokens) {
-    let cover = Rect::from_min_max(
-        egui::pos2(field.right(), pane.top() + 12.0),
-        egui::pos2(pane.right(), pane.top() + 60.0),
-    );
-    ui.painter().rect_filled(cover, 0, t.surface);
-    let focused = ui.memory(|memory| memory.has_focus(Id::new(crate::app::SEARCH_ID)));
-    ui.painter().rect_stroke(
-        field,
-        tokens::R,
-        Stroke::new(1.0, if focused { t.fg } else { t.border }),
-        StrokeKind::Inside,
-    );
-    let kbd = Rect::from_center_size(
-        egui::pos2(field.right() - 19.0, field.center().y),
-        egui::vec2(22.0, 22.0),
-    );
-    ui.painter().rect_filled(
-        Rect::from_min_max(
-            egui::pos2(kbd.left() - 4.0, field.top() + 1.0),
-            egui::pos2(field.right() - 1.0, field.bottom() - 1.0),
-        ),
-        0,
-        t.surface,
-    );
-    ui.painter().rect(
-        kbd,
-        tokens::R_SM,
-        t.surface,
-        Stroke::new(1.0, t.border),
-        StrokeKind::Inside,
-    );
-    ui.painter().hline(
-        egui::Rangef::new(kbd.left() + 1.0, kbd.right() - 1.0),
-        kbd.bottom() - 2.0,
-        Stroke::new(1.0, t.border),
-    );
-    ui.painter().text(
-        kbd.center(),
-        Align2::CENTER_CENTER,
-        "/",
-        tokens::mono(11.0),
-        t.text,
-    );
 }
 
 fn panel_rail(
@@ -608,15 +599,31 @@ fn running_pane(
     }
 }
 
-fn gutter(
-    ui: &mut egui::Ui,
+/// What the separator exposes: the width it shows (`48` while collapsed) and
+/// the cap `layout()` allows, so the prototype's `aria-valuemin/max/now` match.
+#[derive(Clone, Copy, Debug)]
+struct GutterValue {
+    now: f32,
+    max: f32,
+}
+
+/// What a gutter drag needs to know: where it is, which pane it sizes and what
+/// the separator exposes to assistive technology.
+#[derive(Clone, Copy, Debug)]
+struct Gutter {
     body: Rect,
     x: f32,
     panel: Panel,
-    panels: &mut Panels,
-    state: &mut AppState,
-    t: Tokens,
-) {
+    exposed: GutterValue,
+}
+
+fn gutter(ui: &mut egui::Ui, gutter: Gutter, panels: &mut Panels, state: &mut AppState, t: Tokens) {
+    let Gutter {
+        body,
+        x,
+        panel,
+        exposed,
+    } = gutter;
     let rect = Rect::from_min_size(
         egui::pos2(x, body.top()),
         egui::vec2(GUTTER_WIDTH, body.height()),
@@ -634,9 +641,9 @@ fn gutter(
     };
     response.widget_info(|| WidgetInfo::labeled(WidgetType::ResizeHandle, true, label));
     ui.ctx().accesskit_node_builder(response.id, |node| {
-        node.set_numeric_value(f64::from(value));
-        node.set_min_numeric_value(f64::from(MIN_PANE));
-        node.set_max_numeric_value(f64::from(MAX_PANE));
+        node.set_numeric_value(f64::from(exposed.now));
+        node.set_min_numeric_value(f64::from(RAIL_WIDTH));
+        node.set_max_numeric_value(f64::from(exposed.max));
         node.set_numeric_value_step(f64::from(KEYBOARD_STEP));
     });
     if response.drag_started() {
@@ -780,9 +787,26 @@ fn detail_pane(ui: &mut egui::Ui, rect: Rect, state: &mut AppState, t: Tokens) {
         .auto_shrink([false, false])
         .show(&mut child, |ui| {
             ui.set_width(ui.available_width());
+            let ctx = ui.ctx().clone();
+            let name_font = tokens::font(&ctx, 28.0, Weight::SemiBold);
+            let status_font = tokens::font(&ctx, 13.0, Weight::Regular);
+            let name_h = ctx.fonts_mut(|fonts| fonts.row_height(&name_font)).ceil();
+            // `.tag { font-size:12px; line-height:1.5 }` inside `.tags { margin-top:6px }`
+            let text_width = (ui.available_width() - 64.0 - 16.0).max(1.0);
+            let tags = tag_layout(&ctx, &themes, text_width);
+            let tags_h = if themes.is_empty() {
+                0.0
+            } else {
+                6.0 + tags.height
+            };
+            let head_h = 64.0_f32.max(name_h + tags_h + 8.0 + STATUS_HEIGHT);
             let (header, _) =
-                ui.allocate_exact_size(egui::vec2(ui.available_width(), 82.0), Sense::hover());
-            let art = Rect::from_min_size(header.min, egui::vec2(64.0, 64.0));
+                ui.allocate_exact_size(egui::vec2(ui.available_width(), head_h), Sense::hover());
+            // `.detail-head { grid-template-columns: 64px 1fr; gap: 16px; align-items: center }`
+            let art = Rect::from_center_size(
+                egui::pos2(header.left() + 32.0, header.center().y),
+                egui::vec2(64.0, 64.0),
+            );
             game_art(ui, state, art, &game_id, &game_name, t);
             ui.painter().rect_stroke(
                 art,
@@ -790,64 +814,57 @@ fn detail_pane(ui: &mut egui::Ui, rect: Rect, state: &mut AppState, t: Tokens) {
                 Stroke::new(1.0, t.border),
                 StrokeKind::Inside,
             );
-            let text_rect =
-                Rect::from_min_max(egui::pos2(art.right() + 16.0, header.top()), header.max);
-            let mut text_ui = ui.new_child(
+            let text_left = art.right() + 16.0;
+            let name_rect = Rect::from_min_size(
+                egui::pos2(text_left, header.top()),
+                egui::vec2(header.right() - text_left, name_h),
+            );
+            let mut name_ui = ui.new_child(
                 egui::UiBuilder::new()
-                    .max_rect(text_rect)
-                    .id_salt(("wide-detail-header", &game_id))
-                    .layout(Layout::top_down(Align::Min)),
+                    .max_rect(name_rect)
+                    .id_salt(("wide-detail-name", &game_id))
+                    .layout(Layout::left_to_right(Align::Min)),
             );
-            text_ui.spacing_mut().item_spacing.y = 4.0;
-            text_ui.add(
-                egui::Label::new(
-                    egui::RichText::new(&game_name)
-                        .font(tokens::font(ui.ctx(), 28.0, Weight::SemiBold))
-                        .color(t.fg),
-                )
-                .truncate()
-                .selectable(false),
+            name_ui.add(
+                egui::Label::new(egui::RichText::new(&game_name).font(name_font).color(t.fg))
+                    .truncate()
+                    .selectable(false),
             );
-            text_ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
-                for theme in &themes {
-                    Frame::new()
-                        .fill(t.muted)
-                        .stroke(Stroke::new(1.0, t.border))
-                        .corner_radius(tokens::R_SM)
-                        .inner_margin(Margin::symmetric(8, 2))
-                        .show(ui, |ui| {
-                            ui.add(
-                                egui::Label::new(
-                                    egui::RichText::new(theme)
-                                        .font(tokens::font(ui.ctx(), 12.0, Weight::Regular))
-                                        .color(t.text),
-                                )
-                                .selectable(false),
-                            );
-                        });
-                }
-            });
+            tags.paint(ui, egui::pos2(text_left, header.top() + name_h + 6.0), t);
+
             let status_text = if running {
                 "Showing on your Discord profile"
             } else {
                 "Not on your Discord profile yet"
             };
-            let status = text_ui.add(
+            let status_rect = Rect::from_min_size(
+                egui::pos2(text_left, header.top() + name_h + tags_h + 8.0),
+                egui::vec2(header.right() - text_left, STATUS_HEIGHT),
+            );
+            let mut status_ui = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(status_rect)
+                    .id_salt(("wide-detail-status", &game_id))
+                    .layout(Layout::left_to_right(Align::Min)),
+            );
+            status_ui.add(
                 egui::Label::new(
                     egui::RichText::new(status_text)
-                        .font(tokens::font(ui.ctx(), 13.0, Weight::Regular))
+                        .font(status_font)
                         .color(t.text),
                 )
+                .truncate()
                 .selectable(false),
             );
-            text_ui.painter().circle_filled(
-                egui::pos2(status.rect.left() - 8.0, status.rect.center().y),
+            // `.status-dot::before { width:6px; height:6px }` with a 6 px gap.
+            ui.painter().circle_filled(
+                egui::pos2(status_rect.left() - 9.0, status_rect.center().y),
                 3.0,
                 if running { t.fg } else { t.text },
             );
 
-            ui.add_space(24.0);
+            // `.section { margin-top: var(--s4) }`
+            ui.add_space(32.0);
             ui.add(
                 egui::Label::new(tokens::text(
                     ui.ctx(),
@@ -876,6 +893,11 @@ fn detail_pane(ui: &mut egui::Ui, rect: Rect, state: &mut AppState, t: Tokens) {
                 .corner_radius(tokens::R)
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
+                    let details = state.details.as_str();
+                    let launching = executables
+                        .iter()
+                        .any(|name| file_flag(details, name, "(launching)"));
+                    let pick = executables.iter().find(|name| !unsafe_name(name));
                     for (position, executable) in executables.iter().enumerate() {
                         if position > 0 {
                             let y = ui.cursor().top();
@@ -885,7 +907,21 @@ fn detail_pane(ui: &mut egui::Ui, rect: Rect, state: &mut AppState, t: Tokens) {
                                 Stroke::new(1.0, t.border),
                             );
                         }
-                        file_row(ui, executable, &state.details, t);
+                        // `.file.skipped` marks the prototype's `unsafe()` names; the
+                        // core's own rejection wins, and the file it actually starts
+                        // always reads "Will use".
+                        let rejected = file_flag(details, executable, "(rejected:");
+                        let chosen = file_flag(details, executable, "(launching)")
+                            || (!launching && pick == Some(executable));
+                        let skipped = !chosen && (rejected || unsafe_name(executable));
+                        let badge = if chosen {
+                            "Will use"
+                        } else if skipped {
+                            "Skipped — unsafe name"
+                        } else {
+                            ""
+                        };
+                        file_row(ui, executable, badge, skipped, t);
                     }
                 });
             ui.add_space(120.0);
@@ -952,22 +988,102 @@ fn blank_detail(ui: &mut egui::Ui, rect: Rect, loading: bool, t: Tokens) {
     });
 }
 
-fn file_row(ui: &mut egui::Ui, executable: &str, details: &str, t: Tokens) {
-    let rejected = details
+/// `.tag { font-size:12px; letter-spacing:0.02em; padding:2px 8px;
+/// border-radius: var(--r-sm); background: var(--muted); border: 1px solid var(--border) }`
+/// with `line-height: 1.5` inherited from the body.
+const TAG_HEIGHT: f32 = 18.0 + TAG_PAD_Y * 2.0;
+const TAG_GAP: f32 = 6.0;
+const TAG_PAD_X: f32 = 8.0;
+const TAG_PAD_Y: f32 = 2.0;
+/// `.d-status { font-size: 13px }` at the body's 1.5 line height.
+const STATUS_HEIGHT: f32 = 20.0;
+/// `.file .badge` is `flex: none`, so the reserved column never collapses.
+const BADGE_WIDTH: f32 = 150.0;
+
+/// The pills of `.tags`, wrapped at `TAG_GAP`, measured before the header is
+/// allocated so a second line pushes the status down instead of overlapping it.
+struct Tags {
+    pills: Vec<(Rect, std::sync::Arc<egui::Galley>)>,
+    height: f32,
+}
+
+impl Tags {
+    fn paint(&self, ui: &egui::Ui, origin: egui::Pos2, t: Tokens) {
+        let painter = ui.painter();
+        for (pill, galley) in &self.pills {
+            let pill = pill.translate(origin.to_vec2());
+            painter.rect(
+                pill,
+                tokens::R_SM,
+                t.muted,
+                Stroke::new(1.0, t.border),
+                StrokeKind::Inside,
+            );
+            painter.galley(
+                egui::pos2(
+                    pill.left() + TAG_PAD_X,
+                    pill.center().y - galley.size().y / 2.0,
+                ),
+                galley.clone(),
+                t.text,
+            );
+        }
+    }
+}
+
+fn tag_layout(ctx: &egui::Context, themes: &[String], width: f32) -> Tags {
+    let mut pills = Vec::with_capacity(themes.len());
+    let (mut x, mut y) = (0.0_f32, 0.0_f32);
+    for theme in themes {
+        // Build the job before locking the fonts: `tokens::text` lays out too.
+        let job = tokens::text(
+            ctx,
+            theme,
+            12.0,
+            Weight::Regular,
+            egui::Color32::PLACEHOLDER,
+            0.02,
+        );
+        let galley = ctx.fonts_mut(|fonts| fonts.layout_job(job));
+        let pill_width = galley.size().x + TAG_PAD_X * 2.0;
+        if x > 0.0 && x + pill_width > width {
+            x = 0.0;
+            y += TAG_HEIGHT + TAG_GAP;
+        }
+        pills.push((
+            Rect::from_min_size(egui::pos2(x, y), egui::vec2(pill_width, TAG_HEIGHT)),
+            galley,
+        ));
+        x += pill_width + TAG_GAP;
+    }
+    Tags {
+        height: if pills.is_empty() {
+            0.0
+        } else {
+            y + TAG_HEIGHT
+        },
+        pills,
+    }
+}
+
+/// The prototype's `unsafe()`: `/[<>"\\|*?~]/` or a `..` step in the path.
+fn unsafe_name(name: &str) -> bool {
+    name.chars()
+        .any(|ch| matches!(ch, '<' | '>' | '"' | '\\' | '|' | '*' | '?' | '~'))
+        || name.contains("..")
+}
+
+/// Whether the core's detail text marks `name` with `flag` (`(launching)` or
+/// `(rejected:`).
+fn file_flag(details: &str, name: &str, flag: &str) -> bool {
+    details
         .lines()
-        .any(|line| line.contains(executable) && line.contains("(rejected:"));
-    let chosen = details
-        .lines()
-        .any(|line| line.contains(executable) && line.contains("(launching)"));
+        .any(|line| line.contains(name) && line.contains(flag))
+}
+
+fn file_row(ui: &mut egui::Ui, executable: &str, badge: &str, skipped: bool, t: Tokens) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 42.0), Sense::hover());
-    let badge = if chosen {
-        "Will use"
-    } else if rejected {
-        "Skipped — unsafe name"
-    } else {
-        ""
-    };
-    let badge_width = if badge.is_empty() { 0.0 } else { 150.0 };
+    let badge_width = if badge.is_empty() { 0.0 } else { BADGE_WIDTH };
     let code_rect = Rect::from_min_max(
         rect.min + egui::vec2(16.0, 0.0),
         egui::pos2(rect.right() - 16.0 - badge_width, rect.bottom()),
@@ -980,12 +1096,13 @@ fn file_row(ui: &mut egui::Ui, executable: &str, details: &str, t: Tokens) {
     );
     let mut code = egui::RichText::new(executable)
         .font(tokens::mono(13.0))
-        .color(if rejected { t.text } else { t.fg });
-    if rejected {
+        .color(if skipped { t.text } else { t.fg });
+    if skipped {
         code = code.strikethrough();
     }
     code_ui.add(egui::Label::new(code).wrap());
     if !badge.is_empty() {
+        let chosen = badge == "Will use";
         ui.painter().text(
             egui::pos2(rect.right() - 16.0, rect.center().y),
             Align2::RIGHT_CENTER,
@@ -1020,7 +1137,7 @@ mod tests {
     use crate::state::{AppDirs, AppState};
     use crate::ui::test_support;
     use eframe::egui::{Key, accesskit::Role};
-    use egui_kittest::kittest::Queryable;
+    use egui_kittest::kittest::{NodeT, Queryable};
 
     #[test]
     fn layout_breakpoint_is_880_pixels() {
@@ -1059,7 +1176,8 @@ mod tests {
         );
         let bounds = wide_island_bounds(center);
         assert_eq!(bounds.width(), 400.0);
-        assert_eq!(bounds.bottom() - 16.0, center.bottom() - 24.0);
+        // The island insets itself by `--s2`, so the rect leaves 16 px.
+        assert_eq!(bounds.bottom(), center.bottom() - 16.0);
     }
 
     #[test]
@@ -1073,6 +1191,70 @@ mod tests {
         assert_eq!(toggle.width(), 44.0);
         assert_eq!(field.right() + 8.0, toggle.left());
         assert_eq!(toggle.right(), pane.right() - 16.0);
+        // `minmax(0, 1fr)`: the field takes what the toggle and the 16 px
+        // padding leave, so neither edge is clipped.
+        assert_eq!(field.width(), 300.0 - 16.0 - 8.0 - TOGGLE_WIDTH - 16.0);
+    }
+
+    #[test]
+    fn search_field_and_collapse_button_are_both_fully_painted() {
+        let mut harness = test_support::harness_with_catalog(eframe::egui::vec2(1280.0, 800.0));
+        harness.run_steps(3);
+        let field = harness
+            .query_all_by_role(Role::TextInput)
+            .next()
+            .expect("the search field")
+            .rect();
+        let toggle = harness.get_by_label("Collapse games").rect();
+        assert!(
+            field.right() <= toggle.left() - 8.0 + 0.5,
+            "the field {field:?} runs under the collapse button {toggle:?}"
+        );
+        assert!(field.left() >= 16.0, "{field:?}");
+    }
+
+    #[test]
+    fn tags_use_the_css_pill_metrics() {
+        let themes = vec!["Action".to_owned(), "Comedy".to_owned()];
+        let ctx = eframe::egui::Context::default();
+        let mut laid_out = None;
+        let _ = ctx.run_ui(eframe::egui::RawInput::default(), |ui| {
+            laid_out = Some((
+                tag_layout(ui.ctx(), &themes, 400.0),
+                tag_layout(ui.ctx(), &themes, 40.0),
+            ));
+        });
+        let (wide, wrapped) = laid_out.expect("a layout pass");
+        assert_eq!(wide.pills.len(), 2);
+        assert_eq!(wide.height, TAG_HEIGHT, "one 21 px pill row");
+        for (pill, galley) in &wide.pills {
+            // `font-size: 12px; line-height: 1.5; padding: 2px 8px`.
+            assert_eq!(pill.height(), 22.0);
+            assert_eq!(pill.width(), galley.size().x + 16.0);
+        }
+        assert_eq!(wide.pills[1].0.left(), wide.pills[0].0.right() + TAG_GAP);
+        // A column too narrow for both pills wraps instead of overlapping.
+        assert_eq!(wrapped.height, TAG_HEIGHT * 2.0 + TAG_GAP);
+        assert_eq!(wrapped.pills[1].0.left(), 0.0);
+        assert_eq!(wrapped.pills[1].0.top(), TAG_HEIGHT + TAG_GAP);
+    }
+
+    #[test]
+    fn the_launcher_marker_is_shown_and_marked_skipped() {
+        assert!(unsafe_name(">hl2.exe"));
+        assert!(!unsafe_name("hl2tf.exe"));
+        assert!(unsafe_name("..\\escape.exe"));
+        let mut state = test_support::catalog_state();
+        let index = (0..state.catalog.as_ref().unwrap().len())
+            .find(|&index| state.game_name(index) == "Team Fortress 2")
+            .unwrap();
+        state.select_game(index);
+        let mut harness = test_support::harness_for(state, eframe::egui::vec2(1280.0, 800.0));
+        harness.run_steps(3);
+        // The prototype renders `esc(e)` verbatim and strikes the unsafe entry.
+        harness.get_by_label(">hl2.exe");
+        harness.get_by_label("Skipped — unsafe name");
+        harness.get_by_label("Will use");
     }
 
     #[test]
@@ -1131,6 +1313,31 @@ mod tests {
         assert_eq!(splitters.len(), 2);
         harness.get_by_role_and_label(Role::Splitter, "Games panel width");
         harness.get_by_role_and_label(Role::Splitter, "Running panel width");
+    }
+
+    #[test]
+    fn gutters_expose_the_rail_and_the_detail_area_cap() {
+        let mut harness = test_support::harness_with_catalog(eframe::egui::vec2(1280.0, 800.0));
+        harness.run_steps(3);
+        {
+            let library = harness
+                .get_by_role_and_label(Role::Splitter, "Games panel width")
+                .accesskit_node();
+            // The prototype: `valuemin` is the 48 px rail, `valuenow` the pane width.
+            assert_eq!(library.numeric_value(), Some(300.0));
+            assert_eq!(library.min_numeric_value(), Some(f64::from(RAIL_WIDTH)));
+            assert_eq!(
+                library.max_numeric_value(),
+                Some(f64::from(pane_cap(1280.0, RAIL_WIDTH)))
+            );
+        }
+        {
+            let running = harness
+                .get_by_role_and_label(Role::Splitter, "Running panel width")
+                .accesskit_node();
+            assert_eq!(running.numeric_value(), Some(f64::from(RAIL_WIDTH)));
+            assert_eq!(running.max_numeric_value(), Some(f64::from(MAX_PANE)));
+        }
     }
 
     #[test]
