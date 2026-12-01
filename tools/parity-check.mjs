@@ -19,7 +19,7 @@ const checks = {
     for (const f of ["titlebar", "list", "island", "drawer", "settings", "statusbar", "caption", "test_support"]) {
       if (!existsSync(`${app}/src/ui/${f}.rs`)) fail(`missing ui/${f}.rs`);
     }
-    for (const w of ["Regular", "Medium", "SemiBold", "Bold"]) {
+    for (const w of ["Regular", "Medium", "SemiBold"]) { // the prototype loads Inter 400/500/600 only
       const p = `${app}/assets/fonts/Inter-${w}.ttf`;
       if (!existsSync(p) || statSync(p).size < 10_000) fail(`missing or empty ${p}`);
     }

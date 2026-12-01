@@ -33,23 +33,22 @@ pub const BOLD: &str = "bold";
 
 // ---------- Embedded Inter (SIL OFL, see `assets/fonts/OFL.txt`) ----------
 //
-// The four static faces the prototype's CSS asks for are subset to Basic Latin,
-// Latin-1, Latin Extended-A/B, the combining diacritics, Latin Extended
-// Additional, U+00B7, General Punctuation, the arrow block and U+2026, with
-// every layout feature kept (kerning, `mark`/`mkmk`). ~210 KB each.
+// The three static faces the prototype loads (Inter 400/500/600, L15; its CSS 700
+// renders as 600) are subset to Basic Latin, Latin-1, Latin Extended-A/B, the
+// combining diacritics, Latin Extended Additional, U+00B7, General Punctuation,
+// the arrow block and U+2026, with every layout feature kept (kerning,
+// `mark`/`mkmk`). ~210 KB each.
 
 const INTER_REGULAR: &[u8] = include_bytes!("../assets/fonts/Inter-Regular.ttf");
 const INTER_MEDIUM: &[u8] = include_bytes!("../assets/fonts/Inter-Medium.ttf");
 const INTER_SEMIBOLD: &[u8] = include_bytes!("../assets/fonts/Inter-SemiBold.ttf");
-const INTER_BOLD: &[u8] = include_bytes!("../assets/fonts/Inter-Bold.ttf");
 
 /// The embedded faces in `tokens::Weight` order: the family name each one
 /// registers under (see `tokens::Weight::family`) and its data.
-const INTER_FACES: [(&str, &[u8]); 4] = [
+const INTER_FACES: [(&str, &[u8]); 3] = [
     ("inter-400", INTER_REGULAR),
     ("inter-500", INTER_MEDIUM),
     ("inter-600", INTER_SEMIBOLD),
-    ("inter-700", INTER_BOLD),
 ];
 
 const RADIUS: u8 = 4;
@@ -173,7 +172,6 @@ fn fonts() -> FontDefinitions {
     };
     let ui = load(&mut fonts, "segoe-ui", "segoeui.ttf");
     let semibold = load(&mut fonts, "segoe-ui-semibold", "seguisb.ttf");
-    let bold = load(&mut fonts, "segoe-bold", "segoeuib.ttf");
     let cascadia = load(&mut fonts, "cascadia-mono", "CascadiaMono.ttf");
     let consolas = load(&mut fonts, "consolas", "consola.ttf");
 
@@ -192,10 +190,8 @@ fn fonts() -> FontDefinitions {
     // become families named exactly what `tokens::Weight::family` asks for.
     for (index, (key, _)) in INTER_FACES.iter().enumerate() {
         let mut chain = behind.clone();
-        match index {
-            2 if semibold => chain.insert(0, "segoe-ui-semibold".to_owned()),
-            3 if bold => chain.insert(0, "segoe-bold".to_owned()),
-            _ => {}
+        if index == 2 && semibold {
+            chain.insert(0, "segoe-ui-semibold".to_owned());
         }
         chain.insert(0, (*key).to_owned());
         fonts
@@ -205,8 +201,9 @@ fn fonts() -> FontDefinitions {
     // The body face is Inter 400 (`--font-body` starts with "Inter").
     let regular = fonts.families[&FontFamily::Name(INTER_FACES[0].0.into())].clone();
     fonts.families.insert(FontFamily::Proportional, regular);
-    // Legacy header families, kept for `theme::semibold` and `title_font`.
-    for (weight, name) in [(2, SEMIBOLD), (3, BOLD)] {
+    // Legacy header families, kept for `theme::semibold` and `title_font`; `bold`
+    // is Inter 600 like every CSS 700 in the prototype.
+    for (weight, name) in [(2, SEMIBOLD), (2, BOLD)] {
         let chain = fonts.families[&FontFamily::Name(INTER_FACES[weight].0.into())].clone();
         fonts.families.insert(FontFamily::Name(name.into()), chain);
     }
@@ -460,7 +457,7 @@ mod tests {
     #[test]
     fn inter_weights_are_registered() {
         let fonts = fonts();
-        for ((key, bytes), weight) in INTER_FACES.iter().zip([400u16, 500, 600, 700]) {
+        for ((key, bytes), weight) in INTER_FACES.iter().zip([400u16, 500, 600]) {
             let family = FontFamily::Name((*key).into());
             let chain = fonts
                 .families
@@ -479,6 +476,17 @@ mod tests {
             assert_eq!(family_name(bytes).as_deref(), Some("Inter"), "{key}");
             assert_eq!(weight_class(bytes), Some(weight), "{key}");
         }
+    }
+
+    #[test]
+    fn bold_renders_as_semibold() {
+        // The prototype loads Inter 400/500/600 only (L15), so its CSS 700 renders as 600.
+        use crate::ui::tokens::Weight;
+        assert_eq!(Weight::Bold.family(), Weight::SemiBold.family());
+        assert!(
+            !fonts().font_data.contains_key("inter-700"),
+            "an Inter 700 face is still shipped"
+        );
     }
 
     #[test]
@@ -566,12 +574,14 @@ mod tests {
             widths.windows(2).all(|pair| pair[0] <= pair[1]),
             "{widths:?}"
         );
-        assert!(widths[3] > widths[0], "{widths:?}");
+        assert!(widths[2] > widths[0], "{widths:?}");
         let families = resolved
             .iter()
             .map(|font| font.family.clone())
             .collect::<Vec<_>>();
         assert_eq!(families.len(), 4);
+        // `Bold` is the prototype's CSS 700, which renders as Inter 600.
+        assert_eq!(families[3], FontFamily::Name("inter-600".into()));
         for (font, (key, _)) in resolved.iter().zip(INTER_FACES) {
             assert_eq!(
                 font.family,
@@ -705,7 +715,6 @@ mod tests {
             FontFamily::Name("inter-400".into()),
             FontFamily::Name("inter-500".into()),
             FontFamily::Name("inter-600".into()),
-            FontFamily::Name("inter-700".into()),
         ] {
             assert!(
                 families.contains(&expected),

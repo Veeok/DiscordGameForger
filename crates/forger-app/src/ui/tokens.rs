@@ -87,13 +87,13 @@ pub enum Weight {
 }
 
 impl Weight {
-    /// The family `theme::apply` registers for this weight.
+    /// The family `theme::apply` registers for this weight. The prototype loads
+    /// Inter 400/500/600 only (L15), so its CSS 700 renders as 600, and so does `Bold`.
     pub fn family(self) -> FontFamily {
         let name = match self {
             Self::Regular => "inter-400",
             Self::Medium => "inter-500",
-            Self::SemiBold => "inter-600",
-            Self::Bold => "inter-700",
+            Self::SemiBold | Self::Bold => "inter-600",
         };
         FontFamily::Name(name.into())
     }
