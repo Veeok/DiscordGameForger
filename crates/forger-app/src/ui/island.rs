@@ -2,7 +2,8 @@
 
 use std::time::Duration;
 
-use eframe::egui::{self, Align, FontId, Key, Label, Layout, RichText, Sense, Stroke, Vec2};
+use eframe::egui::emath::TSTransform;
+use eframe::egui::{self, Align, FontId, Id, Key, Label, Layout, Rect, RichText, Sense, Stroke, Vec2};
 
 use super::caption;
 use super::tokens::{self, Tokens, Weight};
@@ -13,6 +14,15 @@ use crate::state::AppState;
 const ISLAND_HEIGHT: f32 = 64.0;
 const GOAL_MENU_WIDTH: f32 = 176.0;
 const GOAL_PRESETS: [u16; 5] = [5, 10, 15, 30, 60];
+
+/// `.player` hidden: `transform: translate(-50%, 16px) scale(.98)`.
+const ISLAND_RISE: f32 = 16.0;
+const ISLAND_HIDDEN_SCALE: f32 = 0.98;
+/// `.player.visible`: `transition: transform 250ms var(--ease-spring)`.
+const ISLAND_SHOW_SECONDS: f32 = 0.25;
+/// `.goal-menu` hidden: `transform: translateY(4px) scale(.98)`, origin bottom right.
+const MENU_RISE: f32 = 4.0;
+const MENU_HIDDEN_SCALE: f32 = 0.98;
 
 #[derive(Clone, Copy, Debug)]
 struct IslandLayout {
@@ -255,26 +265,234 @@ fn play_shadow(hovered: bool) -> egui::epaint::Shadow {
 }
 
 pub fn show(ui: &mut egui::Ui, state: &mut AppState, list_rect: egui::Rect, t: Tokens) {
-    let Some(index) = state.selected_index() else {
-        return;
-    };
+    let now = ui.input(|input| input.time);
+    let animate = ui.style().animation_time > 0.0;
     let layout = island_layout(list_rect);
     debug_assert!(layout.game_image.is_none());
     let rect = layout.rect;
+
+    // The selection decides the target; without one the island keeps painting the game it
+    // last showed until the exit transition ends (prototype `.player` without `.visible`).
+    let selected = state.selected_index();
+    let motion = island_motion(ui.ctx(), selected.is_some(), animate);
+    if motion.animating(now) {
+        ui.ctx().request_repaint();
+    }
+    let model = match selected {
+        Some(index) => {
+            let model = island_model(state, index, rect);
+            ui.ctx()
+                .data_mut(|data| data.insert_temp(IslandModel::key(), model.clone()));
+            Some(model)
+        }
+        None => ui.ctx().data(|data| data.get_temp::<IslandModel>(IslandModel::key())),
+    };
+    let Some(model) = model else {
+        return;
+    };
+
+    let opacity = motion.opacity.value(now);
+    if opacity <= 0.0 {
+        return;
+    }
+
+    let transform = island_transform(model.rect, motion.transform.value(now));
+    // Nothing to transform once the transition has settled: skip the layer work so an idle
+    // island costs no shape copies.
+    let mut body = |ui: &mut egui::Ui| island_body(ui, state, &model, selected.is_none(), t);
+    ui.multiply_opacity(opacity);
+    if transform == TSTransform::IDENTITY {
+        body(ui);
+    } else {
+        ui.with_visual_transform(transform, body);
+    }
+}
+
+/// One leg of a CSS transition: the value travels `from → to` over `seconds`, eased by
+/// `ease`, starting at the `ctx.input(|i| i.time)` stamp the target changed. An interrupted
+/// transition restarts from the value on screen, the way CSS re-runs the timing function.
+#[derive(Clone, Copy, Debug)]
+struct Leg {
+    from: f32,
+    to: f32,
+    started: f64,
+    seconds: f32,
+    ease: fn(f32) -> f32,
+}
+
+impl Leg {
+    /// A leg that has already arrived: `seconds` 0 never runs.
+    fn still(value: f32) -> Self {
+        Self {
+            from: value,
+            to: value,
+            started: 0.0,
+            seconds: 0.0,
+            ease: tokens::ease_out,
+        }
+    }
+
+    fn start(from: f32, to: f32, seconds: f32, ease: fn(f32) -> f32, now: f64) -> Self {
+        Self {
+            from,
+            to,
+            started: now,
+            seconds,
+            ease,
+        }
+    }
+
+    /// The eased value at `now`; exactly `to` from the moment the leg ends.
+    fn value(&self, now: f64) -> f32 {
+        if self.seconds <= 0.0 {
+            return self.to;
+        }
+        let t = (((now - self.started) as f32) / self.seconds).clamp(0.0, 1.0);
+        if t >= 1.0 {
+            return self.to;
+        }
+        self.from + (self.to - self.from) * (self.ease)(t)
+    }
+
+    fn running(&self, now: f64) -> bool {
+        self.seconds > 0.0 && ((now - self.started) as f32) < self.seconds
+    }
+}
+
+/// The island's show/hide transition, kept in `ctx` temp data between frames.
+#[derive(Clone, Copy, Debug)]
+struct IslandMotion {
+    /// Whether the island is the current target: the last game's selection state.
+    shown: bool,
+    /// `.player` `transform`: 16 px rise and .98 scale → none.
+    transform: Leg,
+    /// `.player` `opacity`.
+    opacity: Leg,
+}
+
+impl IslandMotion {
+    fn animating(&self, now: f64) -> bool {
+        self.transform.running(now) || self.opacity.running(now)
+    }
+}
+
+fn island_motion(ctx: &egui::Context, shown: bool, animate: bool) -> IslandMotion {
+    let now = ctx.input(|input| input.time);
+    let id = Id::new("island-motion");
+    let mut motion = ctx
+        .data(|data| data.get_temp::<IslandMotion>(id))
+        .unwrap_or(IslandMotion {
+            shown,
+            transform: Leg::still(f32::from(shown)),
+            opacity: Leg::still(f32::from(shown)),
+        });
+
+    if motion.shown != shown {
+        // `.player.visible` owns the show transition; the base `.player` rule the hide one.
+        let (seconds, ease) = if shown {
+            (ISLAND_SHOW_SECONDS, tokens::spring as fn(f32) -> f32)
+        } else {
+            (tokens::DUR, tokens::ease_out as fn(f32) -> f32)
+        };
+        let opacity_seconds = if shown { tokens::DUR } else { tokens::DUR_FAST };
+        motion = IslandMotion {
+            shown,
+            transform: Leg::start(
+                motion.transform.value(now),
+                f32::from(shown),
+                seconds,
+                ease,
+                now,
+            ),
+            opacity: Leg::start(
+                motion.opacity.value(now),
+                f32::from(shown),
+                opacity_seconds,
+                tokens::ease_out,
+                now,
+            ),
+        };
+    }
+
+    if !animate {
+        // Reduce motion: no transition at all, and nothing left to repaint for.
+        motion = IslandMotion {
+            shown,
+            transform: Leg::still(f32::from(shown)),
+            opacity: Leg::still(f32::from(shown)),
+        };
+    }
+    ctx.data_mut(|data| data.insert_temp(id, motion));
+    motion
+}
+
+/// The `.player` layer transform at `progress` (0 hidden, 1 shown), scaled about the
+/// island's centre: `translateY(16px) scale(.98)` → none.
+fn island_transform(rect: Rect, progress: f32) -> TSTransform {
+    let scale = 1.0 - (1.0 - ISLAND_HIDDEN_SCALE) * (1.0 - progress);
+    let rise = ISLAND_RISE * (1.0 - progress);
+    let centre = rect.center();
+    TSTransform::new(
+        egui::vec2(centre.x * (1.0 - scale), centre.y * (1.0 - scale) + rise),
+        scale,
+    )
+}
+
+/// What the island shows. Captured every frame so the exit transition can keep painting the
+/// last game after its selection is gone.
+#[derive(Clone)]
+struct IslandModel {
+    id: String,
+    name: String,
+    rect: Rect,
+    running: bool,
+    minutes: Option<u16>,
+    elapsed: Option<Duration>,
+    safe: bool,
+    running_count: usize,
+    can_start: bool,
+}
+
+impl IslandModel {
+    fn key() -> Id {
+        Id::new("island-model")
+    }
+}
+
+fn island_model(state: &AppState, index: usize, rect: Rect) -> IslandModel {
     let id = state.game_id(index).unwrap_or_default().to_owned();
-    let name = state.game_name(index).to_owned();
-    let running = state.is_running(&id);
-    let minutes = state.selected_goal();
     let elapsed = state
         .rows
         .iter()
         .find(|row| row.game_id == id)
         .map(|row| row.elapsed);
-    let safe = state.details.contains("Will launch:");
-    let status = status_presentation(running, minutes, elapsed, safe);
+    IslandModel {
+        running: state.is_running(&id),
+        minutes: state.selected_goal(),
+        elapsed,
+        safe: state.details.contains("Will launch:"),
+        running_count: state.rows.len(),
+        can_start: state.can_start(),
+        name: state.game_name(index).to_owned(),
+        id,
+        rect,
+    }
+}
+
+fn island_body(
+    ui: &mut egui::Ui,
+    state: &mut AppState,
+    model: &IslandModel,
+    ghost: bool,
+    t: Tokens,
+) {
+    let rect = model.rect;
+    let status = status_presentation(model.running, model.minutes, model.elapsed, model.safe);
     let island_response = ui.interact(rect, ui.id().with("selected-game-island"), Sense::hover());
-    island_response
-        .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Other, true, "Player"));
+    if !ghost {
+        island_response
+            .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Other, true, "Player"));
+    }
 
     paint_shadows(ui, rect, t);
     ui.painter().rect(
@@ -285,7 +503,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, list_rect: egui::Rect, t: T
         egui::StrokeKind::Inside,
     );
 
-    let fraction = minutes.zip(elapsed).map_or(0.0, |(goal, elapsed)| {
+    let fraction = model.minutes.zip(model.elapsed).map_or(0.0, |(goal, elapsed)| {
         (elapsed.as_secs_f32() / (f32::from(goal) * 60.0)).min(1.0)
     });
     let track = egui::Rect::from_min_max(
@@ -310,26 +528,26 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, list_rect: egui::Rect, t: T
         |ui| {
             ui.set_width(content.width());
             ui.spacing_mut().item_spacing.x = 12.0;
-            let count_width = if state.rows.len() >= 2 { 64.0 } else { 0.0 };
-            let goal_width = if minutes.is_some() { 64.0 } else { 44.0 };
-            let visible_controls = if state.rows.len() >= 2 { 3.0 } else { 2.0 };
+            let count_width = if model.running_count >= 2 { 64.0 } else { 0.0 };
+            let goal_width = if model.minutes.is_some() { 64.0 } else { 44.0 };
+            let visible_controls = if model.running_count >= 2 { 3.0 } else { 2.0 };
             let name_width =
                 (content.width() - count_width - goal_width - 48.0 - 12.0 * visible_controls)
                     .max(32.0);
 
-            show_now(ui, name_width, &name, &status, t);
+            show_now(ui, name_width, &model.name, &status, t);
 
-            if state.rows.len() >= 2 {
+            if model.running_count >= 2 {
                 let count = ui.add_sized(
                     [count_width, 44.0],
                     egui::Button::new(
-                        RichText::new(format!("{} running", state.rows.len()))
+                        RichText::new(format!("{} running", model.running_count))
                             .font(tokens::font(ui.ctx(), 12.0, Weight::Regular))
                             .color(t.text),
                     )
                     .frame(false),
                 );
-                if count.clicked() {
+                if !ghost && count.clicked() {
                     state.running_open = true;
                 }
                 if count.has_focus() {
@@ -342,13 +560,16 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, list_rect: egui::Rect, t: T
                 }
             }
 
-            let goal = goal_button(ui, minutes, goal_width, t);
-            show_goal_menu(ui, state, &goal, minutes, t);
+            let goal = goal_button(ui, model.minutes, goal_width, t, ghost);
+            if !ghost {
+                show_goal_menu(ui, state, &goal, model.minutes, t);
+            }
 
-            let enabled = running || (safe && state.can_start());
-            if play_button(ui, running, enabled, t).clicked() {
-                if running {
-                    state.stop_running(&id);
+            let enabled = model.running || (model.safe && model.can_start);
+            let play = play_button(ui, model.running, enabled, t, ghost);
+            if !ghost && play.clicked() {
+                if model.running {
+                    state.stop_running(&model.id);
                 } else {
                     state.start_selected(STUB_BYTES);
                 }
@@ -356,6 +577,8 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, list_rect: egui::Rect, t: T
         },
     );
 }
+
+
 
 fn paint_shadows(ui: &egui::Ui, rect: egui::Rect, t: Tokens) {
     let painter = ui.painter();
@@ -438,7 +661,13 @@ fn paint_eq(ui: &mut egui::Ui, t: Tokens) {
     }
 }
 
-fn goal_button(ui: &mut egui::Ui, minutes: Option<u16>, width: f32, t: Tokens) -> egui::Response {
+fn goal_button(
+    ui: &mut egui::Ui,
+    minutes: Option<u16>,
+    width: f32,
+    t: Tokens,
+    ghost: bool,
+) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 44.0), Sense::click());
     let popup_id = egui::Popup::default_response_id(&response);
     let open = egui::Popup::is_id_open(ui.ctx(), popup_id);
@@ -506,10 +735,12 @@ fn goal_button(ui: &mut egui::Ui, minutes: Option<u16>, width: f32, t: Tokens) -
             t.text,
         );
     }
-    caption::attach(
-        &response,
-        "Set a time goal; the game stops when it's reached",
-    );
+    if !ghost {
+        caption::attach(
+            &response,
+            "Set a time goal; the game stops when it's reached",
+        );
+    }
     response
 }
 
@@ -526,6 +757,58 @@ fn paint_chevron(ui: &egui::Ui, rect: egui::Rect, turn: f32, color: egui::Color3
         .add(egui::Shape::line(points.to_vec(), Stroke::new(1.6, color)));
 }
 
+/// One painted row of the goal menu, captured so the closed menu can be repainted for its
+/// exit transition (CSS keeps `.goal-menu` on screen while `display`/`overlay` run).
+#[derive(Clone)]
+struct MenuRow {
+    rect: Rect,
+    label: String,
+    selected: bool,
+    separator: bool,
+}
+
+/// The goal menu's last geometry and its transition stamps, kept in `ctx` temp data.
+#[derive(Clone)]
+struct MenuMemory {
+    frame: Rect,
+    rows: Vec<MenuRow>,
+    /// Whether the popover was painted on the previous frame.
+    open: bool,
+    /// When the popover opened; drives the 150 ms enter transition.
+    opened_at: Option<f64>,
+    /// When it closed; drives the 150 ms exit transition.
+    closed_at: Option<f64>,
+}
+
+impl Default for MenuMemory {
+    fn default() -> Self {
+        Self {
+            frame: Rect::ZERO,
+            rows: Vec::new(),
+            open: false,
+            opened_at: None,
+            closed_at: None,
+        }
+    }
+}
+
+impl MenuMemory {
+    fn key() -> Id {
+        Id::new("goal-menu-memory")
+    }
+}
+
+/// `.goal-menu` `transform-origin: bottom right`, hidden as `translateY(4px) scale(.98)`.
+fn menu_transform(rect: Rect, progress: f32) -> TSTransform {
+    let scale = 1.0 - (1.0 - MENU_HIDDEN_SCALE) * (1.0 - progress);
+    let rise = MENU_RISE * (1.0 - progress);
+    let origin = rect.right_bottom();
+    TSTransform::new(
+        egui::vec2(origin.x * (1.0 - scale), origin.y * (1.0 - scale) + rise),
+        scale,
+    )
+}
+
 fn show_goal_menu(
     ui: &mut egui::Ui,
     state: &mut AppState,
@@ -533,60 +816,68 @@ fn show_goal_menu(
     minutes: Option<u16>,
     t: Tokens,
 ) {
+    let ctx = ui.ctx().clone();
+    let now = ctx.input(|input| input.time);
+    let animate = ui.style().animation_time > 0.0;
     let popup_id = egui::Popup::default_response_id(trigger);
-    let was_open = egui::Popup::is_id_open(ui.ctx(), popup_id);
-    let arrow = trigger.has_focus()
-        && ui.input(|input| input.key_pressed(Key::ArrowDown) || input.key_pressed(Key::ArrowUp));
+    let was_open = egui::Popup::is_id_open(&ctx, popup_id);
+    let mut memory = ctx
+        .data(|data| data.get_temp::<MenuMemory>(MenuMemory::key()))
+        .unwrap_or_default();
+
+    let (down, up) = ui.input(|input| {
+        (
+            input.key_pressed(Key::ArrowDown),
+            input.key_pressed(Key::ArrowUp),
+        )
+    });
+    let arrow = trigger.has_focus() && (down || up);
     if arrow {
-        egui::Popup::open_id(ui.ctx(), popup_id);
+        egui::Popup::open_id(&ctx, popup_id);
     }
     if was_open && ui.input(|input| input.key_pressed(Key::Tab)) {
-        egui::Popup::close_id(ui.ctx(), popup_id);
+        egui::Popup::close_id(&ctx, popup_id);
         trigger.request_focus();
+        memory.open = false;
+        memory.closed_at = Some(now);
+        ctx.data_mut(|data| data.insert_temp(MenuMemory::key(), memory.clone()));
+        paint_menu_exit(ui, &memory, now, animate, t);
         return;
     }
 
-    let open = was_open || arrow;
-    let motion = ui.style().animation_time > 0.0;
-    let open_progress = if motion {
-        ui.ctx().animate_bool_with_time_and_easing(
-            popup_id.with("fade"),
-            open,
-            tokens::DUR_FAST,
-            tokens::ease_out,
-        )
-    } else if open {
-        1.0
+    let open_progress = if animate {
+        // A menu that was just clicked open starts its enter transition on the frame after
+        // the popup first paints (`opened_at` is recorded below, once it is on screen).
+        let started = memory.opened_at.unwrap_or(now);
+        Leg::start(0.0, 1.0, tokens::DUR_FAST, tokens::ease_out, started).value(now)
     } else {
-        0.0
+        1.0
     };
-    let menu_fill = goal_menu_fill(t);
+
     let frame = egui::Frame::new()
-        .fill(menu_fill.linear_multiply(open_progress.max(0.01)))
-        .stroke(Stroke::new(1.0, t.border))
+        .fill(goal_menu_fill(t).linear_multiply(open_progress))
+        .stroke(Stroke::new(1.0, t.border.linear_multiply(open_progress)))
         .corner_radius(tokens::R)
         .inner_margin(egui::Margin::same(4))
         .shadow(egui::epaint::Shadow {
             offset: [0, 12],
             blur: 32,
             spread: 0,
-            color: t.shadow,
+            color: t.shadow.linear_multiply(open_progress),
         });
-    let gap = if motion {
-        4.0 + 4.0 * open_progress
-    } else {
-        8.0
-    };
 
-    egui::Popup::menu(trigger)
+    let mut rows: Vec<MenuRow> = Vec::new();
+    let mut layer = None;
+    let shown = egui::Popup::menu(trigger)
         .id(popup_id)
         .align(egui::emath::RectAlign::TOP_END)
         .align_alternatives(&[])
-        .gap(gap)
+        .gap(tokens::S1)
         .width(GOAL_MENU_WIDTH)
         .frame(frame)
         .show(|ui| {
-            ui.multiply_opacity(open_progress.max(0.01));
+            layer = Some(ui.layer_id());
+            ui.multiply_opacity(open_progress);
             ui.set_min_width(GOAL_MENU_WIDTH - 8.0);
             let items = goal_items(minutes);
             let option_count = items
@@ -597,13 +888,16 @@ fn show_goal_menu(
             let mut option_ids = Vec::with_capacity(option_count);
             for item in &items {
                 if item.kind == GoalItemKind::Separator {
-                    let (separator, _) = ui
+                    let (rect, _) = ui
                         .allocate_exact_size(egui::vec2(ui.available_width(), 9.0), Sense::hover());
-                    let line = egui::Rect::from_min_max(
-                        egui::pos2(separator.left() + 8.0, separator.center().y),
-                        egui::pos2(separator.right() - 8.0, separator.center().y + 1.0),
-                    );
-                    ui.painter().rect_filled(line, 0, t.border);
+                    let row = MenuRow {
+                        rect,
+                        label: String::new(),
+                        selected: false,
+                        separator: true,
+                    };
+                    paint_menu_row(ui.painter(), ui.ctx(), &row, t);
+                    rows.push(row);
                     continue;
                 }
 
@@ -643,31 +937,14 @@ fn show_goal_menu(
                         egui::StrokeKind::Inside,
                     );
                 }
-                ui.painter().text(
-                    egui::pos2(rect.left() + 12.0, rect.center().y),
-                    egui::Align2::LEFT_CENTER,
-                    &item.label,
-                    tokens::font(
-                        ui.ctx(),
-                        13.0,
-                        if item.selected {
-                            Weight::SemiBold
-                        } else {
-                            Weight::Regular
-                        },
-                    ),
-                    t.fg,
-                );
-                if item.selected {
-                    paint_check(
-                        ui,
-                        egui::Rect::from_center_size(
-                            egui::pos2(rect.right() - 16.0, rect.center().y),
-                            egui::vec2(16.0, 16.0),
-                        ),
-                        t.fg,
-                    );
-                }
+                let row = MenuRow {
+                    rect,
+                    label: item.label.clone(),
+                    selected: item.selected,
+                    separator: false,
+                };
+                paint_menu_row(ui.painter(), ui.ctx(), &row, t);
+                rows.push(row);
                 if response.clicked() {
                     if item.custom_action {
                         state.custom_minutes = minutes.unwrap_or(15);
@@ -708,70 +985,180 @@ fn show_goal_menu(
             }
         });
 
-    let is_open = egui::Popup::is_id_open(ui.ctx(), popup_id);
-    if was_open && !is_open {
+    let is_open = egui::Popup::is_id_open(&ctx, popup_id);
+    if shown.is_some() {
+        if !memory.open {
+            // First frame on screen: run the enter transition from the hidden state.
+            memory.opened_at = Some(now);
+            memory.closed_at = None;
+        }
+        memory.frame = ctx
+            .memory(|memory| memory.area_rect(popup_id))
+            .filter(|rect| rect.is_positive())
+            .unwrap_or_else(|| {
+                rows.iter()
+                    .fold(Rect::NOTHING, |union, row| union.union(row.rect))
+                    .expand(4.0)
+            });
+        memory.rows = rows;
+        memory.open = true;
+        // `.goal-menu` transition: opacity and transform over var(--dur-fast) ease-out.
+        if let Some(layer) = layer {
+            ctx.transform_layer_shapes(layer, menu_transform(memory.frame, open_progress));
+        }
+        if animate && open_progress < 1.0 {
+            ctx.request_repaint();
+        }
+    } else if memory.open {
+        // The popover is gone from this frame on: keep its last frame on screen for the
+        // exit transition, non-interactive (CSS `display`/`overlay` allow-discrete).
+        memory.open = false;
+        memory.closed_at = Some(now);
         trigger.request_focus();
+    }
+
+    ctx.data_mut(|data| data.insert_temp(MenuMemory::key(), memory.clone()));
+    if !is_open {
+        paint_menu_exit(ui, &memory, now, animate, t);
     }
 }
 
-fn paint_check(ui: &egui::Ui, rect: egui::Rect, color: egui::Color32) {
+/// The label, check mark or separator rule of one menu row.
+fn paint_menu_row(painter: &egui::Painter, ctx: &egui::Context, row: &MenuRow, t: Tokens) {
+    if row.separator {
+        let line = egui::Rect::from_min_max(
+            egui::pos2(row.rect.left() + 8.0, row.rect.center().y),
+            egui::pos2(row.rect.right() - 8.0, row.rect.center().y + 1.0),
+        );
+        painter.rect_filled(line, 0, t.border);
+        return;
+    }
+    painter.text(
+        egui::pos2(row.rect.left() + 12.0, row.rect.center().y),
+        egui::Align2::LEFT_CENTER,
+        &row.label,
+        tokens::font(
+            ctx,
+            13.0,
+            if row.selected {
+                Weight::SemiBold
+            } else {
+                Weight::Regular
+            },
+        ),
+        t.fg,
+    );
+    if row.selected {
+        paint_check(
+            painter,
+            egui::Rect::from_center_size(
+                egui::pos2(row.rect.right() - 16.0, row.rect.center().y),
+                egui::vec2(16.0, 16.0),
+            ),
+            t.fg,
+        );
+    }
+}
+
+/// The exit transition's opacity, or `None` when nothing is left to paint: no close was
+/// recorded, Reduce motion jumps straight to the end state, or the fade has finished.
+fn menu_exit_progress(memory: &MenuMemory, now: f64, animate: bool) -> Option<f32> {
+    let started = memory.closed_at.filter(|_| animate)?;
+    let progress = Leg::start(1.0, 0.0, tokens::DUR_FAST, tokens::ease_out, started).value(now);
+    (progress > 0.0 && !memory.rows.is_empty()).then_some(progress)
+}
+
+/// Keeps the menu painted, non-interactive, while it reverses out over `DUR_FAST`.
+fn paint_menu_exit(ui: &mut egui::Ui, memory: &MenuMemory, now: f64, animate: bool, t: Tokens) {
+    let Some(progress) = menu_exit_progress(memory, now, animate) else {
+        return;
+    };
+    ui.ctx().request_repaint();
+    let clip = ui.ctx().content_rect();
+    ui.with_visual_transform(menu_transform(memory.frame, progress), |ui| {
+        ui.multiply_opacity(progress);
+        let painter = ui.painter().with_clip_rect(clip);
+        painter.add(
+            egui::epaint::Shadow {
+                offset: [0, 12],
+                blur: 32,
+                spread: 0,
+                color: t.shadow,
+            }
+            .as_shape(memory.frame, tokens::R),
+        );
+        painter.rect(
+            memory.frame,
+            tokens::R,
+            goal_menu_fill(t),
+            Stroke::new(1.0, t.border),
+            egui::StrokeKind::Inside,
+        );
+        for row in &memory.rows {
+            paint_menu_row(&painter, ui.ctx(), row, t);
+        }
+    });
+}
+
+fn paint_check(painter: &egui::Painter, rect: egui::Rect, color: egui::Color32) {
     let at = |x: f32, y: f32| rect.min + egui::vec2(x, y);
-    ui.painter().add(egui::Shape::line(
+    painter.add(egui::Shape::line(
         vec![at(3.5, 8.5), at(6.5, 11.5), at(12.5, 4.5)],
         Stroke::new(1.7, color),
     ));
 }
 
-fn play_button(ui: &mut egui::Ui, running: bool, enabled: bool, t: Tokens) -> egui::Response {
+fn play_button(
+    ui: &mut egui::Ui,
+    running: bool,
+    enabled: bool,
+    t: Tokens,
+    ghost: bool,
+) -> egui::Response {
     let response = widgets::play(ui, running, enabled, t);
     let rect = response.rect;
 
+    // `.t-play` transition: background/border/box-shadow `var(--dur-fast) var(--ease-out)`,
+    // transform `var(--dur-fast) var(--ease-spring)`, glyphs `transform var(--dur)
+    // var(--ease-spring), opacity var(--dur-fast) var(--ease-out)`.
     let motion = ui.style().animation_time > 0.0;
-    let hover = if motion {
-        ui.ctx().animate_bool_with_time_and_easing(
-            response.id.with("hover"),
-            enabled && response.hovered(),
-            tokens::DUR_FAST,
-            tokens::spring,
-        )
-    } else if enabled && response.hovered() {
-        1.0
-    } else {
-        0.0
+    let hovered = enabled && response.hovered();
+    let pressed = enabled && response.is_pointer_button_down_on();
+    let animated = |id: egui::Id, value: bool, seconds: f32, ease: fn(f32) -> f32| {
+        if motion {
+            ui.ctx()
+                .animate_bool_with_time_and_easing(id, value, seconds, ease)
+        } else {
+            f32::from(value)
+        }
     };
-    let state_mix = if motion {
-        ui.ctx().animate_bool_with_time_and_easing(
-            response.id.with("state"),
-            running,
-            tokens::DUR,
-            tokens::spring,
-        )
-    } else if running {
-        1.0
-    } else {
-        0.0
-    };
-    let scale = if response.is_pointer_button_down_on() {
-        0.94
-    } else {
-        1.0 + 0.04 * hover
-    };
+    let hover = animated(response.id.with("hover-scale"), hovered, tokens::DUR_FAST, tokens::spring);
+    let tint = animated(response.id.with("hover-tint"), hovered, tokens::DUR_FAST, tokens::ease_out);
+    let press = animated(response.id.with("press"), pressed, tokens::DUR_FAST, tokens::spring);
+    let turn = animated(response.id.with("state-turn"), running, tokens::DUR, tokens::spring);
+    let fade = animated(
+        response.id.with("state-fade"),
+        running,
+        tokens::DUR_FAST,
+        tokens::ease_out,
+    );
+
+    // `:hover` scales to 1.04, `:active` down to .94 and wins when both apply.
+    let scale = 1.0 + 0.04 * hover * (1.0 - press) - 0.06 * press;
     let radius = 24.0 * scale;
     if enabled {
         let caster =
             egui::Rect::from_center_size(rect.center(), egui::vec2(radius * 2.0, radius * 2.0));
         ui.painter()
-            .add(play_shadow(response.hovered()).as_shape(caster, 24));
+            .add(play_shadow_at(tint, press).as_shape(caster, 24));
     }
     ui.painter().circle_filled(
         rect.center(),
         radius,
         if !enabled {
             tokens::PRIMARY.linear_multiply(0.45)
-        } else if response.hovered() {
-            tokens::PRIMARY_HOVER
         } else {
-            tokens::PRIMARY
+            mix(tokens::PRIMARY, tokens::PRIMARY_HOVER, tint)
         },
     );
     if let Some(ring) = play_focus_ring(rect, response.has_focus()) {
@@ -780,19 +1167,63 @@ fn play_button(ui: &mut egui::Ui, running: bool, enabled: bool, t: Tokens) -> eg
     }
 
     let glyph_color = tokens::ON_PRIMARY.linear_multiply(if enabled { 1.0 } else { 0.45 });
-    paint_play_triangle(ui, rect.center(), state_mix, glyph_color);
-    paint_stop_square(ui, rect.center(), state_mix, glyph_color);
-    caption::attach(&response, if running { "Stop" } else { "Play" });
+    paint_play_triangle(ui, rect.center(), turn, fade, glyph_color);
+    paint_stop_square(ui, rect.center(), turn, fade, glyph_color);
+    if !ghost {
+        caption::attach(&response, if running { "Stop" } else { "Play" });
+    }
     response
 }
 
-fn paint_play_triangle(ui: &egui::Ui, center: egui::Pos2, state_mix: f32, color: egui::Color32) {
-    let opacity = 1.0 - state_mix.clamp(0.0, 1.0);
+/// Linear interpolation between two token colours. `Rgba` is premultiplied linear-light, which
+/// is closer to the prototype's `color-mix` than an sRGB lerp would be.
+fn mix(from: egui::Color32, to: egui::Color32, t: f32) -> egui::Color32 {
+    let t = t.clamp(0.0, 1.0);
+    let (from, to) = (egui::Rgba::from(from), egui::Rgba::from(to));
+    egui::Rgba::from_rgba_premultiplied(
+        from[0] + (to[0] - from[0]) * t,
+        from[1] + (to[1] - from[1]) * t,
+        from[2] + (to[2] - from[2]) * t,
+        from[3] + (to[3] - from[3]) * t,
+    )
+    .into()
+}
+
+/// The play button's shadow between its idle, hover and active shadows (`L370`, `L373`, `L374`).
+fn play_shadow_at(hover: f32, press: f32) -> egui::epaint::Shadow {
+    let idle = play_shadow(false);
+    let hot = play_shadow(true);
+    let active = egui::epaint::Shadow {
+        offset: [0, 1],
+        blur: 4,
+        spread: 0,
+        color: tokens::PRIMARY_SHADOW,
+    };
+    let between = |a: egui::epaint::Shadow, b: egui::epaint::Shadow, t: f32| egui::epaint::Shadow {
+        offset: [
+            a.offset[0] + ((f32::from(b.offset[0]) - f32::from(a.offset[0])) * t).round() as i8,
+            a.offset[1] + ((f32::from(b.offset[1]) - f32::from(a.offset[1])) * t).round() as i8,
+        ],
+        blur: (f32::from(a.blur) + (f32::from(b.blur) - f32::from(a.blur)) * t).round() as u8,
+        spread: 0,
+        color: mix(a.color, b.color, t),
+    };
+    between(between(idle, hot, hover), active, press)
+}
+
+fn paint_play_triangle(
+    ui: &egui::Ui,
+    center: egui::Pos2,
+    turn: f32,
+    fade: f32,
+    color: egui::Color32,
+) {
+    let opacity = 1.0 - fade.clamp(0.0, 1.0);
     if opacity <= 0.0 {
         return;
     }
-    let scale = 1.0 - 0.5 * state_mix;
-    let angle = std::f32::consts::FRAC_PI_2 * state_mix;
+    let scale = 1.0 - 0.5 * turn;
+    let angle = std::f32::consts::FRAC_PI_2 * turn;
     let points = [
         egui::vec2(-4.5, -7.5),
         egui::vec2(-4.5, 7.5),
@@ -806,12 +1237,12 @@ fn paint_play_triangle(ui: &egui::Ui, center: egui::Pos2, state_mix: f32, color:
     ));
 }
 
-fn paint_stop_square(ui: &egui::Ui, center: egui::Pos2, state_mix: f32, color: egui::Color32) {
-    let opacity = state_mix.clamp(0.0, 1.0);
+fn paint_stop_square(ui: &egui::Ui, center: egui::Pos2, turn: f32, fade: f32, color: egui::Color32) {
+    let opacity = fade.clamp(0.0, 1.0);
     if opacity <= 0.0 {
         return;
     }
-    if state_mix >= 0.999 {
+    if turn >= 0.999 {
         ui.painter().rect_filled(
             egui::Rect::from_center_size(center, egui::vec2(13.5, 13.5)),
             2,
@@ -819,8 +1250,8 @@ fn paint_stop_square(ui: &egui::Ui, center: egui::Pos2, state_mix: f32, color: e
         );
         return;
     }
-    let scale = 0.5 + 0.5 * state_mix;
-    let angle = -std::f32::consts::FRAC_PI_2 * (1.0 - state_mix);
+    let scale = 0.5 + 0.5 * turn;
+    let angle = -std::f32::consts::FRAC_PI_2 * (1.0 - turn);
     let points = [
         egui::vec2(-6.75, -6.75),
         egui::vec2(6.75, -6.75),
@@ -1086,5 +1517,288 @@ mod tests {
         harness.state_mut().state.rows.push(second);
         harness.run_steps(3);
         harness.get_by_label("2 running");
+    }
+
+    /// The island alone, animated, so a test can clear the selection without the app
+    /// no longer calling `show` (the app gates it on `list::show` returning a rect).
+    fn island_harness(state: AppState) -> egui_kittest::Harness<'static, AppState> {
+        let harness = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(400.0, 640.0))
+            .with_step_dt(1.0 / 60.0)
+            .build_ui_state(
+                |ui, state: &mut AppState| {
+                    let list =
+                        egui::Rect::from_min_max(egui::pos2(16.0, 100.0), egui::pos2(384.0, 584.0));
+                    show(ui, state, list, Tokens::new(true));
+                },
+                state,
+            );
+        harness
+            .ctx
+            .all_styles_mut(|style| style.animation_time = 0.2);
+        harness
+    }
+
+    fn recorded_motion(ctx: &egui::Context) -> IslandMotion {
+        ctx.data(|data| data.get_temp::<IslandMotion>(Id::new("island-motion")))
+            .expect("the island records its transition")
+    }
+
+    fn island_rect() -> egui::Rect {
+        egui::Rect::from_min_max(egui::pos2(16.0, 100.0), egui::pos2(384.0, 584.0))
+    }
+
+    #[test]
+    fn island_transition_follows_the_css_curves() {
+        let show = Leg::start(0.0, 1.0, ISLAND_SHOW_SECONDS, tokens::spring, 10.0);
+        let mid = show.value(10.0 + f64::from(ISLAND_SHOW_SECONDS) * 0.5);
+        assert!(mid > 0.0 && mid < 1.2, "mid-rise {mid}");
+        assert!(show.running(10.1));
+        assert!(!show.running(10.25));
+        assert_eq!(show.value(11.0), 1.0, "springs to the end state");
+        let peak = (0..60)
+            .map(|step| show.value(10.0 + f64::from(step) * 0.005))
+            .fold(0.0_f32, f32::max);
+        assert!(peak > 1.0, "the spring overshoots: {peak}");
+
+        let hide = Leg::start(1.0, 0.0, tokens::DUR, tokens::ease_out, 10.0);
+        let mid = hide.value(10.0 + f64::from(tokens::DUR) * 0.5);
+        assert!(
+            (mid - (1.0 - tokens::ease_out(0.5))).abs() < 1e-5,
+            "the exit runs `ease-out` over DUR: {mid}"
+        );
+        assert_eq!(hide.value(11.0), 0.0);
+
+        // An interrupted leg restarts from the value on screen, like a CSS transition.
+        let resumed = Leg::start(mid, 1.0, tokens::DUR, tokens::ease_out, 10.1);
+        assert!((resumed.value(10.1) - mid).abs() < 1e-6);
+    }
+
+    #[test]
+    fn island_transform_rises_sixteen_pixels_at_ninety_eight_percent() {
+        let rect = island_rect();
+        let hidden = island_transform(rect, 0.0);
+        assert!((hidden.scaling - ISLAND_HIDDEN_SCALE).abs() < 1e-4);
+        let centre = hidden * rect.center();
+        assert!(
+            (centre - (rect.center() + egui::vec2(0.0, ISLAND_RISE))).length() < 1e-3,
+            "the island scales about its centre and sits 16 px lower: {centre:?}"
+        );
+        // The 2 % scale is about the centre, not the corner.
+        let corner = hidden * rect.left_top();
+        assert!((corner.x - (rect.left() + rect.width() * 0.01)).abs() < 0.1);
+        assert_eq!(island_transform(rect, 1.0), TSTransform::IDENTITY);
+    }
+
+    #[test]
+    fn island_slides_in_on_a_spring_and_settles() {
+        let mut harness = island_harness(test_support::catalog_state());
+        harness.run_steps(2);
+        assert!(harness.query_by_label("Player").is_none(), "nothing selected");
+
+        harness.state_mut().select_game(0);
+        harness.run_steps(2);
+        let now = harness.ctx.input(|input| input.time);
+        let motion = recorded_motion(&harness.ctx);
+        let opacity = motion.opacity.value(now);
+        assert!(opacity > 0.0 && opacity < 1.0, "fading in: {opacity}");
+        let rise = motion.transform.value(now);
+        assert!(rise > 0.0 && rise < 1.2, "rising: {rise}");
+        assert_ne!(
+            island_transform(island_rect(), rise),
+            TSTransform::IDENTITY
+        );
+
+        harness.run_steps(25);
+        let now = harness.ctx.input(|input| input.time);
+        let motion = recorded_motion(&harness.ctx);
+        assert_eq!(motion.opacity.value(now), 1.0);
+        assert_eq!(motion.transform.value(now), 1.0);
+        assert_eq!(
+            island_transform(island_rect(), motion.transform.value(now)),
+            TSTransform::IDENTITY
+        );
+        assert!(motion.shown);
+        assert!(
+            !harness.ctx.requested_repaint_last_pass(),
+            "a settled island must not request repaints"
+        );
+    }
+
+    #[test]
+    fn island_keeps_painting_while_it_fades_out() {
+        let mut harness = island_harness(selected_state());
+        harness.run_steps(25);
+        harness.get_by_label("Player");
+
+        harness.state_mut().clear_selection();
+        harness.run_steps(3);
+        let now = harness.ctx.input(|input| input.time);
+        let motion = recorded_motion(&harness.ctx);
+        let opacity = motion.opacity.value(now);
+        assert!(opacity > 0.0 && opacity < 1.0, "fading out: {opacity}");
+        assert!(
+            harness.query_by_label("AdVenture Communist").is_some(),
+            "the last game keeps painting until the fade ends"
+        );
+        assert!(
+            harness.query_by_label("Player").is_none(),
+            "the fading island is not interactive"
+        );
+
+        harness.run_steps(25);
+        assert!(harness.query_by_label("AdVenture Communist").is_none());
+        assert!(
+            !harness.ctx.requested_repaint_last_pass(),
+            "the faded-out island must not request repaints"
+        );
+    }
+
+    #[test]
+    fn island_reduce_motion_switches_at_once_without_repainting() {
+        let mut harness = island_harness(selected_state());
+        harness
+            .ctx
+            .all_styles_mut(|style| style.animation_time = 0.0);
+        harness.run_steps(2);
+        harness.get_by_label("Player");
+
+        harness.state_mut().clear_selection();
+        harness.step();
+        assert!(
+            harness.query_by_label("AdVenture Communist").is_none(),
+            "with reduce motion the island is gone on the same frame"
+        );
+        assert!(
+            !harness.ctx.requested_repaint_last_pass(),
+            "reduce motion must not animate or repaint"
+        );
+
+        harness.state_mut().select_game(0);
+        harness.step();
+        let now = harness.ctx.input(|input| input.time);
+        assert_eq!(recorded_motion(&harness.ctx).opacity.value(now), 1.0);
+        harness.get_by_label("Player");
+        assert!(!harness.ctx.requested_repaint_last_pass());
+    }
+
+    /// The whole native surface, animated, for the goal menu's popup.
+    fn app_harness(state: AppState) -> egui_kittest::Harness<'static, test_support::App> {
+        let harness = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(400.0, 640.0))
+            .with_step_dt(1.0 / 60.0)
+            .build_ui_state(
+                |ui, app: &mut test_support::App| crate::app::draw(ui, &mut app.state, &mut app.logs),
+                test_support::App::new(state),
+            );
+        crate::theme::apply(&harness.ctx);
+        harness
+            .ctx
+            .all_styles_mut(|style| style.animation_time = 0.2);
+        harness
+    }
+
+    fn recorded_menu(ctx: &egui::Context) -> MenuMemory {
+        ctx.data(|data| data.get_temp::<MenuMemory>(MenuMemory::key()))
+            .expect("the goal menu records its last frame")
+    }
+
+    #[test]
+    fn goal_menu_keeps_painting_while_it_reverses_out() {
+        let mut harness = app_harness(selected_state());
+        harness.run_steps(3);
+        harness.get_by_label("Set session goal").focus();
+        harness.run_steps(2);
+        harness.key_press(Key::ArrowDown);
+        harness.run_steps(2);
+        assert!(harness.query_by_label("No goal").is_some(), "the menu opened");
+        harness.run_steps(20);
+        let memory = recorded_menu(&harness.ctx);
+        assert!(memory.closed_at.is_none());
+        assert!(!memory.rows.is_empty(), "the rows were captured for the exit");
+        let frame = memory.frame;
+        assert!(frame.width() >= GOAL_MENU_WIDTH - 8.0, "menu frame {frame:?}");
+
+        harness.key_press(Key::Escape);
+        harness.run_steps(2);
+        let memory = recorded_menu(&harness.ctx);
+        assert!(
+            memory.closed_at.is_some(),
+            "the close starts the exit transition"
+        );
+        assert!(
+            harness.query_by_label("No goal").is_none(),
+            "the closed menu takes no input"
+        );
+        let now = harness.ctx.input(|input| input.time);
+        let progress = menu_exit_progress(&memory, now, true).expect("the exit transition paints");
+        assert!(
+            progress > 0.0 && progress < 1.0,
+            "the menu is fading out: {progress}"
+        );
+
+        harness.run_steps(25);
+        let now = harness.ctx.input(|input| input.time);
+        assert_eq!(
+            menu_exit_progress(&memory, now, true),
+            None,
+            "the exit ends at the hidden state"
+        );
+        assert!(
+            !harness.ctx.requested_repaint_last_pass(),
+            "a closed menu must not request repaints"
+        );
+    }
+
+    #[test]
+    fn goal_menu_opens_from_a_click_and_fades_in() {
+        let mut harness = app_harness(selected_state());
+        harness.run_steps(3);
+        harness.get_by_label("Set session goal").click();
+        harness.run_steps(2);
+        let memory = recorded_menu(&harness.ctx);
+        assert!(memory.open, "the clicked menu is on screen");
+        let started = memory
+            .opened_at
+            .expect("a click-opened menu starts its enter transition");
+        let now = harness.ctx.input(|input| input.time);
+        let mid = Leg::start(0.0, 1.0, tokens::DUR_FAST, tokens::ease_out, started).value(now);
+        assert!(mid > 0.0 && mid < 1.0, "fading in: {mid}");
+        assert!(harness.query_by_label("No goal").is_some());
+
+        harness.run_steps(20);
+        let now = harness.ctx.input(|input| input.time);
+        let done = Leg::start(0.0, 1.0, tokens::DUR_FAST, tokens::ease_out, started).value(now);
+        assert_eq!(done, 1.0, "the menu reaches full opacity");
+        assert!(
+            !harness.ctx.requested_repaint_last_pass(),
+            "an open, settled menu must not request repaints"
+        );
+    }
+
+    #[test]
+    fn goal_menu_reduce_motion_closes_at_once() {
+        let mut harness = app_harness(selected_state());
+        harness
+            .ctx
+            .all_styles_mut(|style| style.animation_time = 0.0);
+        harness.run_steps(3);
+        harness.get_by_label("Set session goal").focus();
+        harness.run_steps(2);
+        harness.key_press(Key::ArrowDown);
+        harness.run_steps(2);
+        harness.get_by_label("No goal");
+
+        harness.key_press(Key::Escape);
+        harness.run_steps(2);
+        assert!(harness.query_by_label("No goal").is_none());
+        let memory = recorded_menu(&harness.ctx);
+        let now = harness.ctx.input(|input| input.time);
+        assert!(memory.closed_at.is_some(), "the close is recorded");
+        assert_eq!(
+            menu_exit_progress(&memory, now, false),
+            None,
+            "with reduce motion the exit transition is skipped, not animated"
+        );
     }
 }
