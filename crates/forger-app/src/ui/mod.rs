@@ -3,6 +3,7 @@ pub mod caption;
 mod drawer;
 mod island;
 mod list;
+mod motion;
 mod settings;
 mod statusbar;
 #[cfg(test)]
@@ -21,13 +22,16 @@ use tokens::Tokens;
 pub fn draw(ui: &mut egui::Ui, state: &mut AppState, logs: &mut LogView, scroll_to: Option<usize>) {
     thumbnails::begin_frame(ui.ctx());
     resize_edges(ui.ctx());
-    let dark = match state.prefs.theme {
+    let wanted = match state.prefs.theme {
         Appearance::System => ui
             .ctx()
             .input(|i| i.raw.system_theme == Some(egui::Theme::Dark)),
         Appearance::Dark => true,
         Appearance::Light => false,
     };
+    // The prototype reveals a theme change with a circle growing out of the
+    // control that asked for it, so the flip waits a frame for the old pixels.
+    let dark = motion::theme(ui.ctx(), wanted);
     let t = Tokens::new(dark);
     // Cache the OS setting, rather than entering Win32 for every painted row.
     let os_motion = ui.ctx().data_mut(|d| {
@@ -80,6 +84,8 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState, logs: &mut LogView, scroll_
     if state.custom_goal_open {
         settings::custom_goal(ui.ctx(), state, t);
     }
+    // Above every other layer, the outgoing theme covers the window outside the circle.
+    motion::paint_theme_reveal(ui.ctx());
 }
 
 fn resize_edges(ctx: &egui::Context) {

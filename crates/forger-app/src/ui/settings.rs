@@ -881,6 +881,8 @@ fn segmented(
         });
         if response.clicked() || key_activated(ui, &response) {
             *theme = *value;
+            // The reveal grows out of the control that asked for the change.
+            super::motion::set_theme_origin(ui.ctx(), segment.center());
             changed = true;
         }
         if response.has_focus() {
