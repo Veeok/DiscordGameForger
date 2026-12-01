@@ -84,6 +84,7 @@ struct Flip {
 
 #[derive(Clone)]
 struct Leaving {
+    game_id: String,
     name: String,
     timer: String,
     rect: Rect,
@@ -267,7 +268,7 @@ fn paint_leaving(ui: &mut egui::Ui, state: &AppState, leaving: &Leaving, dx: f32
         Stroke::new(1.0, t.border),
         egui::StrokeKind::Inside,
     );
-    game_art(&ghost, state, geom.art, &leaving.name, &leaving.name, t);
+    game_art(&ghost, state, geom.art, &leaving.game_id, &leaving.name, t);
 
     let name = truncated(
         ghost.ctx(),
@@ -409,6 +410,7 @@ fn row_paints(
             if animated && track.frame + 1 == frame {
                 hold_until = hold_until.max(now + LEAVE_HOLD);
                 store.leaving.push(Leaving {
+                    game_id: id,
                     name: track.name,
                     timer: track.timer,
                     rect: track.rect,
@@ -601,6 +603,16 @@ pub fn rail(ui: &mut egui::Ui, state: &mut AppState, t: Tokens) {
 
             let mut select = None;
             let mut rects = BTreeMap::new();
+            // The icon flying back from the drawer is the one you follow; the
+            // rail's own copy waits hidden until the ghost lands.
+            let landing: Vec<String> = store(&ctx, |store| {
+                store
+                    .flights
+                    .iter()
+                    .filter(|flight| flight.target == FlightTarget::Rail)
+                    .map(|flight| flight.game_id.clone())
+                    .collect()
+            });
             let scroll_rect = egui::Rect::from_min_max(
                 egui::pos2(strip.left(), divider_y + 1.0),
                 strip.right_bottom(),
@@ -656,7 +668,9 @@ pub fn rail(ui: &mut egui::Ui, state: &mut AppState, t: Tokens) {
                                 .painter()
                                 .rect_filled(art.expand(2.0), R_SM + 2, t.surface);
                         }
-                        game_art(&icon_ui, state, art, &row.game_id, &row.name, t);
+                        if !landing.iter().any(|waiting| waiting == &row.game_id) {
+                            game_art(&icon_ui, state, art, &row.game_id, &row.name, t);
+                        }
                         if response.clicked() {
                             select = Some(row.game_id.clone());
                         }
@@ -731,6 +745,9 @@ pub fn show(ctx: &egui::Context, state: &mut AppState, t: Tokens) {
     egui::Area::new(Id::new("running-drawer"))
         .fixed_pos(egui::pos2(x, main.top()))
         .order(egui::Order::Foreground)
+        // The slide starts outside the window on purpose; egui's default
+        // constraint would snap it back to the resting place every frame.
+        .constrain(false)
         .show(ctx, |ui| {
             ui.set_min_size(egui::vec2(width, main.height()));
             let drawer =
@@ -1384,6 +1401,7 @@ mod tests {
         harness.run_steps(40);
 
         let stopped = harness.state().state.rows[0].name.clone();
+        let stopped_id = harness.state().state.rows[0].game_id.clone();
         let second = harness.state().state.rows[1].name.clone();
         let stopped_rect = drawer_row(&harness, &stopped);
         let before = drawer_row(&harness, &second);
@@ -1394,6 +1412,7 @@ mod tests {
         let ghosts = super::store(&harness.ctx, |store| store.leaving.clone());
         assert_eq!(ghosts.len(), 1, "the stopped row leaves a ghost");
         assert_eq!(ghosts[0].name, stopped);
+        assert_eq!(ghosts[0].game_id, stopped_id, "the ghost keeps its icon");
         assert!((ghosts[0].rect.height() - ROW_HEIGHT).abs() < 0.5);
         assert!(
             (ghosts[0].rect.top() - stopped_rect.top()).abs() < 0.5,
@@ -1728,5 +1747,43 @@ mod tests {
         let harness = open_harness(0);
         harness.get_by_role_and_label(Role::Label, "Nothing running");
         harness.get_by_role_and_label(Role::Label, "Games you start appear here with a timer.");
+    }
+
+    #[test]
+    fn drawer_slides_in_from_the_right_edge() {
+        let mut state = state_with_rows(1);
+        state.running_open = true;
+        let mut harness = motion_harness(state);
+        harness.run_steps(1);
+        let early = harness
+            .get_by_role_and_label(Role::Button, "Collapse running games")
+            .rect();
+        harness.run_steps(30);
+        let rest = harness
+            .get_by_role_and_label(Role::Button, "Collapse running games")
+            .rect();
+
+        assert!(
+            early.left() > rest.left() + 1.0,
+            "the drawer starts off the right edge: {early:?} vs {rest:?}"
+        );
+        assert!(
+            (rest.right() + 12.0 - 400.0).abs() < 0.5,
+            "it rests flush against the right edge: {rest:?}"
+        );
+
+        // Reduce motion: no slide, the drawer is in place on the first frame.
+        let mut still_state = state_with_rows(1);
+        still_state.running_open = true;
+        still_state.prefs.reduce_motion = true;
+        let mut still = motion_harness(still_state);
+        still.run_steps(1);
+        let first = still
+            .get_by_role_and_label(Role::Button, "Collapse running games")
+            .rect();
+        assert!(
+            (first.left() - rest.left()).abs() < 0.5,
+            "no slide without motion: {first:?} vs {rest:?}"
+        );
     }
 }
