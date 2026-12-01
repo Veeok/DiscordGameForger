@@ -709,6 +709,8 @@ pub fn toast(ctx: &egui::Context, state: &AppState, t: Tokens) {
         .show(ctx, |ui| {
             ui.multiply_opacity(alpha);
             toast_frame(t).show(ui, |ui| {
+                // `Label` re-wraps the job at the available width, so cap it here.
+                ui.set_max_width(width);
                 ui.add(egui::Label::new(toast_text(ctx, &notice.text, t, width)));
             });
         });
@@ -971,6 +973,23 @@ mod tests {
                 "{level:?} notice after 5 s"
             );
         }
+    }
+
+    #[test]
+    fn long_toast_wraps_inside_half_the_window() {
+        let text = "10 Minutes Till Dawn is now showing on Discord";
+        let mut state = test_support::catalog_state();
+        state.notice = Some(Notice {
+            level: Level::Info,
+            text: text.into(),
+            at: Instant::now() - Duration::from_millis(400),
+        });
+        let mut h = harness(state, true);
+        h.run_steps(2);
+        let rect = h.get_by_label(text).rect();
+        assert!(rect.width() <= 168.5, "toast text {rect:?}");
+        assert!(rect.height() > 30.0, "two lines, got {rect:?}");
+        assert!((rect.center().x - 200.0).abs() < 1.0, "centred, got {rect:?}");
     }
 
     #[test]
