@@ -297,6 +297,7 @@ mod tests {
             name: "game".to_owned(),
             aliases: Vec::new(),
             icon_hash: None,
+            themes: Vec::new(),
             executables: names
                 .iter()
                 .map(|(name, arguments)| Executable {

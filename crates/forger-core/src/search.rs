@@ -71,6 +71,7 @@ mod tests {
                     executables: vec![exe("game.exe", WIN32)],
                     aliases: Vec::new(),
                     icon_hash: None,
+                    themes: Vec::new(),
                 })
                 .collect(),
         )
@@ -86,6 +87,7 @@ mod tests {
                     executables: vec![exe("game.exe", WIN32)],
                     aliases: aliases.iter().map(|alias| (*alias).to_owned()).collect(),
                     icon_hash: None,
+                    themes: Vec::new(),
                 })
                 .collect(),
         )
@@ -159,6 +161,7 @@ mod tests {
             executables: Vec::new(),
             aliases: Vec::new(),
             icon_hash: None,
+            themes: Vec::new(),
         };
         assert_eq!(details_text(&game), "No executable details found.");
     }
@@ -171,6 +174,7 @@ mod tests {
             executables: vec![exe("Game.app", "darwin")],
             aliases: Vec::new(),
             icon_hash: None,
+            themes: Vec::new(),
         };
         assert_eq!(details_text(&game), "Executable paths:\n");
     }
@@ -187,6 +191,7 @@ mod tests {
             ],
             aliases: Vec::new(),
             icon_hash: None,
+            themes: Vec::new(),
         };
         assert_eq!(
             details_text(&game),
