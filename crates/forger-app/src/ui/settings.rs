@@ -1584,9 +1584,9 @@ mod tests {
     fn escape_and_close_restore_focus_to_the_opener() {
         let mut harness = crate::ui::test_support::harness_with_catalog(PORTRAIT);
         harness.run_steps(2);
-        harness.get_by_label("Settings").focus();
+        harness.get_by_role_and_label(Role::Button, "Settings").focus();
         harness.run_steps(1);
-        harness.get_by_label("Settings").click();
+        harness.get_by_role_and_label(Role::Button, "Settings").click();
         harness.run_steps(3);
         assert!(harness.state().state.settings_open);
 
@@ -1594,17 +1594,17 @@ mod tests {
         harness.run_steps(3);
         assert!(!harness.state().state.settings_open);
         assert!(
-            harness.get_by_label("Settings").is_focused(),
+            harness.get_by_role_and_label(Role::Button, "Settings").is_focused(),
             "escape returns focus to the opener"
         );
 
-        harness.get_by_label("Settings").click();
+        harness.get_by_role_and_label(Role::Button, "Settings").click();
         harness.run_steps(3);
         harness.get_by_label(CLOSE_LABEL).click();
         harness.run_steps(3);
         assert!(!harness.state().state.settings_open);
         assert!(
-            harness.get_by_label("Settings").is_focused(),
+            harness.get_by_role_and_label(Role::Button, "Settings").is_focused(),
             "the X returns focus to the opener"
         );
     }

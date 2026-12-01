@@ -251,13 +251,14 @@ function Capture-Parity([string]$theme) {
     Shot 'p2-settings.png'
     Send '{ESC}'
     # p3: started with Enter from the island's shortcut, so the toast is still up.
+    # Closing Settings gives focus back to its button, where Enter would reopen it,
+    # so the empty search box takes the keyboard first.
+    Send '^k'
     Send '{ENTER}'
     Start-Sleep -Milliseconds 800
     Shot 'p3-playing-toast.png'
-    # The next two states show no toast in the prototype (it lives 2.2 s there). The
-    # native notice lives 8 s (state::NOTICE_TTL), so wait it out rather than capture
-    # a toast the reference does not have.
-    Start-Sleep -Seconds 9
+    # The next two states show no toast; it lives 2.2 s (state::NOTICE_TTL).
+    Start-Sleep -Seconds 3
     # p4: the running drawer, opened from the rail.
     if (-not (Invoke-ByName 'Running games')) { throw 'no control named Running games is reachable through UI Automation' }
     Shot 'p4-running-drawer.png'

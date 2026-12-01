@@ -1,5 +1,5 @@
 use super::tokens::{ON_PRIMARY, PRIMARY, PRIMARY_HOVER, Tokens};
-use eframe::egui::{self, Align2, Color32, FontId, Response, Sense, Stroke, Ui, Vec2};
+use eframe::egui::{self, Align2, Color32, FontId, Response, Sense, Stroke, Ui};
 
 #[derive(Clone, Copy)]
 pub enum Icon {
@@ -90,36 +90,6 @@ pub fn icon(ui: &Ui, rect: egui::Rect, icon: Icon, color: Color32) {
             );
         }
     }
-}
-
-pub fn icon_button(ui: &mut Ui, symbol: Icon, label: &str, size: Vec2, t: Tokens) -> Response {
-    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
-    response.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), label)
-    });
-    if response.hovered() || response.has_focus() {
-        ui.painter().rect_filled(rect, 4, t.muted);
-    }
-    if response.has_focus() {
-        ui.painter().rect_stroke(
-            rect.shrink(2.0),
-            4,
-            Stroke::new(1.0, t.fg),
-            egui::StrokeKind::Inside,
-        );
-    }
-    let glyph_size = if matches!(symbol, Icon::Goal) {
-        18.0
-    } else {
-        16.0
-    };
-    icon(
-        ui,
-        egui::Rect::from_center_size(rect.center(), egui::vec2(glyph_size, glyph_size)),
-        symbol,
-        t.text,
-    );
-    response.on_hover_text(label)
 }
 
 pub fn play(ui: &mut Ui, running: bool, enabled: bool, t: Tokens) -> Response {
