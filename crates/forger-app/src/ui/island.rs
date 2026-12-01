@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use eframe::egui::emath::TSTransform;
-use eframe::egui::{self, Align, FontId, Id, Key, Label, Layout, Rect, RichText, Sense, Stroke, Vec2};
+use eframe::egui::{self, Align, FontId, Id, Key, Label, Layout, Rect, Sense, Stroke, Vec2};
 
 use super::caption;
 use super::motion::Leg;
@@ -12,7 +12,8 @@ use super::widgets::{self, Icon};
 use crate::app::STUB_BYTES;
 use crate::state::AppState;
 
-const ISLAND_HEIGHT: f32 = 64.0;
+/// `.player` border box: 1 + 8 + the 48 px Play button + 8 + 1.
+const ISLAND_HEIGHT: f32 = 66.0;
 const GOAL_MENU_WIDTH: f32 = 176.0;
 const GOAL_PRESETS: [u16; 5] = [5, 10, 15, 30, 60];
 
@@ -108,19 +109,182 @@ fn status_presentation(
     }
 }
 
+/// `fmt(Math.ceil(left / 1000) * 1000)`: always HH:MM:SS, the seconds rounded up.
 fn format_countdown(value: Duration) -> String {
-    let seconds = value.as_secs();
-    if seconds >= 3600 {
-        format!(
-            "{:02}:{:02}:{:02}",
-            seconds / 3600,
-            (seconds / 60) % 60,
-            seconds % 60
-        )
+    let seconds = value.as_secs() + u64::from(value.subsec_nanos() > 0);
+    format!(
+        "{:02}:{:02}:{:02}",
+        seconds / 3600,
+        (seconds / 60) % 60,
+        seconds % 60
+    )
+}
+
+/// The three eq bar heights: animated at `seconds`, or all at full height when the
+/// loop rests (`animation: none` leaves `height: 100%`).
+fn eq_scales(seconds: Option<f64>) -> [f32; 3] {
+    seconds.map_or([1.0; 3], eq_bar_scales)
+}
+
+/// `#islandCount` fill and ink: surface and text, muted and hover-fg under the pointer.
+fn count_chip_colours(t: Tokens, hovered: bool) -> (egui::Color32, egui::Color32) {
+    if hovered {
+        (t.muted, t.fg)
     } else {
-        format!("{:02}:{:02}", seconds / 60, seconds % 60)
+        (t.surface, t.text)
     }
 }
+
+/// `.bump { animation: pop var(--dur) var(--ease-spring) }` with `@keyframes pop { from {
+/// transform: scale(.6); opacity: 0 } }`: scale and opacity `elapsed` seconds in.
+fn count_bump(elapsed: f64, animate: bool) -> (f32, f32) {
+    if !animate {
+        return (1.0, 1.0);
+    }
+    let k = tokens::spring((elapsed / f64::from(tokens::DUR)).clamp(0.0, 1.0) as f32);
+    (0.6 + 0.4 * k, k.clamp(0.0, 1.0))
+}
+
+/// `.quest-fill { transition: transform 200ms ease-out }`. A running goal ticks the
+/// fill by under a pixel each second; those ticks land at once so the track never
+/// keeps the app repainting.
+#[derive(Clone, Copy, Debug)]
+struct QuestFill {
+    leg: Leg,
+    target: f32,
+}
+
+impl Default for QuestFill {
+    fn default() -> Self {
+        Self {
+            leg: Leg::still(0.0),
+            target: 0.0,
+        }
+    }
+}
+
+impl QuestFill {
+    fn update(&mut self, target: f32, width: f32, now: f64, animate: bool) {
+        if (target - self.target).abs() < f32::EPSILON {
+            return;
+        }
+        let current = self.leg.value(now);
+        self.target = target;
+        self.leg = if animate && (target - current).abs() * width >= 1.0 {
+            Leg::start(current, target, 0.2, tokens::ease_out, now)
+        } else {
+            Leg::still(target)
+        };
+    }
+
+    fn value(&self, now: f64) -> f32 {
+        self.leg.value(now)
+    }
+}
+
+/// `:focus-visible`, the way a browser decides it: a key press arms the focus rings,
+/// a pointer press disarms them, and the last of the two is remembered.
+fn focus_visible(ctx: &egui::Context) -> bool {
+    let id = Id::new("island-focus-visible");
+    let latest = ctx.input(|input| {
+        input.events.iter().rev().find_map(|event| match event {
+            egui::Event::Key { pressed: true, .. } => Some(true),
+            egui::Event::PointerButton { pressed: true, .. } => Some(false),
+            _ => None,
+        })
+    });
+    match latest {
+        Some(visible) => {
+            ctx.data_mut(|data| data.insert_temp(id, visible));
+            visible
+        }
+        None => ctx.data(|data| data.get_temp(id)).unwrap_or(true),
+    }
+}
+
+/// `.goal-picker` padding (`0 8px 0 12px`), clock or label, 4 px gap, 12 px chevron.
+const PICKER_PAD_LEFT: f32 = 12.0;
+const PICKER_PAD_RIGHT: f32 = 8.0;
+const PICKER_GAP: f32 = 4.0;
+const PICKER_CHEVRON: f32 = 12.0;
+const PICKER_CLOCK: f32 = 18.0;
+
+/// `font: 500 12px/1 var(--font-body); letter-spacing: 0.02em`.
+fn picker_label(ctx: &egui::Context, minutes: u16, color: egui::Color32) -> egui::text::LayoutJob {
+    tokens::text(
+        ctx,
+        &format!("{minutes} min"),
+        12.0,
+        Weight::Medium,
+        color,
+        0.02,
+    )
+}
+
+/// The picker grows with its label (`white-space: nowrap; max-width: 100%`).
+fn goal_picker_width(ctx: &egui::Context, minutes: Option<u16>) -> f32 {
+    let content = minutes.map_or(PICKER_CLOCK, |value| {
+        let job = picker_label(ctx, value, egui::Color32::PLACEHOLDER);
+        ctx.fonts_mut(|fonts| fonts.layout_job(job)).size().x
+    });
+    PICKER_PAD_LEFT + content + PICKER_GAP + PICKER_CHEVRON + PICKER_PAD_RIGHT
+}
+
+/// The picker's label and icon inks: `--text`, `--hover-fg` under the pointer, and the
+/// icons in `--fg` while the menu is open.
+fn picker_ink(t: Tokens, hovered: bool, open: bool) -> (egui::Color32, egui::Color32) {
+    if hovered {
+        (t.fg, t.fg)
+    } else if open {
+        (t.text, t.fg)
+    } else {
+        (t.text, t.text)
+    }
+}
+
+/// `.now .state { font-size: 12px; line-height: 1.4; letter-spacing: 0.01em }`, in
+/// `500 12px var(--font-mono)` and `--fg` while playing.
+fn state_job(ctx: &egui::Context, status: &StatusPresentation, t: Tokens) -> egui::text::LayoutJob {
+    let color = if status.color_is_fg { t.fg } else { t.text };
+    let mut job = if status.show_eq {
+        let mut job = egui::text::LayoutJob::simple_singleline(
+            status.text.clone(),
+            status.font.clone(),
+            color,
+        );
+        job.sections[0].format.extra_letter_spacing = 0.01 * 12.0;
+        job
+    } else {
+        tokens::text(ctx, &status.text, 12.0, Weight::Regular, color, 0.01)
+    };
+    for section in &mut job.sections {
+        section.format.line_height = Some(STATE_LINE);
+    }
+    job
+}
+
+/// `body { line-height: 1.5 }` at 14 px, and the 12/1.4 state line under it.
+const NAME_LINE: f32 = 21.0;
+const STATE_LINE: f32 = 16.8;
+
+/// `@media (max-width: 650px) { .player { gap: 4px } }`; 12 px otherwise.
+fn island_gap(window_width: f32) -> f32 {
+    if window_width <= 650.0 { 4.0 } else { 12.0 }
+}
+
+/// `M5 3v10l8.5-5z` in a 16-unit box drawn at 18 px, about the box centre, at `turn`
+/// of the `scale(.5) rotate(90deg)` exit.
+fn play_triangle(turn: f32) -> [Vec2; 3] {
+    let unit = 18.0 / 16.0;
+    let scale = 1.0 - 0.5 * turn;
+    let angle = std::f32::consts::FRAC_PI_2 * turn;
+    [(5.0, 3.0), (5.0, 13.0), (13.5, 8.0)]
+        .map(|(x, y)| rotate(egui::vec2(x - 8.0, y - 8.0) * unit * scale, angle))
+}
+
+/// `rect x=3.5 y=3.5 width=9 height=9 rx=1.5` at 18 px: half its side, and its radius.
+const STOP_HALF: f32 = 4.5 * 18.0 / 16.0;
+const STOP_RADIUS: f32 = 1.5 * 18.0 / 16.0;
 
 fn eq_bar_scales(seconds: f64) -> [f32; 3] {
     std::array::from_fn(|index| {
@@ -222,7 +386,8 @@ struct FocusRing {
 
 fn play_focus_ring(rect: egui::Rect, focused: bool) -> Option<FocusRing> {
     focused.then_some(FocusRing {
-        radius: rect.width() * 0.5 + 3.0,
+        // `outline: 2px; outline-offset: 3px`: the ring is centred 4 px out.
+        radius: rect.width() * 0.5 + 3.0 + 1.0,
         stroke: Stroke::new(2.0, tokens::PRIMARY),
     })
 }
@@ -286,7 +451,9 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, list_rect: egui::Rect, t: T
                 .data_mut(|data| data.insert_temp(IslandModel::key(), model.clone()));
             Some(model)
         }
-        None => ui.ctx().data(|data| data.get_temp::<IslandModel>(IslandModel::key())),
+        None => ui
+            .ctx()
+            .data(|data| data.get_temp::<IslandModel>(IslandModel::key())),
     };
     let Some(model) = model else {
         return;
@@ -453,9 +620,12 @@ fn island_body(
         egui::StrokeKind::Inside,
     );
 
-    let fraction = model.minutes.zip(model.elapsed).map_or(0.0, |(goal, elapsed)| {
-        (elapsed.as_secs_f32() / (f32::from(goal) * 60.0)).min(1.0)
-    });
+    let fraction = model
+        .minutes
+        .zip(model.elapsed)
+        .map_or(0.0, |(goal, elapsed)| {
+            (elapsed.as_secs_f32() / (f32::from(goal) * 60.0)).min(1.0)
+        });
     // `.quest-track { inset: auto 0 0; height: 3px }` inside `.player` whose
     // `overflow: hidden` clips it to the 8 px border radius: the track sits in
     // the padding box, so it never covers the island's own border.
@@ -469,16 +639,53 @@ fn island_body(
         sw: tokens::R,
         se: tokens::R,
     };
+    let now = ui.input(|input| input.time);
+    let fill_key = Id::new("island-quest-fill");
+    let mut fill: QuestFill = ui
+        .ctx()
+        .data(|data| data.get_temp(fill_key))
+        .unwrap_or_default();
+    fill.update(
+        fraction,
+        track.width(),
+        now,
+        ui.style().animation_time > 0.0,
+    );
+    if fill.leg.running(now) {
+        ui.ctx().request_repaint();
+    }
+    ui.ctx().data_mut(|data| data.insert_temp(fill_key, fill));
     ui.painter().rect_filled(track, track_radius, t.border);
     ui.painter().rect_filled(
-        egui::Rect::from_min_size(track.min, egui::vec2(track.width() * fraction, 3.0)),
+        egui::Rect::from_min_size(track.min, egui::vec2(track.width() * fill.value(now), 3.0)),
         track_radius,
         tokens::PRIMARY,
     );
+    if !ghost {
+        // `role="progressbar" aria-label="Local quest time goal"` and its value text.
+        let bar = ui.interact(track, ui.id().with("quest-track"), Sense::hover());
+        bar.widget_info(|| {
+            egui::WidgetInfo::labeled(
+                egui::WidgetType::ProgressIndicator,
+                true,
+                "Local quest time goal",
+            )
+        });
+        let percent = (fraction * 100.0).round();
+        let text = match model.minutes {
+            Some(minutes) => format!("{percent}% of {minutes} minutes"),
+            None => "No local time goal set".to_owned(),
+        };
+        ui.ctx().accesskit_node_builder(bar.id, |node| {
+            node.set_numeric_value(f64::from(percent));
+            node.set_value(text);
+        });
+    }
 
+    // `.player { border: 1px; padding: var(--s1) var(--s1) var(--s1) var(--s2) }`.
     let content = egui::Rect::from_min_max(
-        rect.min + egui::vec2(tokens::S2, tokens::S1),
-        rect.max - egui::vec2(tokens::S1, tokens::S1),
+        rect.min + egui::vec2(1.0 + tokens::S2, 1.0 + tokens::S1),
+        rect.max - egui::vec2(1.0 + tokens::S1, 1.0 + tokens::S1),
     );
     ui.scope_builder(
         egui::UiBuilder::new()
@@ -486,37 +693,29 @@ fn island_body(
             .layout(Layout::left_to_right(Align::Center)),
         |ui| {
             ui.set_width(content.width());
-            ui.spacing_mut().item_spacing.x = 12.0;
-            let count_width = if model.running_count >= 2 { 64.0 } else { 0.0 };
-            let goal_width = if model.minutes.is_some() { 64.0 } else { 44.0 };
+            let gap = island_gap(ui.ctx().content_rect().width());
+            ui.spacing_mut().item_spacing.x = gap;
+            let count_text = format!("{} running", model.running_count);
+            let count_job = tokens::text(ui.ctx(), &count_text, 12.0, Weight::Regular, t.text, 0.0);
+            let count_width = if model.running_count >= 2 {
+                ui.ctx()
+                    .fonts_mut(|fonts| fonts.layout_job(count_job.clone()))
+                    .size()
+                    .x
+                    + 16.0
+            } else {
+                0.0
+            };
+            let goal_width = goal_picker_width(ui.ctx(), model.minutes);
             let visible_controls = if model.running_count >= 2 { 3.0 } else { 2.0 };
             let name_width =
-                (content.width() - count_width - goal_width - 48.0 - 12.0 * visible_controls)
+                (content.width() - count_width - goal_width - 48.0 - gap * visible_controls)
                     .max(32.0);
 
             show_now(ui, name_width, &model.name, &status, t);
 
-            if model.running_count >= 2 {
-                let count = ui.add_sized(
-                    [count_width, 44.0],
-                    egui::Button::new(
-                        RichText::new(format!("{} running", model.running_count))
-                            .font(tokens::font(ui.ctx(), 12.0, Weight::Regular))
-                            .color(t.text),
-                    )
-                    .frame(false),
-                );
-                if !ghost && count.clicked() {
-                    state.running_open = true;
-                }
-                if count.has_focus() {
-                    ui.painter().rect_stroke(
-                        count.rect.expand(2.0),
-                        tokens::R,
-                        Stroke::new(2.0, t.fg),
-                        egui::StrokeKind::Outside,
-                    );
-                }
+            if model.running_count >= 2 && count_chip(ui, &count_text, count_width, t, ghost) {
+                state.running_open = true;
             }
 
             let goal = goal_button(ui, model.minutes, goal_width, t, ghost);
@@ -525,7 +724,7 @@ fn island_body(
             }
 
             let enabled = model.running || (model.safe && model.can_start);
-            let play = play_button(ui, model.running, enabled, t, ghost);
+            let play = play_button(ui, model.running, enabled, &model.name, ghost);
             if !ghost && play.clicked() {
                 if model.running {
                     state.stop_running(&model.id);
@@ -559,55 +758,41 @@ fn paint_shadows(ui: &egui::Ui, rect: egui::Rect, t: Tokens) {
     );
 }
 
+/// `.now`: the name over the state line, one block centred in the 48 px row.
 fn show_now(ui: &mut egui::Ui, width: f32, name: &str, status: &StatusPresentation, t: Tokens) {
-    ui.allocate_ui_with_layout(
-        egui::vec2(width, 48.0),
-        Layout::top_down(Align::Min),
-        |ui| {
-            ui.spacing_mut().item_spacing.y = 0.0;
-            ui.spacing_mut().interact_size.y = 0.0;
-            ui.set_width(width);
-            ui.add(
-                Label::new(
-                    RichText::new(name)
-                        .font(tokens::font(ui.ctx(), 14.0, Weight::SemiBold))
-                        .color(t.fg),
-                )
-                .truncate()
-                .selectable(false),
-            );
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
-                if status.show_eq {
-                    paint_eq(ui, t);
-                }
-                ui.add(
-                    Label::new(
-                        RichText::new(&status.text)
-                            .font(if status.show_eq {
-                                status.font.clone()
-                            } else {
-                                tokens::font(ui.ctx(), 12.0, Weight::Regular)
-                            })
-                            .color(if status.color_is_fg { t.fg } else { t.text }),
-                    )
-                    .truncate()
-                    .selectable(false),
-                );
-            });
-        },
+    let (area, _) = ui.allocate_exact_size(egui::vec2(width, 48.0), Sense::hover());
+    let top = area.center().y - (NAME_LINE + STATE_LINE) / 2.0;
+    let line = |top: f32, height: f32| {
+        Rect::from_min_size(egui::pos2(area.left(), top), egui::vec2(width, height))
+    };
+    let mut name_job = tokens::text(ui.ctx(), name, 14.0, Weight::SemiBold, t.fg, 0.0);
+    name_job.sections[0].format.line_height = Some(NAME_LINE);
+    let state = state_job(ui.ctx(), status, t);
+    let mut name_ui = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(line(top, NAME_LINE))
+            .layout(Layout::left_to_right(Align::Center)),
     );
+    name_ui.add(Label::new(name_job).truncate().selectable(false));
+    let mut state_ui = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(line(top + NAME_LINE, STATE_LINE))
+            .layout(Layout::left_to_right(Align::Center)),
+    );
+    state_ui.spacing_mut().item_spacing.x = 6.0;
+    if status.show_eq {
+        paint_eq(&mut state_ui, t);
+    }
+    state_ui.add(Label::new(state).truncate().selectable(false));
 }
 
 fn paint_eq(ui: &mut egui::Ui, t: Tokens) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), Sense::hover());
-    let seconds = if super::motion::ambient(ui) {
+    let seconds = super::motion::ambient(ui).then(|| {
         ui.ctx().request_repaint_after(super::motion::AMBIENT_FRAME);
         ui.input(|input| input.time)
-    } else {
-        0.45
-    };
-    for (index, scale) in eq_bar_scales(seconds).into_iter().enumerate() {
+    });
+    for (index, scale) in eq_scales(seconds).into_iter().enumerate() {
         let height = 10.0 * scale;
         let bar = egui::Rect::from_min_size(
             egui::pos2(rect.left() + index as f32 * 4.0, rect.bottom() - height),
@@ -615,6 +800,52 @@ fn paint_eq(ui: &mut egui::Ui, t: Tokens) {
         );
         ui.painter().rect_filled(bar, 1, t.fg);
     }
+}
+
+/// `#islandCount`: a 44 px chip sized to its text that opens the running games, and
+/// `bump`s whenever its number changes. True when clicked.
+fn count_chip(ui: &mut egui::Ui, text: &str, width: f32, t: Tokens, ghost: bool) -> bool {
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 44.0), Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, text));
+    let now = ui.input(|input| input.time);
+    let key = Id::new("island-count-bump");
+    let bump = match ui.ctx().data(|data| data.get_temp::<(String, f64)>(key)) {
+        Some((shown, at)) if shown == text => at,
+        _ => {
+            ui.ctx()
+                .data_mut(|data| data.insert_temp(key, (text.to_owned(), now)));
+            now
+        }
+    };
+    let animate = ui.style().animation_time > 0.0;
+    let (scale, opacity) = count_bump(now - bump, animate);
+    if animate && now - bump < f64::from(tokens::DUR) {
+        ui.ctx().request_repaint();
+    }
+    let (fill, ink) = count_chip_colours(t, response.hovered());
+    let chip = Rect::from_center_size(rect.center(), rect.size() * scale);
+    let painter = ui.painter();
+    painter.rect_filled(chip, tokens::R, fill.gamma_multiply(opacity));
+    let job = tokens::text(ui.ctx(), text, 12.0 * scale, Weight::Regular, ink, 0.0);
+    let galley = painter.layout_job(job);
+    painter.galley(
+        chip.center() - galley.size() / 2.0,
+        galley.clone(),
+        ink.gamma_multiply(opacity),
+    );
+    if response.has_focus() && focus_visible(ui.ctx()) {
+        painter.rect_stroke(
+            rect.expand(2.0),
+            tokens::R + 2,
+            Stroke::new(2.0, t.fg),
+            egui::StrokeKind::Outside,
+        );
+    }
+    if ghost {
+        return false;
+    }
+    caption::attach(&response, "Show running games");
+    response.clicked()
 }
 
 fn goal_button(
@@ -639,24 +870,28 @@ fn goal_button(
         )
     });
 
-    let fill = if open || response.hovered() || response.has_focus() {
+    let fill = if open || response.hovered() {
         t.muted
     } else {
         goal_picker_idle_fill(t)
     };
     ui.painter().rect_filled(rect, tokens::R, fill);
-    if response.has_focus() {
+    if response.has_focus() && focus_visible(ui.ctx()) {
         ui.painter().rect_stroke(
             rect.expand(2.0),
-            tokens::R,
+            tokens::R + 2,
             Stroke::new(2.0, t.fg),
             egui::StrokeKind::Outside,
         );
     }
+    let (label_ink, icon_ink) = picker_ink(t, response.hovered(), open);
 
-    let chevron_rect = egui::Rect::from_center_size(
-        egui::pos2(rect.right() - 10.0, rect.center().y),
-        egui::vec2(12.0, 12.0),
+    let chevron_rect = egui::Rect::from_min_size(
+        egui::pos2(
+            rect.right() - PICKER_PAD_RIGHT - PICKER_CHEVRON,
+            rect.center().y - PICKER_CHEVRON / 2.0,
+        ),
+        egui::vec2(PICKER_CHEVRON, PICKER_CHEVRON),
     );
     let chevron_turn = if ui.style().animation_time > 0.0 {
         ui.ctx().animate_bool_with_time_and_easing(
@@ -670,25 +905,26 @@ fn goal_button(
     } else {
         0.0
     };
-    paint_chevron(ui, chevron_rect, chevron_turn, t.text);
-    let label_rect = egui::Rect::from_min_max(
-        egui::pos2(rect.left() + 8.0, rect.top()),
-        egui::pos2(chevron_rect.left() - 4.0, rect.bottom()),
-    );
+    paint_chevron(ui, chevron_rect, chevron_turn, icon_ink);
+    let content_left = rect.left() + PICKER_PAD_LEFT;
     if let Some(value) = minutes {
-        ui.painter().text(
-            label_rect.center(),
-            egui::Align2::CENTER_CENTER,
-            format!("{value} min"),
-            tokens::font(ui.ctx(), 12.0, Weight::Medium),
-            t.fg,
+        let galley = ui
+            .painter()
+            .layout_job(picker_label(ui.ctx(), value, label_ink));
+        ui.painter().galley(
+            egui::pos2(content_left, rect.center().y - galley.size().y / 2.0),
+            galley,
+            label_ink,
         );
     } else {
         widgets::icon(
             ui,
-            egui::Rect::from_center_size(label_rect.center(), egui::vec2(18.0, 18.0)),
+            Rect::from_min_size(
+                egui::pos2(content_left, rect.center().y - PICKER_CLOCK / 2.0),
+                egui::vec2(PICKER_CLOCK, PICKER_CLOCK),
+            ),
             Icon::Goal,
-            t.text,
+            icon_ink,
         );
     }
     if !ghost {
@@ -835,6 +1071,10 @@ fn show_goal_menu(
             layer = Some(ui.layer_id());
             ui.multiply_opacity(open_progress);
             ui.set_min_width(GOAL_MENU_WIDTH - 8.0);
+            // Options sit flush: 40 px rows and the 9 px separator, no gaps between.
+            ui.spacing_mut().item_spacing = Vec2::ZERO;
+            let keyboard = focus_visible(ui.ctx());
+            let fade = if animate { tokens::DUR_FAST } else { 0.0 };
             let items = goal_items(minutes);
             let option_count = items
                 .iter()
@@ -882,10 +1122,19 @@ fn show_goal_menu(
                 if response.hovered() && !response.has_focus() {
                     response.request_focus();
                 }
-                if response.hovered() || response.has_focus() {
-                    ui.painter().rect_filled(rect, tokens::R_SM, t.selected);
+                // `:hover, :focus { background: var(--selected) }` over 150 ms ease-out;
+                // `:focus-visible { box-shadow: inset 0 0 0 2px var(--fg) }`.
+                let lit = ui.ctx().animate_bool_with_time_and_easing(
+                    id.with("fill"),
+                    response.hovered() || response.has_focus(),
+                    fade,
+                    tokens::ease_out,
+                );
+                if lit > 0.0 {
+                    ui.painter()
+                        .rect_filled(rect, tokens::R_SM, t.selected.gamma_multiply(lit));
                 }
-                if response.has_focus() {
+                if response.has_focus() && keyboard {
                     ui.painter().rect_stroke(
                         rect,
                         tokens::R_SM,
@@ -1068,10 +1317,19 @@ fn play_button(
     ui: &mut egui::Ui,
     running: bool,
     enabled: bool,
-    t: Tokens,
+    name: &str,
     ghost: bool,
 ) -> egui::Response {
-    let response = widgets::play(ui, running, enabled, t);
+    let label = if running { "Stop" } else { "Play" };
+    let response = ui
+        .add_enabled_ui(enabled, |ui| {
+            let (_, response) = ui.allocate_exact_size(egui::vec2(48.0, 48.0), Sense::click());
+            response.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, label)
+            });
+            response
+        })
+        .inner;
     let rect = response.rect;
 
     // `.t-play` transition: background/border/box-shadow `var(--dur-fast) var(--ease-out)`,
@@ -1137,7 +1395,7 @@ fn play_button(
             mix(tokens::PRIMARY, tokens::PRIMARY_HOVER, tint)
         },
     );
-    if let Some(ring) = play_focus_ring(rect, response.has_focus()) {
+    if let Some(ring) = play_focus_ring(rect, response.has_focus() && focus_visible(ui.ctx())) {
         ui.painter()
             .circle_stroke(rect.center(), ring.radius, ring.stroke);
     }
@@ -1146,7 +1404,8 @@ fn play_button(
     paint_play_triangle(ui, rect.center(), turn, fade, glyph_color);
     paint_stop_square(ui, rect.center(), turn, fade, glyph_color);
     if !ghost {
-        caption::attach(&response, if running { "Stop" } else { "Play" });
+        // The caption reads the `aria-label` the script sets: `Play {name}` / `Stop {name}`.
+        caption::attach(&response, &format!("{label} {name}"));
     }
     response
 }
@@ -1198,14 +1457,7 @@ fn paint_play_triangle(
     if opacity <= 0.0 {
         return;
     }
-    let scale = 1.0 - 0.5 * turn;
-    let angle = std::f32::consts::FRAC_PI_2 * turn;
-    let points = [
-        egui::vec2(-4.5, -7.5),
-        egui::vec2(-4.5, 7.5),
-        egui::vec2(8.25, 0.0),
-    ]
-    .map(|point| center + rotate(point * scale, angle));
+    let points = play_triangle(turn).map(|point| center + point);
     ui.painter().add(egui::Shape::convex_polygon(
         points.to_vec(),
         color.linear_multiply(opacity),
@@ -1226,19 +1478,20 @@ fn paint_stop_square(
     }
     if turn >= 0.999 {
         ui.painter().rect_filled(
-            egui::Rect::from_center_size(center, egui::vec2(13.5, 13.5)),
-            2,
+            egui::Rect::from_center_size(center, egui::vec2(STOP_HALF * 2.0, STOP_HALF * 2.0)),
+            STOP_RADIUS,
             color,
         );
         return;
     }
     let scale = 0.5 + 0.5 * turn;
     let angle = -std::f32::consts::FRAC_PI_2 * (1.0 - turn);
+    let h = STOP_HALF;
     let points = [
-        egui::vec2(-6.75, -6.75),
-        egui::vec2(6.75, -6.75),
-        egui::vec2(6.75, 6.75),
-        egui::vec2(-6.75, 6.75),
+        egui::vec2(-h, -h),
+        egui::vec2(h, -h),
+        egui::vec2(h, h),
+        egui::vec2(-h, h),
     ]
     .map(|point| center + rotate(point * scale, angle));
     ui.painter().add(egui::Shape::convex_polygon(
@@ -1258,7 +1511,7 @@ mod tests {
     use std::time::Duration;
 
     use eframe::egui::{self, FontFamily, Key};
-    use egui_kittest::kittest::Queryable;
+    use egui_kittest::kittest::{NodeT, Queryable};
     use forger_core::supervisor::Row;
 
     use super::*;
@@ -1268,6 +1521,263 @@ mod tests {
         let mut state = test_support::catalog_state();
         state.select_game(0);
         state
+    }
+
+    fn running(state: &AppState, index: usize, seconds: u64) -> Row {
+        Row {
+            game_id: state.game_id(index).unwrap().to_owned(),
+            name: state.game_name(index).to_owned(),
+            pid: 0,
+            elapsed: Duration::from_secs(seconds),
+        }
+    }
+
+    // ---------- Audit 12: states ----------
+
+    #[test]
+    fn countdown_is_always_hh_mm_ss() {
+        // `fmt()` is always HH:MM:SS, and the time left rounds up (`Math.ceil`).
+        let at = |elapsed: Duration| status_presentation(true, Some(15), Some(elapsed), true).text;
+        assert_eq!(at(Duration::from_secs(62)), "00:13:58 left");
+        assert_eq!(at(Duration::from_millis(61_400)), "00:13:59 left");
+        assert_eq!(
+            status_presentation(false, Some(15), None, true).text,
+            "00:15:00 left"
+        );
+    }
+
+    #[test]
+    fn reduced_motion_eq_bars_are_all_10px() {
+        // `animation: none` leaves each `height: 100%` bar at full height.
+        assert_eq!(eq_scales(None), [1.0, 1.0, 1.0]);
+        assert_eq!(eq_scales(Some(0.0)), eq_bar_scales(0.0));
+    }
+
+    #[test]
+    fn running_count_is_a_chip() {
+        // `#islandCount`: surface, `padding: 0 8px`, r 8, hover muted / hover-fg,
+        // caption "Show running games", `bump` when the number changes.
+        let t = Tokens::new(false);
+        assert_eq!(count_chip_colours(t, false), (t.surface, t.text));
+        assert_eq!(count_chip_colours(t, true), (t.muted, t.fg));
+        assert_eq!(count_bump(0.0, true), (0.6, 0.0));
+        let (scale, opacity) = count_bump(f64::from(tokens::DUR) / 2.0, true);
+        assert!(
+            scale > 0.6 && opacity > 0.0 && opacity < 1.0,
+            "{scale} {opacity}"
+        );
+        assert_eq!(count_bump(1.0, true), (1.0, 1.0));
+        assert_eq!(count_bump(0.0, false), (1.0, 1.0));
+
+        let mut state = selected_state();
+        state.rows.push(running(&state, 0, 1));
+        state.rows.push(running(&state, 1, 1));
+        let mut harness = test_support::harness_for(state, egui::vec2(400.0, 640.0));
+        harness.run_steps(3);
+        let chip = harness.get_by_label("2 running");
+        let width = chip.rect().width();
+        let ctx = harness.ctx.clone();
+        let font = tokens::font(&ctx, 12.0, Weight::Regular);
+        let text = ctx.fonts_mut(|fonts| {
+            fonts
+                .layout_no_wrap("2 running".to_owned(), font, egui::Color32::WHITE)
+                .size()
+                .x
+        });
+        assert!(
+            (width - (text + 16.0)).abs() < 1.0,
+            "sized to its text: {width}"
+        );
+        harness.get_by_label("2 running").focus();
+        harness.run_steps(2);
+        harness.get_by_label("Show running games");
+    }
+
+    #[test]
+    fn quest_track_is_a_progressbar() {
+        let mut state = selected_state();
+        state.set_selected_goal(Some(10));
+        state.rows.push(running(&state, 0, 60));
+        let mut harness = test_support::harness_for(state, egui::vec2(400.0, 640.0));
+        harness.run_steps(3);
+        let track = harness.get_by_label("Local quest time goal");
+        assert_eq!(
+            track.accesskit_node().value().as_deref(),
+            Some("10% of 10 minutes")
+        );
+        harness.state_mut().state.set_selected_goal(None);
+        harness.run_steps(3);
+        let track = harness.get_by_label("Local quest time goal");
+        assert_eq!(
+            track.accesskit_node().value().as_deref(),
+            Some("No local time goal set")
+        );
+    }
+
+    #[test]
+    fn quest_fill_eases_200ms() {
+        // `transition: transform 200ms ease-out`, but the once-a-second tick of a
+        // running goal moves less than a pixel and lands at once (no repaint storm).
+        let mut fill = QuestFill::default();
+        fill.update(0.0, 300.0, 0.0, true);
+        fill.update(0.5, 300.0, 1.0, true);
+        let mid = fill.value(1.1);
+        assert!(mid > 0.0 && mid < 0.5, "{mid}");
+        assert_eq!(fill.value(1.2), 0.5);
+        fill.update(0.501, 300.0, 2.0, true);
+        assert_eq!(fill.value(2.0), 0.501, "a sub-pixel tick is not animated");
+        fill.update(0.9, 300.0, 3.0, false);
+        assert_eq!(fill.value(3.0), 0.9, "reduce motion");
+    }
+
+    // ---------- Audit 13: goal picker and menu ----------
+
+    #[test]
+    fn goal_picker_is_54px_idle_and_grows_for_long_durations() {
+        // `padding: 0 8px 0 12px; gap: 4px`, 18 px clock, 12 px chevron.
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+            assert_eq!(goal_picker_width(ui.ctx(), None), 54.0);
+            let label = picker_label(ui.ctx(), 10080, Tokens::new(true).text);
+            let width = ui.ctx().fonts_mut(|f| f.layout_job(label)).size().x;
+            assert!(
+                (goal_picker_width(ui.ctx(), Some(10080)) - (12.0 + width + 4.0 + 12.0 + 8.0))
+                    .abs()
+                    < 0.01
+            );
+        });
+    }
+
+    #[test]
+    fn duration_label_and_icons_follow_hover_and_open() {
+        // `.goal-picker { color: var(--text) }`, `:hover { color: var(--hover-fg) }`, and the
+        // open picker's icons in `--fg`.
+        let t = Tokens::new(true);
+        assert_eq!(picker_ink(t, false, false), (t.text, t.text));
+        assert_eq!(picker_ink(t, true, false), (t.fg, t.fg));
+        assert_eq!(picker_ink(t, false, true), (t.text, t.fg));
+    }
+
+    #[test]
+    fn state_line_and_picker_letter_spacing() {
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        let t = Tokens::new(true);
+        let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let ctx = ui.ctx();
+            let ready = status_presentation(false, None, None, true);
+            let job = state_job(ctx, &ready, t);
+            assert!((job.sections[0].format.extra_letter_spacing - 0.12).abs() < 1e-4);
+            let playing = status_presentation(true, None, Some(Duration::from_secs(3)), true);
+            let job = state_job(ctx, &playing, t);
+            assert_eq!(job.sections[0].format.font_id.family, FontFamily::Monospace);
+            assert!((job.sections[0].format.extra_letter_spacing - 0.12).abs() < 1e-4);
+            let label = picker_label(ctx, 15, t.text);
+            assert!((label.sections[0].format.extra_letter_spacing - 0.24).abs() < 1e-4);
+        });
+    }
+
+    #[test]
+    fn goal_menu_rows_are_flush_40px() {
+        let mut harness = test_support::harness_for(selected_state(), egui::vec2(400.0, 640.0));
+        harness.run_steps(3);
+        harness.get_by_label("Set session goal").focus();
+        harness.run_steps(2);
+        harness.key_press(Key::ArrowDown);
+        harness.run_steps(2);
+        let first = harness.get_by_label("No goal").rect();
+        let second = harness.get_by_label("5 min").rect();
+        let custom = harness.get_by_label("Custom…").rect();
+        assert_eq!(second.top() - first.top(), 40.0, "{first:?} {second:?}");
+        // Six presets, the 9 px separator, then Custom…: 299 px with padding and border.
+        assert!(
+            (custom.bottom() - first.top() - 289.0).abs() < 0.5,
+            "{custom:?}"
+        );
+    }
+
+    #[test]
+    fn focus_ring_only_for_keyboard_focus() {
+        // `:focus-visible`: a key press arms the rings, a pointer press disarms them.
+        let ctx = egui::Context::default();
+        let frame = |events: Vec<egui::Event>| {
+            let mut visible = false;
+            let _ = ctx.run_ui(
+                egui::RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ui| visible = focus_visible(ui.ctx()),
+            );
+            visible
+        };
+        assert!(
+            frame(vec![]),
+            "programmatic focus with no input counts as keyboard"
+        );
+        let press = egui::Event::PointerButton {
+            pos: egui::pos2(10.0, 10.0),
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        };
+        assert!(!frame(vec![press]));
+        assert!(!frame(vec![]), "remembered until the next key");
+        let key = egui::Event::Key {
+            key: Key::Tab,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        assert!(frame(vec![key]));
+    }
+
+    // ---------- Audit 11: layout ----------
+
+    #[test]
+    fn play_stop_glyphs_use_the_16_viewbox_paths() {
+        // `M5 3v10l8.5-5z` and `rect 3.5 3.5 9 9 rx 1.5`, drawn at 18 px.
+        let [a, b, c] = play_triangle(0.0);
+        assert!(((c.x - a.x) - 9.5625).abs() < 0.01);
+        assert!(((b.y - a.y) - 11.25).abs() < 0.01);
+        assert!((STOP_HALF * 2.0 - 10.125).abs() < 0.01);
+    }
+
+    #[test]
+    fn now_stack_is_centred_in_a_40px_box() {
+        // 21 px name line (14/1.5) over a 16.8 px state line (12/1.4), centred in the
+        // 48 px content box of the 66 px island.
+        let mut harness = test_support::harness_for(selected_state(), egui::vec2(400.0, 640.0));
+        harness.run_steps(3);
+        let island = harness.get_by_label("Player").rect();
+        let state = harness.get_by_label("Ready to play").rect();
+        assert!((island.height() - 66.0).abs() < 0.5, "{island:?}");
+        assert!((state.height() - 16.8).abs() < 0.6, "{state:?}");
+        assert!(
+            (state.bottom() - (island.top() + 1.0 + 8.0 + 5.1 + 37.8)).abs() < 1.0,
+            "state {state:?} in {island:?}"
+        );
+    }
+
+    #[test]
+    fn portrait_island_gap_is_4px() {
+        // `@media (max-width: 650px) { .player { gap: 4px } }`, else 12 px.
+        assert_eq!(island_gap(400.0), 4.0);
+        assert_eq!(island_gap(650.0), 4.0);
+        assert_eq!(island_gap(1280.0), 12.0);
+    }
+
+    #[test]
+    fn play_caption_names_the_game() {
+        let state = selected_state();
+        let name = state.game_name(state.selected_index().unwrap()).to_owned();
+        let mut harness = test_support::harness_for(state, egui::vec2(400.0, 640.0));
+        harness.run_steps(3);
+        harness.get_by_label("Play").focus();
+        harness.run_steps(2);
+        harness.get_by_label(&format!("Play {name}"));
     }
 
     #[test]
@@ -1302,7 +1812,11 @@ mod tests {
 
         set_focus(&mut harness, false);
         harness.run_steps(3);
-        assert!(!eq_requested(&harness), "{:?}", harness.ctx.repaint_causes());
+        assert!(
+            !eq_requested(&harness),
+            "{:?}",
+            harness.ctx.repaint_causes()
+        );
     }
 
     #[test]
@@ -1335,7 +1849,7 @@ mod tests {
         assert!((island.left() - search.left()).abs() < 0.5);
         assert!((island.right() - search.right()).abs() < 0.5);
         assert!(
-            (play.right() - (island.right() - 8.0)).abs() < 0.5,
+            (play.right() - (island.right() - 9.0)).abs() < 0.5,
             "play {play:?}, island {island:?}, search {search:?}"
         );
 
@@ -1354,13 +1868,13 @@ mod tests {
         assert!((island.left() - search.left()).abs() < 0.5);
         assert!((island.right() - search.right()).abs() < 0.5);
         assert!(
-            (stop.right() - (island.right() - 8.0)).abs() < 0.5,
+            (stop.right() - (island.right() - 9.0)).abs() < 0.5,
             "stop {stop:?}, island {island:?}, search {search:?}"
         );
     }
 
     #[test]
-    fn island_text_stack_is_tight_and_height_is_64() {
+    fn island_text_stack_is_tight_and_height_is_66() {
         let mut harness = test_support::harness_for(selected_state(), egui::vec2(400.0, 640.0));
         harness.run_steps(3);
         let island = harness.get_by_label("Player").rect();
@@ -1375,8 +1889,9 @@ mod tests {
             (name.bottom() - state.top()).abs() <= 1.0,
             "name {name:?} and state {state:?} must be contiguous"
         );
+        // Border box: 1 + 8 + 48 + 8 + 1 (audit 11 corrects the earlier 64).
         assert!(
-            (island.height() - 64.0).abs() <= 1.0,
+            (island.height() - 66.0).abs() <= 1.0,
             "island is {:?}",
             island.size()
         );
@@ -1510,21 +2025,10 @@ mod tests {
             true,
         )
         .expect("focused play has a ring");
-        assert_eq!(ring.radius, 27.0);
+        // `outline: 2px; outline-offset: 3px` round the 24 px circle: centred at 28.
+        assert_eq!(ring.radius, 28.0);
         assert_eq!(ring.stroke.width, 2.0);
         assert_eq!(ring.stroke.color, tokens::PRIMARY);
-    }
-
-    #[test]
-    fn play_icon_control_has_a_keyboard_caption() {
-        let mut harness = test_support::harness_for(selected_state(), egui::vec2(400.0, 640.0));
-        harness.run_steps(3);
-        harness.get_by_label("Play").focus();
-        harness.run_steps(2);
-        assert!(
-            harness.query_all_by_label("Play").count() >= 2,
-            "focused icon button and its caption are both exposed"
-        );
     }
 
     #[test]

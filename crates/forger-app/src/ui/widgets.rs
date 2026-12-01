@@ -1,4 +1,4 @@
-use super::tokens::{self, ON_PRIMARY, PRIMARY, PRIMARY_HOVER, Tokens, Weight};
+use super::tokens::{self, ON_PRIMARY, PRIMARY, Tokens, Weight};
 use eframe::egui::epaint::RectShape;
 use eframe::egui::{self, Color32, Pos2, Response, Sense, Shape, Stroke, Ui};
 
@@ -10,8 +10,6 @@ pub enum Icon {
     Close,
     Running,
     Activity,
-    Play,
-    Stop,
     Goal,
 }
 
@@ -138,50 +136,8 @@ pub fn icon_shapes(rect: egui::Rect, icon: Icon, color: Color32) -> Vec<Shape> {
                 1.7,
             );
         }
-        Icon::Play => out.push(Shape::convex_polygon(
-            vec![at((7.5, 4.5)), at((7.5, 19.5)), at((20.25, 12.0))],
-            color,
-            Stroke::NONE,
-        )),
-        Icon::Stop => out.push(Shape::rect_filled(
-            egui::Rect::from_min_max(at((5.25, 5.25)), at((18.75, 18.75))),
-            2,
-            color,
-        )),
     }
     out
-}
-
-pub fn play(ui: &mut Ui, running: bool, enabled: bool, t: Tokens) -> Response {
-    ui.add_enabled_ui(enabled, |ui| {
-        let (rect, r) = ui.allocate_exact_size(egui::vec2(48.0, 48.0), Sense::click());
-        r.widget_info(|| {
-            egui::WidgetInfo::labeled(
-                egui::WidgetType::Button,
-                enabled,
-                if running { "Stop" } else { "Play" },
-            )
-        });
-        ui.painter().circle_filled(
-            rect.center(),
-            24.0,
-            if !enabled {
-                t.muted
-            } else if r.hovered() {
-                PRIMARY_HOVER
-            } else {
-                PRIMARY
-            },
-        );
-        icon(
-            ui,
-            egui::Rect::from_center_size(rect.center(), egui::vec2(18.0, 18.0)),
-            if running { Icon::Stop } else { Icon::Play },
-            if enabled { ON_PRIMARY } else { t.text },
-        );
-        r
-    })
-    .inner
 }
 
 pub fn tile(ui: &Ui, rect: egui::Rect, name: &str, t: Tokens) {
