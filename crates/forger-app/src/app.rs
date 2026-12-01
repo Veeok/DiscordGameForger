@@ -35,6 +35,7 @@ fn retain_legacy_wide_api(ui: &mut egui::Ui, state: &mut AppState) {
         state::Tab::Log,
         theme::PRIMARY,
         theme::DANGER,
+        theme::SELECTION_BORDER,
         theme::SUCCESS,
         theme::level_color(state::Level::Info),
         theme::header("", ui.ctx()),
@@ -42,6 +43,14 @@ fn retain_legacy_wide_api(ui: &mut egui::Ui, state: &mut AppState) {
         theme::panel_frame(),
     );
     state.set_auto_stop(state.auto_stop);
+    let _ = (
+        state.count_text(),
+        state.can_stop(),
+        state.start_disabled_reason(),
+        state.stop_disabled_reason(),
+        AppState::auto_stop_label(),
+        state.source_label(),
+    );
     let _ = theme::filled_button(ui, "", theme::PRIMARY, false, "");
 }
 
@@ -172,6 +181,7 @@ pub struct ForgerApp {
 
 impl ForgerApp {
     pub fn new(ctx: &egui::Context, state: AppState, logs: LogHandle) -> Self {
+        ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(false));
         crate::ui::thumbnails::install(ctx, state.cache_dir().join("icons"));
         let (tx, rx) = mpsc::channel();
         if state.prefs.auto_update_check {

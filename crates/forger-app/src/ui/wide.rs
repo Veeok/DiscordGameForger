@@ -131,6 +131,26 @@ fn displayed_widths(
     ]
 }
 
+fn wide_island_bounds(center: Rect) -> Rect {
+    let width = 400.0_f32.min((center.width() - 48.0).max(0.0));
+    Rect::from_min_max(
+        egui::pos2(center.center().x - width / 2.0, center.top()),
+        egui::pos2(center.center().x + width / 2.0, center.bottom() - 8.0),
+    )
+}
+
+fn library_control_rects(pane: Rect) -> (Rect, Rect) {
+    let toggle = Rect::from_min_size(
+        egui::pos2(pane.right() - 60.0, pane.top() + 14.0),
+        egui::vec2(44.0, 44.0),
+    );
+    let field = Rect::from_min_max(
+        egui::pos2(pane.left() + 16.0, pane.top() + 16.0),
+        egui::pos2(toggle.left() - 8.0, pane.top() + 56.0),
+    );
+    (field, toggle)
+}
+
 pub(crate) fn show(
     ui: &mut egui::Ui,
     state: &mut AppState,
@@ -193,15 +213,7 @@ pub(crate) fn show(
 
             detail_pane(ui, center, state, t);
             if state.selected_game.is_some() {
-                let island_width = 400.0_f32.min((center.width() - 48.0).max(0.0));
-                let island_bounds = Rect::from_min_max(
-                    egui::pos2(center.center().x - island_width / 2.0, center.top()),
-                    egui::pos2(
-                        center.center().x + island_width / 2.0,
-                        center.bottom() + 8.0,
-                    ),
-                );
-                island::show(ui, state, island_bounds, t);
+                island::show(ui, state, wide_island_bounds(center), t);
             }
 
             gutter(
@@ -256,17 +268,62 @@ fn library_pane(
     let mut child = ui.new_child(
         egui::UiBuilder::new()
             .max_rect(content)
+            .id_salt("wide-library")
             .layout(Layout::top_down(Align::Min)),
     );
     list::show(&mut child, state, t, scroll_to);
 
-    let toggle_rect = Rect::from_min_size(
-        egui::pos2(rect.right() - 56.0, rect.top() + 14.0),
-        egui::vec2(44.0, 44.0),
-    );
+    let (field_rect, toggle_rect) = library_control_rects(rect);
+    repair_wide_search(ui, rect, field_rect, t);
     if pane_button(ui, toggle_rect, "Collapse games", "‹", t).clicked() {
         panels.open(Panel::Library, false);
     }
+}
+
+fn repair_wide_search(ui: &egui::Ui, pane: Rect, field: Rect, t: Tokens) {
+    let cover = Rect::from_min_max(
+        egui::pos2(field.right(), pane.top() + 12.0),
+        egui::pos2(pane.right(), pane.top() + 60.0),
+    );
+    ui.painter().rect_filled(cover, 0, t.surface);
+    let focused = ui.memory(|memory| memory.has_focus(Id::new(crate::app::SEARCH_ID)));
+    ui.painter().rect_stroke(
+        field,
+        tokens::R,
+        Stroke::new(1.0, if focused { t.fg } else { t.border }),
+        StrokeKind::Inside,
+    );
+    let kbd = Rect::from_center_size(
+        egui::pos2(field.right() - 19.0, field.center().y),
+        egui::vec2(22.0, 22.0),
+    );
+    ui.painter().rect_filled(
+        Rect::from_min_max(
+            egui::pos2(kbd.left() - 4.0, field.top() + 1.0),
+            egui::pos2(field.right() - 1.0, field.bottom() - 1.0),
+        ),
+        0,
+        t.surface,
+    );
+    ui.painter().rect(
+        kbd,
+        tokens::R_SM,
+        t.surface,
+        Stroke::new(1.0, t.border),
+        StrokeKind::Inside,
+    );
+    ui.painter().hline(
+        egui::Rangef::new(kbd.left() + 1.0, kbd.right() - 1.0),
+        kbd.bottom() - 2.0,
+        Stroke::new(1.0, t.border),
+    );
+    ui.painter().text(
+        kbd.center(),
+        Align2::CENTER_CENTER,
+        "/",
+        tokens::mono(11.0),
+        t.text,
+    );
 }
 
 fn panel_rail(
@@ -397,6 +454,7 @@ fn running_pane(
     let mut child = ui.new_child(
         egui::UiBuilder::new()
             .max_rect(list_rect)
+            .id_salt("wide-running-body")
             .layout(Layout::top_down(Align::Min)),
     );
     if state.rows.is_empty() {
@@ -494,6 +552,7 @@ fn running_pane(
                 let mut name_ui = ui.new_child(
                     egui::UiBuilder::new()
                         .max_rect(name_rect)
+                        .id_salt(("wide-run-name", &row.game_id))
                         .layout(Layout::left_to_right(Align::Center)),
                 );
                 name_ui.add(
@@ -517,6 +576,7 @@ fn running_pane(
                 let mut timer_ui = ui.new_child(
                     egui::UiBuilder::new()
                         .max_rect(timer_rect)
+                        .id_salt(("wide-run-timer", &row.game_id))
                         .layout(Layout::left_to_right(Align::Center)),
                 );
                 timer_ui.add(
@@ -691,6 +751,7 @@ fn detail_pane(ui: &mut egui::Ui, rect: Rect, state: &mut AppState, t: Tokens) {
     let mut child = ui.new_child(
         egui::UiBuilder::new()
             .max_rect(rect.shrink2(egui::vec2(40.0, 32.0)))
+            .id_salt("wide-detail-body")
             .layout(Layout::top_down(Align::Min)),
     );
     child.set_clip_rect(rect);
@@ -734,6 +795,7 @@ fn detail_pane(ui: &mut egui::Ui, rect: Rect, state: &mut AppState, t: Tokens) {
             let mut text_ui = ui.new_child(
                 egui::UiBuilder::new()
                     .max_rect(text_rect)
+                    .id_salt(("wide-detail-header", &game_id))
                     .layout(Layout::top_down(Align::Min)),
             );
             text_ui.spacing_mut().item_spacing.y = 4.0;
@@ -913,6 +975,7 @@ fn file_row(ui: &mut egui::Ui, executable: &str, details: &str, t: Tokens) {
     let mut code_ui = ui.new_child(
         egui::UiBuilder::new()
             .max_rect(code_rect)
+            .id_salt(("wide-file-code", executable))
             .layout(Layout::left_to_right(Align::Center)),
     );
     let mut code = egui::RichText::new(executable)
@@ -986,6 +1049,30 @@ mod tests {
             displayed_widths(1280.0, [300.0, 256.0], true, true),
             [300.0, 256.0]
         );
+    }
+
+    #[test]
+    fn wide_player_is_400_wide_and_24_pixels_above_detail_bottom() {
+        let center = eframe::egui::Rect::from_min_size(
+            eframe::egui::pos2(300.0, 45.0),
+            eframe::egui::vec2(700.0, 711.0),
+        );
+        let bounds = wide_island_bounds(center);
+        assert_eq!(bounds.width(), 400.0);
+        assert_eq!(bounds.bottom() - 16.0, center.bottom() - 24.0);
+    }
+
+    #[test]
+    fn library_search_and_collapse_button_keep_the_prototype_gap() {
+        let pane = eframe::egui::Rect::from_min_size(
+            eframe::egui::Pos2::ZERO,
+            eframe::egui::vec2(300.0, 700.0),
+        );
+        let (field, toggle) = library_control_rects(pane);
+        assert_eq!(field.left(), 16.0);
+        assert_eq!(toggle.width(), 44.0);
+        assert_eq!(field.right() + 8.0, toggle.left());
+        assert_eq!(toggle.right(), pane.right() - 16.0);
     }
 
     #[test]
@@ -1082,5 +1169,25 @@ mod tests {
         harness.get_by_label("hl2tf.exe");
         harness.get_by_label(">hl2.exe");
         harness.get_by_label("Will use");
+    }
+
+    #[test]
+    fn opening_running_pane_keeps_selected_detail_visible() {
+        let mut state = test_support::catalog_state();
+        let index = (0..state.catalog.as_ref().unwrap().len())
+            .find(|&index| state.game_name(index) == "Team Fortress 2")
+            .unwrap();
+        state.select_game(index);
+        state.rows.push(forger_core::supervisor::Row {
+            game_id: state.game_id(index).unwrap().to_owned(),
+            name: state.game_name(index).to_owned(),
+            pid: 0,
+            elapsed: std::time::Duration::from_secs(2),
+        });
+        let mut harness = test_support::harness_for(state, eframe::egui::vec2(1280.0, 800.0));
+        harness.run_steps(3);
+        let files = harness.get_by_label("hl2tf.exe");
+        assert!(files.rect().top() > 100.0, "{:?}", files.rect());
+        assert!(files.rect().bottom() < 400.0, "{:?}", files.rect());
     }
 }
