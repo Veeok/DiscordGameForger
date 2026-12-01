@@ -57,7 +57,14 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState, logs: &mut LogView, scroll_
         drawer::rail(ui, state, t);
     }
     egui::CentralPanel::default()
-        .frame(Frame::new().fill(t.bg).inner_margin(16))
+        // The list runs down to the status bar, under the island (`.list` has no
+        // bottom inset; the island sits `bottom: var(--s2)` above the pane edge).
+        .frame(Frame::new().fill(t.bg).inner_margin(egui::Margin {
+            left: 16,
+            right: 16,
+            top: 16,
+            bottom: 0,
+        }))
         .show(ui, |ui| {
             if let Some(rect) = list::show(ui, state, t, scroll_to) {
                 island::show(ui, state, rect, t);
