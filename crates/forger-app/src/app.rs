@@ -161,7 +161,6 @@ pub struct ForgerApp {
     rx: Receiver<StartupMsg>,
     tx: Sender<StartupMsg>,
     saved_prefs: crate::prefs::Prefs,
-    wide_window: bool,
     prefs_changed_at: Option<Instant>,
 }
 
@@ -176,7 +175,6 @@ impl ForgerApp {
         Self {
             icon_context: ctx.clone(),
             prefs_changed_at: None,
-            wide_window: state.prefs.window_size[0] >= 880.0,
             saved_prefs: state.prefs.clone(),
             state,
             logs: LogView::new(logs),
@@ -227,12 +225,6 @@ impl eframe::App for ForgerApp {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        let wide = ui.available_width() >= 880.0;
-        if wide != self.wide_window {
-            self.wide_window = wide;
-            ui.ctx()
-                .send_viewport_cmd(egui::ViewportCommand::Decorations(wide));
-        }
         let maximized = ui.ctx().input(|i| i.viewport().maximized.unwrap_or(false));
         if !maximized {
             self.state.prefs.window_size = [ui.available_width(), ui.available_height()];
@@ -265,28 +257,7 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState, logs: &mut LogView) {
     if keys.focus_search {
         focus_search(ui.ctx(), state);
     }
-    if ui.available_width() < 880.0 {
-        crate::ui::draw(ui, state, logs, keys.scroll_to);
-        dialog(ui.ctx(), state);
-        return;
-    }
-
-    // The panel's width limit depends on the window width (A14).
-    let window_width = ui.available_width();
-    top_bar(ui, state);
-    status_bar(ui, state);
-    games_panel(ui, state, keys.scroll_to, window_width);
-    egui::CentralPanel::no_frame()
-        .frame(
-            Frame::new()
-                .fill(theme::BACKGROUND)
-                .inner_margin(Margin::symmetric(PANEL_MARGIN, 6)),
-        )
-        .show(ui, |ui| {
-            running_section(ui, state);
-            ui.add_space(8.0);
-            lower_section(ui, state, logs);
-        });
+    crate::ui::draw(ui, state, logs, keys.scroll_to);
     dialog(ui.ctx(), state);
 }
 

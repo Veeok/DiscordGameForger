@@ -49,15 +49,18 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState, logs: &mut LogView, scroll_
             .all_styles_mut(|style| t.style(style, dark, if mode.1 { 0.0 } else { 0.2 }));
         ui.ctx().data_mut(|d| d.insert_temp(theme_key, mode));
     }
-    titlebar::show(ui, state, t);
-    statusbar::show(ui, state, t);
-    if state.activity_open {
-        statusbar::activity(ui, logs, t);
-    }
-    if state.has_running() {
-        drawer::rail(ui, state, t);
-    }
-    egui::CentralPanel::default()
+titlebar::show(ui, state, t);
+statusbar::show(ui, state, t);
+if state.activity_open {
+statusbar::activity(ui, logs, t);
+}
+if wide::is_wide(ui.available_width()) {
+wide::show(ui, state, logs, scroll_to, t);
+} else {
+if state.has_running() {
+drawer::rail(ui, state, t);
+}
+egui::CentralPanel::default()
         // The list runs down to the status bar, under the island (`.list` has no
         // bottom inset; the island sits `bottom: var(--s2)` above the pane edge).
         .frame(Frame::new().fill(t.bg).inner_margin(egui::Margin {
@@ -68,10 +71,11 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState, logs: &mut LogView, scroll_
         }))
         .show(ui, |ui| {
             if let Some(rect) = list::show(ui, state, t, scroll_to) {
-                island::show(ui, state, rect, t);
-            }
-        });
-    statusbar::toast(ui.ctx(), state, t);
+island::show(ui, state, rect, t);
+}
+});
+}
+statusbar::toast(ui.ctx(), state, t);
     if state.running_open {
         drawer::show(ui.ctx(), state, t);
     }
