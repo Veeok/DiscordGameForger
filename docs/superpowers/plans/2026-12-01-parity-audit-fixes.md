@@ -45,7 +45,13 @@
 
 ### Task 1: Typography, tile and icon glyphs
 
-**Files:** `crates/forger-app/src/theme.rs`, `src/ui/tokens.rs`, `src/ui/widgets.rs`, `assets/fonts/Inter-Bold.ttf` (delete), `tools/parity-check.mjs` (foundation list).
+**Files:** `crates/forger-app/src/theme.rs`, `src/ui/tokens.rs`, `src/ui/widgets.rs`, `src/ui/titlebar.rs`, `assets/fonts/Inter-Bold.ttf` (delete), `tools/parity-check.mjs` (foundation list).
+
+Audit 04 (title bar, landed: 1 visible, 5 minor) is folded into this task. Its tests:
+- `window_glyphs_fill_the_10px_box_at_1px`: minimize line 10 px, maximize square 10 px, close X 10 px, all 1 px strokes, not the 24-unit grid with 1.7 px strokes (A04#1).
+- `settings_gear_stroke_is_1_13px_round_caps`: 1.7 × 16/24 with round caps (L629, A04#2).
+- `titlebar_buttons_fade_hover_150ms`: background and ink over DUR_FAST ease-out (L136, A04#3).
+- Then the rest of A04's verified rows.
 
 **Interfaces:** Produces `tokens::Weight::Bold` that resolves to the `inter-600` face (the variant stays, so callers compile unchanged). `widgets::tile` and `Icon::{Activity, Goal}` keep their signatures.
 
@@ -249,7 +255,7 @@
 
 | Audit | Owning task |
 |---|---|
-| 04 title bar | Task 1, or a new title-bar task if `titlebar.rs` needs changes |
+| 04 title bar | Task 1 (folded in; Task 1 now owns `titlebar.rs`) |
 | 05 status bar | Task 6 |
 | 10 list states | Task 2 (folded in; scrollbar helper used by Tasks 4, 6, 8) |
 | 11 island layout | Task 3 (folded in) |
