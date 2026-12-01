@@ -98,28 +98,58 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, t: Tokens) {
                 maximize(ui.ctx());
             }
 
-            if bar_button(ui, settings, Icon::Settings, "Settings", 16.0, None, t).clicked() {
+            // Minimize and Close carry `tabindex="-1"`: clickable, never a tab stop.
+            if bar_button(
+                ui,
+                settings,
+                Icon::Settings,
+                "Settings",
+                16.0,
+                None,
+                true,
+                t,
+            )
+            .clicked()
+            {
                 state.settings_open = true;
             }
-            if bar_button(ui, minimise, Icon::Minimize, "Minimize", 10.0, None, t).clicked() {
+            if bar_button(
+                ui,
+                minimise,
+                Icon::Minimize,
+                "Minimize",
+                10.0,
+                None,
+                false,
+                t,
+            )
+            .clicked()
+            {
                 ui.ctx()
                     .send_viewport_cmd(egui::ViewportCommand::Minimized(true));
             }
             let maximized = ui.ctx().input(|i| i.viewport().maximized.unwrap_or(false));
+            // The script relabels the button while the window is maximized.
+            let label = if maximized {
+                "Restore portrait window"
+            } else {
+                "Maximize"
+            };
             if bar_button(
                 ui,
                 maximise,
                 Icon::Maximize,
-                "Maximize",
+                label,
                 10.0,
                 Some(maximized),
+                true,
                 t,
             )
             .clicked()
             {
                 maximize(ui.ctx());
             }
-            if bar_button(ui, close, Icon::Close, "Close", 10.0, None, t).clicked() {
+            if bar_button(ui, close, Icon::Close, "Close", 10.0, None, false, t).clicked() {
                 ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
             }
         });
@@ -134,6 +164,7 @@ fn control(band: Rect, index: i32) -> Rect {
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn bar_button(
     ui: &mut egui::Ui,
     rect: Rect,
@@ -141,18 +172,29 @@ fn bar_button(
     label: &str,
     glyph: f32,
     pressed: Option<bool>,
+    tab_stop: bool,
     t: Tokens,
 ) -> egui::Response {
-    let response = ui.interact(rect, ui.id().with(("titlebar", label)), Sense::click());
+    // Keyed by position, so relabelling (Maximize ↔ Restore) keeps focus and hover state.
+    let id = ui.id().with(("titlebar", rect.left().to_bits()));
+    let sense = if tab_stop {
+        Sense::click()
+    } else {
+        Sense::CLICK
+    };
+    let response = ui.interact(rect, id, sense);
     response.widget_info(|| match pressed {
         Some(pressed) => WidgetInfo::selected(WidgetType::Button, true, pressed, label),
         None => WidgetInfo::labeled(WidgetType::Button, true, label),
     });
-    // `.settings-action:hover, .win-btn:hover { background: var(--muted); color: var(--fg) }`.
-    if response.hovered() {
-        ui.painter().rect_filled(rect, 0, t.muted);
-    }
-    let ink = if response.hovered() { t.fg } else { t.text };
+    let k = ui.ctx().animate_bool_with_time_and_easing(
+        id.with("hover"),
+        response.hovered(),
+        hover_seconds(ui.style().animation_time),
+        tokens::ease_out,
+    );
+    let (fill, ink) = hover_colours(t, k);
+    ui.painter().rect_filled(rect, 0, fill);
     widgets::icon(
         ui,
         Rect::from_center_size(rect.center(), egui::vec2(glyph, glyph)),
@@ -168,6 +210,24 @@ fn bar_button(
     response
 }
 
+/// `.settings-action, .win-btn` hover: `background: var(--muted); color: var(--fg)`,
+/// eased in and out over `--dur-fast` (L136). `k` runs 0 → 1 as the hover arrives.
+fn hover_colours(t: Tokens, k: f32) -> (egui::Color32, egui::Color32) {
+    (
+        egui::Color32::TRANSPARENT.lerp_to_gamma(t.muted, k),
+        t.text.lerp_to_gamma(t.fg, k),
+    )
+}
+
+/// The hover fade's length: `--dur-fast`, or no fade when motion is reduced.
+fn hover_seconds(animation_time: f32) -> f32 {
+    if animation_time > 0.0 {
+        tokens::DUR_FAST
+    } else {
+        0.0
+    }
+}
+
 fn maximize(ctx: &egui::Context) {
     let maximized = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
     ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized));
@@ -178,7 +238,7 @@ mod tests {
     use eframe::egui::accesskit::Role;
     use eframe::egui::{self, vec2};
     use egui_kittest::Harness;
-    use egui_kittest::kittest::Queryable;
+    use egui_kittest::kittest::{NodeT, Queryable};
 
     use super::*;
     use crate::ui::test_support;
@@ -192,6 +252,62 @@ mod tests {
             );
         crate::theme::apply(&harness.ctx);
         harness
+    }
+
+    #[test]
+    fn titlebar_buttons_fade_hover_150ms() {
+        // `transition: background var(--dur-fast) var(--ease-out), color …` (L136).
+        let t = Tokens::new(true);
+        assert_eq!(hover_colours(t, 0.0), (egui::Color32::TRANSPARENT, t.text));
+        assert_eq!(hover_colours(t, 1.0), (t.muted, t.fg));
+        let (fill, ink) = hover_colours(t, 0.5);
+        assert!(
+            fill != egui::Color32::TRANSPARENT && fill != t.muted,
+            "{fill:?}"
+        );
+        assert!(ink != t.text && ink != t.fg, "{ink:?}");
+        assert_eq!(hover_seconds(0.2), tokens::DUR_FAST);
+        assert_eq!(hover_seconds(0.0), 0.0, "reduce motion swaps at once");
+    }
+
+    #[test]
+    fn maximize_caption_says_restore_portrait_when_maximized() {
+        let mut h = harness(true);
+        h.input_mut()
+            .viewports
+            .entry(egui::ViewportId::ROOT)
+            .or_default()
+            .maximized = Some(true);
+        h.run_steps(2);
+        let restore = h.get_by_role_and_label(Role::Button, "Restore portrait window");
+        // `aria-pressed="true"`: egui reports a selected button as toggled.
+        assert_eq!(
+            restore.accesskit_node().toggled(),
+            Some(egui::accesskit::Toggled::True)
+        );
+        assert!(h.query_by_label("Maximize").is_none());
+    }
+
+    #[test]
+    fn minimize_and_close_are_not_tab_stops() {
+        // `tabindex="-1"` on both (markup): Tab goes Settings → Maximize → out of the bar.
+        let mut h = harness(true);
+        h.run_steps(2);
+        h.get_by_role_and_label(Role::Button, "Settings").focus();
+        h.run_steps(1);
+        h.key_press(egui::Key::Tab);
+        h.run_steps(1);
+        assert!(
+            h.get_by_role_and_label(Role::Button, "Maximize")
+                .is_focused()
+        );
+        assert!(
+            !h.get_by_role_and_label(Role::Button, "Minimize")
+                .is_focused()
+        );
+        h.key_press(egui::Key::Tab);
+        h.run_steps(1);
+        assert!(!h.get_by_role_and_label(Role::Button, "Close").is_focused());
     }
 
     #[test]
