@@ -18,6 +18,14 @@ const DRAWER_GUTTER: f32 = 56.0;
 const HEADER_HEIGHT: f32 = 56.0;
 const ROW_HEIGHT: f32 = 64.0;
 
+fn rail_button_id() -> Id {
+    Id::new("running-rail-button")
+}
+
+fn collapse_button_id() -> Id {
+    Id::new("running-drawer-collapse")
+}
+
 /// The icon rail on the right edge, shown while anything runs.
 pub fn rail(ui: &mut egui::Ui, state: &mut AppState, t: Tokens) {
     egui::Panel::right("native-running-rail")
@@ -35,7 +43,7 @@ pub fn rail(ui: &mut egui::Ui, state: &mut AppState, t: Tokens) {
                 egui::vec2(44.0, 44.0),
             );
             let caption_text = format!("Running games · {}", state.rows.len());
-            let button = ui.interact(button_rect, Id::new("running-rail-button"), Sense::click());
+            let button = ui.interact(button_rect, rail_button_id(), Sense::click());
             button.widget_info(|| {
                 egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Running games")
             });
@@ -149,13 +157,13 @@ pub fn show(ctx: &egui::Context, state: &mut AppState, t: Tokens) {
         .inner;
 
     if scrim.clicked() {
-        begin_close(ctx);
+        begin_close(ctx, state.has_running());
     }
     if !state.settings_open
         && !state.custom_goal_open
         && ctx.input(|input| input.key_pressed(egui::Key::Escape))
     {
-        begin_close(ctx);
+        begin_close(ctx, state.has_running());
     }
 
     let x = main.right() - width + (width + 32.0) * (1.0 - openness);
@@ -195,14 +203,19 @@ fn drawer_contents(ui: &mut egui::Ui, drawer: egui::Rect, state: &mut AppState, 
         egui::pos2(header.right() - 12.0 - 22.0, header.center().y),
         egui::vec2(44.0, 44.0),
     );
-    let collapse = ui.interact(
-        collapse_rect,
-        Id::new("running-drawer-collapse"),
-        Sense::click(),
-    );
+    let collapse = ui.interact(collapse_rect, collapse_button_id(), Sense::click());
     collapse.widget_info(|| {
         egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Collapse running games")
     });
+    let focus_on_open = ui.ctx().data_mut(|data| {
+        let id = Id::new("running-drawer-focus-on-open");
+        let focus = data.get_temp::<bool>(id).unwrap_or(false);
+        data.remove::<bool>(id);
+        focus
+    });
+    if focus_on_open {
+        collapse.request_focus();
+    }
     if collapse.hovered() {
         ui.painter().rect_filled(collapse_rect, R_SM, t.hover);
     }
@@ -218,7 +231,7 @@ fn drawer_contents(ui: &mut egui::Ui, drawer: egui::Rect, state: &mut AppState, 
     );
     caption::attach(&collapse, "Collapse running games");
     if collapse.clicked() {
-        begin_close(ui.ctx());
+        begin_close(ui.ctx(), state.has_running());
     }
 
     let count_rect = egui::Rect::from_min_size(
@@ -509,9 +522,16 @@ fn paint_focus_ring(ui: &egui::Ui, rect: egui::Rect, radius: u8, t: Tokens) {
     );
 }
 
-fn begin_close(ctx: &egui::Context) {
+fn begin_close(ctx: &egui::Context, has_running: bool) {
     let now = ctx.input(|input| input.time);
     ctx.data_mut(|data| data.insert_temp(Id::new("running-drawer-close-at"), now));
+    ctx.memory_mut(|memory| {
+        if has_running {
+            memory.request_focus(rail_button_id());
+        } else if let Some(focused) = memory.focused() {
+            memory.surrender_focus(focused);
+        }
+    });
     ctx.request_repaint();
 }
 
@@ -537,15 +557,15 @@ fn drawer_openness(ctx: &egui::Context, state: &mut AppState) -> f32 {
     }
 
     let was_visible = ctx.data(|data| data.get_temp::<bool>(visible_id).unwrap_or(false));
-    if reduced {
-        ctx.data_mut(|data| data.insert_temp(visible_id, true));
-        return 1.0;
-    }
     if !was_visible {
         ctx.data_mut(|data| {
             data.insert_temp(visible_id, true);
             data.insert_temp(open_at_id, now);
+            data.insert_temp(Id::new("running-drawer-focus-on-open"), true);
         });
+    }
+    if reduced {
+        return 1.0;
     }
     let open_at = ctx
         .data(|data| data.get_temp::<f64>(open_at_id))
@@ -672,6 +692,60 @@ mod tests {
         harness.key_press(Key::Escape);
         harness.run_steps(3);
         assert!(!harness.state().state.running_open);
+    }
+
+    #[test]
+    fn opening_from_rail_focuses_collapse_button() {
+        let mut harness = test_support::harness_for(state_with_rows(1), egui::vec2(400.0, 640.0));
+        harness.run_steps(3);
+        harness.get_by_label("Running games").click();
+        harness.run_steps(3);
+
+        assert!(
+            harness
+                .get_by_role_and_label(Role::Button, "Collapse running games")
+                .is_focused()
+        );
+    }
+
+    #[test]
+    fn escape_returns_focus_to_rail_button() {
+        let mut harness = open_harness(1);
+        harness
+            .get_by_role_and_label(Role::Button, "Collapse running games")
+            .focus();
+        harness.run_steps(2);
+        harness.key_press(Key::Escape);
+        harness.run_steps(3);
+
+        assert!(harness.get_by_label("Running games").is_focused());
+    }
+
+    #[test]
+    fn scrim_close_returns_focus_to_rail_button() {
+        let mut harness = open_harness(1);
+        harness
+            .get_by_role_and_label(Role::Button, "Collapse running games")
+            .focus();
+        harness.run_steps(2);
+        harness.input_mut().events.extend([
+            egui::Event::PointerMoved(egui::pos2(20.0, 100.0)),
+            egui::Event::PointerButton {
+                pos: egui::pos2(20.0, 100.0),
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            },
+            egui::Event::PointerButton {
+                pos: egui::pos2(20.0, 100.0),
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ]);
+        harness.run_steps(3);
+
+        assert!(harness.get_by_label("Running games").is_focused());
     }
 
     #[test]
