@@ -13,6 +13,7 @@ mod titlebar;
 #[allow(dead_code)]
 pub mod tokens;
 mod widgets;
+mod wide;
 
 use crate::{app::LogView, prefs::Appearance, state::AppState};
 use eframe::egui::{self, Frame, Id};
