@@ -6,6 +6,7 @@ use eframe::egui::emath::TSTransform;
 use eframe::egui::{self, Align, FontId, Id, Key, Label, Layout, Rect, RichText, Sense, Stroke, Vec2};
 
 use super::caption;
+use super::motion::Leg;
 use super::tokens::{self, Tokens, Weight};
 use super::widgets::{self, Icon};
 use crate::app::STUB_BYTES;
@@ -308,57 +309,6 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, list_rect: egui::Rect, t: T
     }
 }
 
-/// One leg of a CSS transition: the value travels `from → to` over `seconds`, eased by
-/// `ease`, starting at the `ctx.input(|i| i.time)` stamp the target changed. An interrupted
-/// transition restarts from the value on screen, the way CSS re-runs the timing function.
-#[derive(Clone, Copy, Debug)]
-struct Leg {
-    from: f32,
-    to: f32,
-    started: f64,
-    seconds: f32,
-    ease: fn(f32) -> f32,
-}
-
-impl Leg {
-    /// A leg that has already arrived: `seconds` 0 never runs.
-    fn still(value: f32) -> Self {
-        Self {
-            from: value,
-            to: value,
-            started: 0.0,
-            seconds: 0.0,
-            ease: tokens::ease_out,
-        }
-    }
-
-    fn start(from: f32, to: f32, seconds: f32, ease: fn(f32) -> f32, now: f64) -> Self {
-        Self {
-            from,
-            to,
-            started: now,
-            seconds,
-            ease,
-        }
-    }
-
-    /// The eased value at `now`; exactly `to` from the moment the leg ends.
-    fn value(&self, now: f64) -> f32 {
-        if self.seconds <= 0.0 {
-            return self.to;
-        }
-        let t = (((now - self.started) as f32) / self.seconds).clamp(0.0, 1.0);
-        if t >= 1.0 {
-            return self.to;
-        }
-        self.from + (self.to - self.from) * (self.ease)(t)
-    }
-
-    fn running(&self, now: f64) -> bool {
-        self.seconds > 0.0 && ((now - self.started) as f32) < self.seconds
-    }
-}
-
 /// The island's show/hide transition, kept in `ctx` temp data between frames.
 #[derive(Clone, Copy, Debug)]
 struct IslandMotion {
@@ -503,9 +453,12 @@ fn island_body(
         egui::StrokeKind::Inside,
     );
 
-    let fraction = model.minutes.zip(model.elapsed).map_or(0.0, |(goal, elapsed)| {
-        (elapsed.as_secs_f32() / (f32::from(goal) * 60.0)).min(1.0)
-    });
+    let fraction = model
+        .minutes
+        .zip(model.elapsed)
+        .map_or(0.0, |(goal, elapsed)| {
+            (elapsed.as_secs_f32() / (f32::from(goal) * 60.0)).min(1.0)
+        });
     let track = egui::Rect::from_min_max(
         egui::pos2(rect.left(), rect.bottom() - 3.0),
         rect.right_bottom(),
@@ -577,8 +530,6 @@ fn island_body(
         },
     );
 }
-
-
 
 fn paint_shadows(ui: &egui::Ui, rect: egui::Rect, t: Tokens) {
     let painter = ui.painter();
@@ -1132,10 +1083,30 @@ fn play_button(
             f32::from(value)
         }
     };
-    let hover = animated(response.id.with("hover-scale"), hovered, tokens::DUR_FAST, tokens::spring);
-    let tint = animated(response.id.with("hover-tint"), hovered, tokens::DUR_FAST, tokens::ease_out);
-    let press = animated(response.id.with("press"), pressed, tokens::DUR_FAST, tokens::spring);
-    let turn = animated(response.id.with("state-turn"), running, tokens::DUR, tokens::spring);
+    let hover = animated(
+        response.id.with("hover-scale"),
+        hovered,
+        tokens::DUR_FAST,
+        tokens::spring,
+    );
+    let tint = animated(
+        response.id.with("hover-tint"),
+        hovered,
+        tokens::DUR_FAST,
+        tokens::ease_out,
+    );
+    let press = animated(
+        response.id.with("press"),
+        pressed,
+        tokens::DUR_FAST,
+        tokens::spring,
+    );
+    let turn = animated(
+        response.id.with("state-turn"),
+        running,
+        tokens::DUR,
+        tokens::spring,
+    );
     let fade = animated(
         response.id.with("state-fade"),
         running,
@@ -1237,7 +1208,13 @@ fn paint_play_triangle(
     ));
 }
 
-fn paint_stop_square(ui: &egui::Ui, center: egui::Pos2, turn: f32, fade: f32, color: egui::Color32) {
+fn paint_stop_square(
+    ui: &egui::Ui,
+    center: egui::Pos2,
+    turn: f32,
+    fade: f32,
+    color: egui::Color32,
+) {
     let opacity = fade.clamp(0.0, 1.0);
     if opacity <= 0.0 {
         return;
@@ -1605,7 +1582,10 @@ mod tests {
     fn island_slides_in_on_a_spring_and_settles() {
         let mut harness = island_harness(test_support::catalog_state());
         harness.run_steps(2);
-        assert!(harness.query_by_label("Player").is_none(), "nothing selected");
+        assert!(
+            harness.query_by_label("Player").is_none(),
+            "nothing selected"
+        );
 
         harness.state_mut().select_game(0);
         harness.run_steps(2);
@@ -1615,10 +1595,7 @@ mod tests {
         assert!(opacity > 0.0 && opacity < 1.0, "fading in: {opacity}");
         let rise = motion.transform.value(now);
         assert!(rise > 0.0 && rise < 1.2, "rising: {rise}");
-        assert_ne!(
-            island_transform(island_rect(), rise),
-            TSTransform::IDENTITY
-        );
+        assert_ne!(island_transform(island_rect(), rise), TSTransform::IDENTITY);
 
         harness.run_steps(25);
         let now = harness.ctx.input(|input| input.time);
@@ -1699,7 +1676,9 @@ mod tests {
             .with_size(egui::vec2(400.0, 640.0))
             .with_step_dt(1.0 / 60.0)
             .build_ui_state(
-                |ui, app: &mut test_support::App| crate::app::draw(ui, &mut app.state, &mut app.logs),
+                |ui, app: &mut test_support::App| {
+                    crate::app::draw(ui, &mut app.state, &mut app.logs)
+                },
                 test_support::App::new(state),
             );
         crate::theme::apply(&harness.ctx);
@@ -1722,13 +1701,22 @@ mod tests {
         harness.run_steps(2);
         harness.key_press(Key::ArrowDown);
         harness.run_steps(2);
-        assert!(harness.query_by_label("No goal").is_some(), "the menu opened");
+        assert!(
+            harness.query_by_label("No goal").is_some(),
+            "the menu opened"
+        );
         harness.run_steps(20);
         let memory = recorded_menu(&harness.ctx);
         assert!(memory.closed_at.is_none());
-        assert!(!memory.rows.is_empty(), "the rows were captured for the exit");
+        assert!(
+            !memory.rows.is_empty(),
+            "the rows were captured for the exit"
+        );
         let frame = memory.frame;
-        assert!(frame.width() >= GOAL_MENU_WIDTH - 8.0, "menu frame {frame:?}");
+        assert!(
+            frame.width() >= GOAL_MENU_WIDTH - 8.0,
+            "menu frame {frame:?}"
+        );
 
         harness.key_press(Key::Escape);
         harness.run_steps(2);
