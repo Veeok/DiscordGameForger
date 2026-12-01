@@ -13,6 +13,7 @@
 use eframe::egui::epaint::Shadow;
 use eframe::egui::{self, Label, Rect, Response, Sense, TextWrapMode, Vec2};
 
+use super::motion::Leg;
 use super::tokens::{self, R_SM, Tokens, Weight};
 
 /// `--caption-shift`: how far the caption sits towards its control while hidden.
@@ -37,21 +38,27 @@ impl CaptionFade {
         f32::from(self.visible)
     }
 
+    /// The transition the fade is on, so its timing lives in [`Leg`].
+    fn leg(&self) -> Leg {
+        Leg::start(
+            self.from,
+            self.target(),
+            tokens::DUR_FAST,
+            tokens::ease_out,
+            self.started,
+        )
+    }
+
     /// The opacity at `now`; exactly the target from the moment the fade ends.
     fn progress(&self, now: f64, animate: bool) -> f32 {
-        let to = self.target();
         if !animate {
-            return to;
+            return self.target();
         }
-        let t = (((now - self.started) as f32) / tokens::DUR_FAST).clamp(0.0, 1.0);
-        if t >= 1.0 {
-            return to;
-        }
-        self.from + (to - self.from) * tokens::ease_out(t)
+        self.leg().value(now)
     }
 
     fn running(&self, now: f64, animate: bool) -> bool {
-        animate && ((now - self.started) as f32) < tokens::DUR_FAST && self.from != self.target()
+        animate && self.from != self.target() && self.leg().running(now)
     }
 }
 

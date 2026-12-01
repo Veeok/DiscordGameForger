@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use eframe::egui::emath::TSTransform;
 use eframe::egui::epaint::Shadow;
 use eframe::egui::text::LayoutJob;
 use eframe::egui::{
@@ -14,6 +15,7 @@ use forger_core::supervisor::Row;
 
 use super::caption;
 use super::game_art;
+use super::motion::Leg;
 use super::tokens::{self, DUR, DUR_FAST, DUR_SLOW, R, R_SM, Tokens, Weight};
 use super::widgets::{self, Icon};
 use crate::state::AppState;
@@ -49,9 +51,6 @@ const FLIGHT_DUR: f64 = 0.24;
 const FLIGHT_STAGGER: f64 = 0.03;
 /// One row plus `.run-list { gap: var(--s1) }`.
 const ROW_STEP: f32 = ROW_HEIGHT + 8.0;
-/// How close the previous frame has to be for a strip or row to count as
-/// "still on screen" rather than freshly inserted.
-const FRAME_GAP: f64 = 0.1;
 
 /// The reduce-motion switch: `ui::draw` sets it from the pref and the OS
 /// setting (`html.less-motion * { animation: none; transition: none }`).
@@ -122,9 +121,10 @@ struct Store {
     flights: Vec<Flight>,
     /// Where each rail icon was last painted (28 px art), for `flyRunIcons`.
     rail_rects: BTreeMap<String, Rect>,
-    rail_frame: u64,
-    rail_at: Option<f64>,
-    rail_appear_at: Option<f64>,
+    /// The strip's column, while it is or is still finishing being on screen.
+    rail: Option<RailTrack>,
+    /// The header's count readout.
+    count: Option<CountTrack>,
     /// Set on the frame the drawer opens; the row loop turns it into flights.
     open_flight: Option<f64>,
 }
@@ -153,26 +153,24 @@ fn rise_style(progress: f32) -> (f32, f32) {
     if progress >= 1.0 {
         return (0.0, 1.0);
     }
-    let eased = tokens::spring(progress.max(0.0));
+    let eased = Leg::curve(0.0, 1.0, tokens::spring).at(progress);
     (RISE_LIFT * (1.0 - eased), eased.clamp(0.0, 1.0))
 }
 
 /// `.run.leaving`, `--dur-fast` `--ease-out`: (translateX, opacity).
 fn leave_style(progress: f32) -> (f32, f32) {
-    let eased = tokens::ease_out(progress.clamp(0.0, 1.0));
+    let eased = Leg::curve(0.0, 1.0, tokens::ease_out).at(progress);
     (LEAVE_SHIFT * eased, 1.0 - eased)
 }
 
-/// `@keyframes pop`, `--ease-spring`: (scale, opacity).
+/// `@keyframes pop`, `--ease-spring`: (scale, opacity). The run count plays the
+/// same animation as `.bump`.
 fn pop_style(progress: f32) -> (f32, f32) {
     if progress >= 1.0 {
         return (1.0, 1.0);
     }
-    let eased = tokens::spring(progress.max(0.0));
-    (
-        POP_SCALE + (1.0 - POP_SCALE) * eased,
-        eased.clamp(0.0, 1.0),
-    )
+    let eased = Leg::curve(0.0, 1.0, tokens::spring).at(progress);
+    (POP_SCALE + (1.0 - POP_SCALE) * eased, eased.clamp(0.0, 1.0))
 }
 
 /// `flyRunIcons` translates and scales the icon about its top-left corner, which
@@ -181,20 +179,58 @@ fn flight_rect(from: Rect, to: Rect, progress: f32) -> Rect {
     let at = |a: f32, b: f32| a + (b - a) * progress;
     Rect::from_min_size(
         egui::pos2(at(from.min.x, to.min.x), at(from.min.y, to.min.y)),
-        egui::vec2(
-            at(from.width(), to.width()),
-            at(from.height(), to.height()),
-        ),
+        egui::vec2(at(from.width(), to.width()), at(from.height(), to.height())),
     )
 }
 
-/// The strip enters and leaves with opacity over `--dur-fast` and the
-/// `translateX(100%)` slide over `--dur` (L548–549): (opacity, fraction of the
-/// width still shifted out).
-fn rail_style(elapsed: f64) -> (f32, f32) {
-    let opacity = tokens::ease_out((elapsed / f64::from(DUR_FAST)).clamp(0.0, 1.0) as f32);
-    let slide = tokens::ease_out((elapsed / f64::from(DUR)).clamp(0.0, 1.0) as f32);
-    (opacity, 1.0 - slide)
+/// The strip's enter and exit. The 48 px column is part of the layout, so it is
+/// what makes the list widen smoothly (`.portrait .main { transition:
+/// grid-template-columns var(--dur) var(--ease-out) }`, L546); the strip's own
+/// `translateX(100%)` and opacity follow L548–549. Both are `Leg`s so an exit
+/// that is interrupted by a new game restarts from the value on screen.
+#[derive(Clone, Copy)]
+struct RailTrack {
+    /// Whether anything runs: the layout target.
+    present: bool,
+    /// 0 = column collapsed, 1 = the full 48 px.
+    column: Leg,
+    /// `.rail { opacity }`.
+    fade: Leg,
+}
+
+impl RailTrack {
+    /// A window with nothing running: collapsed, invisible.
+    fn collapsed() -> Self {
+        Self {
+            present: false,
+            column: Leg::still(0.0),
+            fade: Leg::still(0.0),
+        }
+    }
+
+    /// Point the strip at `present`, restarting from the value on screen.
+    fn to(&mut self, present: bool, now: f64, animated: bool) {
+        if self.present == present {
+            return;
+        }
+        let to = f32::from(present);
+        if animated {
+            self.column = Leg::start(self.column.value(now), to, DUR, tokens::ease_out, now);
+            self.fade = Leg::start(self.fade.value(now), to, DUR_FAST, tokens::ease_out, now);
+        } else {
+            self.column = Leg::still(to);
+            self.fade = Leg::still(to);
+        }
+        self.present = present;
+    }
+}
+
+/// The header's `#runCount`: the value it shows and the `bump` it is playing.
+#[derive(Clone, Copy)]
+struct CountTrack {
+    value: usize,
+    /// `replay(rc, 'bump')` → `@keyframes pop` over `--dur` on `--ease-spring`.
+    bump: Leg,
 }
 
 /// The row's parts, so the live row and its leaving ghost cannot drift apart.
@@ -249,7 +285,14 @@ fn truncated(
 /// The supervisor drops a stopped row at once, but the prototype keeps it for
 /// 180 ms while it fades out to the right (`.run.leaving`); this paints that
 /// ghost, non-interactively, from the last frame's content.
-fn paint_leaving(ui: &mut egui::Ui, state: &AppState, leaving: &Leaving, dx: f32, alpha: f32, t: Tokens) {
+fn paint_leaving(
+    ui: &mut egui::Ui,
+    state: &AppState,
+    leaving: &Leaving,
+    dx: f32,
+    alpha: f32,
+    t: Tokens,
+) {
     let rect = leaving.rect.translate(egui::vec2(dx, 0.0));
     let geom = row_geom(rect);
     let mut ghost = ui.new_child(
@@ -341,8 +384,7 @@ fn paint_flights(ctx: &egui::Context, state: &AppState, t: Tokens) {
     );
     ui.set_clip_rect(ctx.content_rect());
     for flight in &flights {
-        let progress =
-            ((now - flight.at - flight.delay) / FLIGHT_DUR).clamp(0.0, 1.0) as f32;
+        let progress = ((now - flight.at - flight.delay) / FLIGHT_DUR).clamp(0.0, 1.0) as f32;
         let rect = flight_rect(flight.from, flight.to, tokens::ease_out(progress));
         game_art(&ui, state, rect, &flight.game_id, &flight.name, t);
     }
@@ -490,12 +532,7 @@ fn leaving_views(ctx: &egui::Context, now: f64) -> Vec<Leaving> {
 }
 
 /// `@keyframes pop` for a rail icon: (scale, opacity).
-fn icon_style(
-    ctx: &egui::Context,
-    id: &str,
-    now: f64,
-    animated: bool,
-) -> (f32, f32) {
+fn icon_style(ctx: &egui::Context, id: &str, now: f64, animated: bool) -> (f32, f32) {
     store_mut(ctx, |store| {
         let track = store
             .icons
@@ -518,34 +555,30 @@ fn collapse_button_id() -> Id {
 }
 
 /// The icon rail on the right edge, shown while anything runs.
+///
+/// It is called every frame: the 48 px column belongs to the layout, so the
+/// strip has to keep painting while it leaves. With nothing running and the
+/// exit finished it reserves no column and paints nothing.
 pub fn rail(ui: &mut egui::Ui, state: &mut AppState, t: Tokens) {
     let ctx = ui.ctx().clone();
     let now = ctx.input(|input| input.time);
-    let frame = ctx.cumulative_frame_nr();
     let animated = motion(&ctx);
-    let appear_at = store_mut(&ctx, |store| {
-        if store.rail_frame == frame {
-            return store.rail_appear_at;
-        }
-        // The strip is painted every frame while anything runs, so a frame
-        // without it means it has just come back and slides in from the right.
-        // A long idle gap between two paints is not an appearance.
-        let painted_last_frame = store.rail_frame + 1 == frame;
-        let recent = store.rail_at.is_none_or(|at| now - at < FRAME_GAP);
-        store.rail_appear_at = (animated && !painted_last_frame && recent).then_some(now);
-        store.rail_frame = frame;
-        store.rail_at = Some(now);
-        store.rail_appear_at
+    let present = state.has_running();
+    let (column, alpha, animating) = store_mut(&ctx, |store| {
+        let track = store.rail.get_or_insert_with(RailTrack::collapsed);
+        track.to(present, now, animated);
+        (
+            track.column.value(now),
+            track.fade.value(now),
+            track.column.running(now) || track.fade.running(now),
+        )
     });
-    let (alpha, shift) = match appear_at {
-        Some(at) => {
-            let (opacity, slide) = rail_style(now - at);
-            (opacity, RAIL_WIDTH * slide)
-        }
-        None => (1.0, 0.0),
-    };
-    if appear_at.is_some() {
+    if animating {
         ctx.request_repaint();
+    }
+    let width = RAIL_WIDTH * column.clamp(0.0, 1.0);
+    if !present && width <= 0.0 {
+        return;
     }
 
     // Icons of games that stopped keep their pop time no longer.
@@ -556,14 +589,20 @@ pub fn rail(ui: &mut egui::Ui, state: &mut AppState, t: Tokens) {
     });
 
     egui::Panel::right("native-running-rail")
-        .exact_size(RAIL_WIDTH)
+        // `.portrait .main` transitions the column from 48 px to 0, so the list
+        // widens with the strip instead of jumping.
+        .exact_size(width.max(1.0))
         .frame(Frame::new())
         .show(ui, |ui| {
             let panel = ui.max_rect();
             ui.set_clip_rect(panel);
-            // The list canvas shows through the column the strip is leaving.
+            // The strip fades over the list canvas, as `.portrait .running`
+            // (transparent) sits over `.library`; a panel has nothing behind it.
             ui.painter().rect_filled(panel, 0, t.bg);
-            let strip = panel.translate(egui::vec2(shift, 0.0));
+            // The strip keeps its 48 px and its `translateX(100%)`: anchored to
+            // the column's left edge, the shrinking column is that slide.
+            let strip =
+                egui::Rect::from_min_size(panel.min, egui::vec2(RAIL_WIDTH, panel.height()));
             let mut strip_ui = ui.new_child(
                 UiBuilder::new()
                     .max_rect(strip)
@@ -571,6 +610,11 @@ pub fn rail(ui: &mut egui::Ui, state: &mut AppState, t: Tokens) {
             );
             strip_ui.set_clip_rect(panel);
             strip_ui.set_opacity(alpha);
+            // `pointer-events: none` once the strip is on its way out
+            // (`disabled_alpha` is 1.0, so this only stops the interaction).
+            if !present {
+                strip_ui.disable();
+            }
             strip_ui.painter().rect_filled(strip, 0, t.surface);
             strip_ui.painter().line_segment(
                 [strip.left_top(), strip.left_bottom()],
@@ -828,19 +872,50 @@ fn drawer_contents(
         egui::pos2(collapse_rect.left() - 32.0, header.top()),
         egui::vec2(24.0, HEADER_HEIGHT),
     );
+    // `replay(rc, 'bump')`: the number pops every time the count changes.
+    let count = state.rows.len();
+    let (scale, alpha, bumping) = store_mut(&ctx, |store| {
+        let track = store.count.get_or_insert(CountTrack {
+            value: count,
+            bump: Leg::still(1.0),
+        });
+        if track.value != count {
+            track.value = count;
+            track.bump = if animated {
+                Leg::start(0.0, 1.0, DUR, tokens::spring, now)
+            } else {
+                Leg::still(1.0)
+            };
+        }
+        let eased = track.bump.value(now);
+        (
+            POP_SCALE + (1.0 - POP_SCALE) * eased,
+            eased.clamp(0.0, 1.0),
+            track.bump.running(now),
+        )
+    });
+    if bumping {
+        ctx.request_repaint();
+    }
+    // `.bump { animation: pop var(--dur) var(--ease-spring) }` scales about the
+    // text's own centre, so the number stays where the layout put it.
+    let transform = TSTransform::new(count_rect.center().to_vec2() * (1.0 - scale), scale);
     ui.scope_builder(
         egui::UiBuilder::new()
             .max_rect(count_rect)
             .layout(Layout::left_to_right(Align::Center)),
         |ui| {
-            ui.add(
-                Label::new(
-                    egui::RichText::new(state.rows.len().to_string())
-                        .font(tokens::mono(12.0))
-                        .color(t.fg),
-                )
-                .selectable(false),
-            );
+            ui.with_visual_transform(transform, |ui| {
+                ui.multiply_opacity(alpha);
+                ui.add(
+                    Label::new(
+                        egui::RichText::new(count.to_string())
+                            .font(tokens::mono(12.0))
+                            .color(t.fg),
+                    )
+                    .selectable(false),
+                );
+            });
         },
     );
     let title_rect = egui::Rect::from_min_max(
@@ -877,7 +952,8 @@ fn drawer_contents(
     );
 
     let opening = store(&ctx, |store| store.open_flight);
-    let (paints, animating) = row_paints(&ctx, &state.rows, now, frame, animated, opening.is_some());
+    let (paints, animating) =
+        row_paints(&ctx, &state.rows, now, frame, animated, opening.is_some());
     if animating {
         ctx.request_repaint();
     }
@@ -902,10 +978,10 @@ fn drawer_contents(
                         egui::vec2(ui.available_width(), ROW_HEIGHT),
                         Sense::hover(),
                     );
-                    let style = paints
-                        .get(index)
-                        .copied()
-                        .unwrap_or(RowPaint { dy: 0.0, alpha: 1.0 });
+                    let style = paints.get(index).copied().unwrap_or(RowPaint {
+                        dy: 0.0,
+                        alpha: 1.0,
+                    });
                     let rect = slot.translate(egui::vec2(0.0, style.dy));
                     let geom = row_geom(rect);
                     let mut row_ui = ui.new_child(
@@ -1050,7 +1126,8 @@ fn drawer_contents(
                         .truncate()
                         .selectable(false),
                     );
-                    let dot_center = egui::pos2(geom.timer.left() - 9.0, timer_response.rect.center().y);
+                    let dot_center =
+                        egui::pos2(geom.timer.left() - 9.0, timer_response.rect.center().y);
                     let dot_rect = egui::Rect::from_center_size(dot_center, egui::vec2(6.0, 6.0));
                     let dot_response = row_ui.interact(
                         dot_rect,
@@ -1259,8 +1336,9 @@ mod tests {
     use super::super::test_support::{self, App};
     use super::{
         FlightTarget, LEAVE_SHIFT, POP_SCALE, RISE_LIFT, ROW_HEIGHT, ROW_STEP, flight_rect,
-        leave_style, pop_style, rail_style, rise_style,
+        leave_style, pop_style, rise_style,
     };
+    use crate::ui::motion::Leg;
 
     fn state_with_rows(count: usize) -> crate::state::AppState {
         let mut state = test_support::catalog_state();
@@ -1318,6 +1396,46 @@ mod tests {
             .rect()
     }
 
+    /// The search field spans the list, which is what the rail's column narrows.
+    fn search_box(harness: &egui_kittest::Harness<'static, App>) -> egui::Rect {
+        harness
+            .query_all_by_role(Role::TextInput)
+            .next()
+            .expect("the search box")
+            .rect()
+    }
+
+    /// The strip's column: 0 collapsed, 1 the full 48 px.
+    fn rail_column(harness: &egui_kittest::Harness<'static, App>) -> f32 {
+        let now = harness.ctx.input(|input| input.time);
+        super::store(&harness.ctx, |store| {
+            store.rail.map_or(0.0, |rail| rail.column.value(now))
+        })
+    }
+
+    /// The strip's opacity.
+    fn rail_alpha(harness: &egui_kittest::Harness<'static, App>) -> f32 {
+        let now = harness.ctx.input(|input| input.time);
+        super::store(&harness.ctx, |store| {
+            store.rail.map_or(0.0, |rail| rail.fade.value(now))
+        })
+    }
+
+    /// The count's `bump`: 0 at `scale(.6)`, 1 at the settled readout.
+    fn bump_progress(harness: &egui_kittest::Harness<'static, App>) -> f32 {
+        let now = harness.ctx.input(|input| input.time);
+        super::store(&harness.ctx, |store| {
+            store.count.map_or(1.0, |count| count.bump.value(now))
+        })
+    }
+
+    fn bump_running(harness: &egui_kittest::Harness<'static, App>) -> bool {
+        let now = harness.ctx.input(|input| input.time);
+        super::store(&harness.ctx, |store| {
+            store.count.is_some_and(|count| count.bump.running(now))
+        })
+    }
+
     #[test]
     fn motion_curves_and_rects_match_the_prototype() {
         // rise: translateY(6px) → 0, opacity 0 → 1, spring.
@@ -1354,13 +1472,23 @@ mod tests {
         assert!(mid.left() < from.left() && mid.left() > to.left());
         assert!(mid.width() > 28.0 && mid.width() < 32.0);
 
-        // The strip: opacity over --dur-fast, the translateX slide over --dur.
-        assert_eq!(rail_style(0.0), (0.0, 1.0));
-        let (opacity, slide) = rail_style(f64::from(super::DUR));
-        assert_eq!((opacity, slide), (1.0, 0.0));
-        let (opacity, slide) = rail_style(f64::from(super::DUR_FAST));
-        assert!((opacity - 1.0).abs() < 1e-6, "opacity = {opacity}");
-        assert!(slide > 0.0, "the slide runs for 200 ms, not 150");
+        // The strip: opacity over --dur-fast, the column (and its translateX
+        // slide) over --dur.
+        let lit = Leg::start(0.0, 1.0, super::DUR_FAST, super::tokens::ease_out, 10.0);
+        let opened = Leg::start(0.0, 1.0, super::DUR, super::tokens::ease_out, 10.0);
+        assert_eq!((lit.value(10.0), opened.value(10.0)), (0.0, 0.0));
+        assert_eq!(
+            (lit.value(10.2), opened.value(10.2)),
+            (1.0, 1.0),
+            "both legs end at the CSS end state"
+        );
+        let mid = lit.value(10.0 + f64::from(super::DUR_FAST) / 2.0);
+        assert!(mid > 0.0 && mid < 1.0, "opacity = {mid}");
+        let column_after_fade = opened.value(10.0 + f64::from(super::DUR_FAST));
+        assert!(
+            column_after_fade > 0.0 && column_after_fade < 1.0,
+            "the column runs for 200 ms, not 150"
+        );
     }
 
     #[test]
@@ -1485,16 +1613,18 @@ mod tests {
         let row = extra_row(&harness.state().state, 0);
         harness.state_mut().state.rows.push(row);
         harness.run_steps(1);
-        let at = super::store(&harness.ctx, |store| store.rail_appear_at)
-            .expect("the strip animates in");
+        let column = rail_column(&harness);
         assert!(harness.ctx.has_requested_repaint());
-        let (opacity, slide) = rail_style(harness.ctx.input(|input| input.time) - at);
-        assert!(opacity < 0.05, "starts faded: {opacity}");
-        assert!(slide > 0.95, "starts a strip out to the right: {slide}");
+        assert!(column < 0.05, "the column starts collapsed: {column}");
+        assert!(
+            rail_alpha(&harness) < 0.05,
+            "the strip starts faded: {}",
+            rail_alpha(&harness)
+        );
 
         harness.run_steps(20); // 0.33 s
-        let (opacity, slide) = rail_style(harness.ctx.input(|input| input.time) - at);
-        assert_eq!((opacity, slide), (1.0, 0.0));
+        assert_eq!(rail_column(&harness), 1.0);
+        assert_eq!(rail_alpha(&harness), 1.0);
 
         // Reduce motion: the strip is in place on the first frame, no frames asked for.
         let mut still_state = state_with_rows(0);
@@ -1504,10 +1634,117 @@ mod tests {
         let row = extra_row(&still.state().state, 0);
         still.state_mut().state.rows.push(row);
         still.run_steps(1);
-        assert!(
-            super::store(&still.ctx, |store| store.rail_appear_at).is_none(),
-            "no slide without motion"
+        assert_eq!(rail_column(&still), 1.0, "no slide without motion");
+        assert_eq!(rail_alpha(&still), 1.0);
+        assert!(!still.ctx.has_requested_repaint());
+    }
+
+    #[test]
+    fn the_run_count_bumps_when_it_changes() {
+        let mut state = state_with_rows(1);
+        state.running_open = true;
+        let mut harness = motion_harness(state);
+        harness.run_steps(40);
+        assert_eq!(
+            bump_progress(&harness),
+            1.0,
+            "opening the drawer does not play the bump"
         );
+
+        let row = extra_row(&harness.state().state, 1);
+        harness.state_mut().state.rows.push(row);
+        harness.step();
+        assert_eq!(
+            bump_progress(&harness),
+            0.0,
+            "the readout starts at scale(.6)"
+        );
+        assert!(harness.ctx.has_requested_repaint());
+
+        harness.run_steps(3); // 50 ms: mid-pop
+        let mid = bump_progress(&harness);
+        assert!(mid > 0.0 && mid < 1.0, "mid-bump {mid}");
+
+        harness.run_steps(20); // 0.33 s: past the 200 ms pop
+        assert_eq!(bump_progress(&harness), 1.0);
+        assert!(
+            !bump_running(&harness),
+            "a settled count has no frame of its own to ask for"
+        );
+
+        // Reduce motion: the new value is at its end state at once.
+        let mut still_state = state_with_rows(1);
+        still_state.prefs.reduce_motion = true;
+        still_state.running_open = true;
+        let mut still = motion_harness(still_state);
+        still.run_steps(20);
+        let row = extra_row(&still.state().state, 1);
+        still.state_mut().state.rows.push(row);
+        still.step();
+        assert_eq!(bump_progress(&still), 1.0, "no pop without motion");
+        assert!(!bump_running(&still));
+        assert!(!still.ctx.has_requested_repaint());
+    }
+
+    #[test]
+    fn the_rail_exit_collapses_its_column() {
+        // A settled window with one game running: the rail takes 48 px.
+        let mut state = state_with_rows(1);
+        state.running_open = false;
+        let mut harness = motion_harness(state);
+        harness.run_steps(40);
+        let narrow = search_box(&harness);
+        assert!(
+            narrow.right() < 360.0,
+            "the strip owns its column: the list ends at {}",
+            narrow.right()
+        );
+
+        // The last game stops: the strip leaves and the list widens smoothly.
+        harness.state_mut().state.rows.clear();
+        harness.step(); // the exit starts on this frame, at the full column
+        assert!(
+            harness.ctx.has_requested_repaint(),
+            "the exit keeps animating"
+        );
+        harness.step(); // one frame of the exit
+        let early = search_box(&harness);
+        assert!(
+            early.right() > narrow.right(),
+            "the list starts widening at once: {} vs {}",
+            early.right(),
+            narrow.right()
+        );
+        let column = rail_column(&harness);
+        assert!(
+            (0.05..0.98).contains(&column),
+            "the column is mid-collapse after one step: {column}"
+        );
+
+        harness.run_steps(20); // 0.33 s: past the 200 ms exit
+        let wide = search_box(&harness);
+        assert!(
+            (wide.right() - (narrow.right() + super::RAIL_WIDTH)).abs() < 0.5,
+            "the list gains the strip's 48 px: {} vs {}",
+            wide.right(),
+            narrow.right()
+        );
+        assert_eq!(rail_column(&harness), 0.0);
+        assert!(
+            harness.query_by_label("Running games").is_none(),
+            "the strip reserves no column and paints nothing once it is gone"
+        );
+        assert!(!harness.ctx.has_requested_repaint());
+
+        // Reduce motion: the column is gone on the first frame.
+        let mut state = state_with_rows(1);
+        state.prefs.reduce_motion = true;
+        let mut still = motion_harness(state);
+        still.run_steps(20);
+        still.state_mut().state.rows.clear();
+        still.step();
+        assert_eq!(rail_column(&still), 0.0);
+        assert!((search_box(&still).right() - wide.right()).abs() < 0.5);
         assert!(!still.ctx.has_requested_repaint());
     }
 

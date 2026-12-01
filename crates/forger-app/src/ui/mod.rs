@@ -62,9 +62,9 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState, logs: &mut LogView, scroll_
     if wide {
         wide::show(ui, state, logs, scroll_to, t);
     } else {
-        if state.has_running() {
-            drawer::rail(ui, state, t);
-        }
+        // The rail owns its column, so it also paints the strip out when the last
+        // game stops; called every frame, it reserves nothing once it is gone.
+        drawer::rail(ui, state, t);
         egui::CentralPanel::default()
             // The list runs down to the status bar, under the island (`.list` has no
             // bottom inset; the island sits `bottom: var(--s2)` above the pane edge).

@@ -5,6 +5,9 @@
 //! driven by a real snapshot: the frame before the change is captured with
 //! `ViewportCommand::Screenshot`, and for the length of the animation that image
 //! covers everything outside a growing circle on the top layer.
+//!
+//! This module also hosts [`Leg`], the shared CSS-transition leg the island, the
+//! caption and the running drawer drive their animations with.
 
 use std::sync::Arc;
 
@@ -23,6 +26,82 @@ const SEGMENTS: usize = 96;
 /// How long a recorded origin stays usable: the flip is noticed on the next frame.
 const ORIGIN_TTL: f64 = 0.5;
 
+// ---------- CSS transitions ----------
+//
+// One leg of a `transition` or an `@keyframes` run, kept in `ctx` temp data
+// between frames: where the value came from, where it is going, and the
+// `ctx.input(|i| i.time)` stamp it started at. The island, the caption, the
+// running drawer and its rail all animate this way, so the timing-function
+// arithmetic lives here once.
+
+/// One leg of a CSS transition: the value travels `from → to` over `seconds`, eased by
+/// `ease`, starting at the `ctx.input(|i| i.time)` stamp the target changed. An interrupted
+/// transition restarts from the value on screen, the way CSS re-runs the timing function.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Leg {
+    from: f32,
+    to: f32,
+    started: f64,
+    seconds: f32,
+    ease: fn(f32) -> f32,
+}
+
+impl Leg {
+    /// A leg that has already arrived: `seconds` 0 never runs.
+    pub(super) fn still(value: f32) -> Self {
+        Self {
+            from: value,
+            to: value,
+            started: 0.0,
+            seconds: 0.0,
+            ease: crate::ui::tokens::ease_out,
+        }
+    }
+
+    /// A leg used as a curve rather than as a clock: `at` evaluates it for any
+    /// progress, which is how the drawer's `@keyframes` helpers share the timing.
+    pub(super) fn curve(from: f32, to: f32, ease: fn(f32) -> f32) -> Self {
+        Self {
+            from,
+            to,
+            started: 0.0,
+            seconds: 0.0,
+            ease,
+        }
+    }
+
+    pub(super) fn start(from: f32, to: f32, seconds: f32, ease: fn(f32) -> f32, now: f64) -> Self {
+        Self {
+            from,
+            to,
+            started: now,
+            seconds,
+            ease,
+        }
+    }
+
+    /// The eased value at `now`; exactly `to` from the moment the leg ends.
+    pub(super) fn value(&self, now: f64) -> f32 {
+        if self.seconds <= 0.0 {
+            return self.to;
+        }
+        let t = (((now - self.started) as f32) / self.seconds).clamp(0.0, 1.0);
+        if t >= 1.0 {
+            return self.to;
+        }
+        self.at(t)
+    }
+
+    /// The eased value `fraction` of the way through the leg (0..=1).
+    pub(super) fn at(&self, fraction: f32) -> f32 {
+        self.from + (self.to - self.from) * (self.ease)(fraction.clamp(0.0, 1.0))
+    }
+
+    pub(super) fn running(&self, now: f64) -> bool {
+        self.seconds > 0.0 && ((now - self.started) as f32) < self.seconds
+    }
+}
+
 /// What the reveal machinery remembers between frames.
 #[derive(Clone)]
 struct Reveal {
@@ -35,7 +114,11 @@ struct Reveal {
 enum Phase {
     Idle,
     /// The old theme is still painted; a screenshot was requested at `at`.
-    Waiting { at: f64, want: bool, origin: Pos2 },
+    Waiting {
+        at: f64,
+        want: bool,
+        origin: Pos2,
+    },
     /// The new theme is painted; `old` covers it outside the circle.
     Hole {
         at: f64,
