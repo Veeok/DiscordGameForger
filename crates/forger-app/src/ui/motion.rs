@@ -31,6 +31,14 @@ const ORIGIN_TTL: f64 = 0.5;
 /// under a pixel per frame at 20 fps, so 60 fps would only burn CPU.
 pub(super) const AMBIENT_FRAME: std::time::Duration = std::time::Duration::from_millis(50);
 
+/// Whether a looping ambient animation runs this frame: motion is allowed and the
+/// window is in front. Behind Discord or the game nobody watches the loop, so it
+/// rests and the app goes back to one frame a second; focus returning repaints.
+pub(super) fn ambient(ui: &egui::Ui) -> bool {
+    ui.style().animation_time > 0.0
+        && ui.input(|input| input.viewport().focused.unwrap_or(true))
+}
+
 // ---------- CSS transitions ----------
 //
 // One leg of a `transition` or an `@keyframes` run, kept in `ctx` temp data

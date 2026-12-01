@@ -601,8 +601,7 @@ fn show_now(ui: &mut egui::Ui, width: f32, name: &str, status: &StatusPresentati
 
 fn paint_eq(ui: &mut egui::Ui, t: Tokens) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), Sense::hover());
-    let animate = ui.style().animation_time > 0.0;
-    let seconds = if animate {
+    let seconds = if super::motion::ambient(ui) {
         ui.ctx().request_repaint_after(super::motion::AMBIENT_FRAME);
         ui.input(|input| input.time)
     } else {
@@ -1269,6 +1268,41 @@ mod tests {
         let mut state = test_support::catalog_state();
         state.select_game(0);
         state
+    }
+
+    #[test]
+    fn eq_bars_only_loop_while_the_window_is_in_front() {
+        let mut state = selected_state();
+        state.rows.push(Row {
+            game_id: state.game_id(0).unwrap().to_owned(),
+            name: state.game_name(0).to_owned(),
+            pid: 0,
+            elapsed: Duration::from_secs(5),
+        });
+        let mut harness = test_support::harness_for(state, egui::vec2(400.0, 640.0));
+        let eq_requested = |harness: &egui_kittest::Harness<'_, test_support::App>| {
+            harness
+                .ctx
+                .repaint_causes()
+                .iter()
+                .any(|cause| cause.to_string().contains("island.rs"))
+        };
+        let set_focus = |harness: &mut egui_kittest::Harness<'_, test_support::App>, on: bool| {
+            harness
+                .input_mut()
+                .viewports
+                .entry(egui::ViewportId::ROOT)
+                .or_default()
+                .focused = Some(on);
+        };
+
+        set_focus(&mut harness, true);
+        harness.run_steps(3);
+        assert!(eq_requested(&harness), "{:?}", harness.ctx.repaint_causes());
+
+        set_focus(&mut harness, false);
+        harness.run_steps(3);
+        assert!(!eq_requested(&harness), "{:?}", harness.ctx.repaint_causes());
     }
 
     #[test]

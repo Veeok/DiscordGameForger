@@ -19,7 +19,7 @@ Branch `feature/native-ui`. The egui app is now a copy of the OpenDesign prototy
 - The goal menu has one shadow instead of two (egui frames take a single shadow); the island keeps both.
 - Captions can be shown by keyboard focus that UI Automation gives a control; a real mouse click hides them, as in the prototype.
 - Warnings and errors stay on screen until replaced; only Info toasts use the prototype's 2.2 s life, so a failure is never visible for just two seconds.
-- Looping ambient animations (the island's eq bars, the drawer's pulsing dot) repaint at 20 fps instead of the display rate; they move less than a pixel per frame, so the look is the same.
+- Looping ambient animations (the island's eq bars, the drawer's pulsing dot) repaint at 20 fps instead of the display rate (they move less than a pixel per frame, so the look is the same) and only while the window is in front.
 
 ## Metrics
 
@@ -33,13 +33,14 @@ Release build, `tools/capture.ps1 -NativeUI` on the same machine. Final values a
 | Idle CPU after load | 0 ms/s | 1.6 ms/s in the first 10 s (icons still arriving); 0.00 to 0.78 ms/s once settled (warm cache, 15 s settle, 20 s sample) | ≈ 0 |
 | Idle private memory | 98.2 MB | 106.0 MB in the first 10 s; 97.5 to 99.4 MB settled | ≈ same |
 | Idle threads | 13 | 17 | +4 (icon loader) |
-| CPU with one game running | 1.6 ms/s | 64.1 ms/s | the prototype's eq bars animate continuously while a game plays (see below) |
+| CPU with one game running, app behind Discord or the game | 1.6 ms/s | 1.6 ms/s | same |
+| CPU with one game running, app in front | 1.6 ms/s | 48–64 ms/s | the prototype's eq bars animate while you look at the app (see below) |
 | Private memory, one game running | 98.5 MB | 111.5 MB | +13 MB (icon textures) |
 | Close to exit | 116 ms | 120 ms | ≈ same |
 
 ### CPU while a game is running
 
-The prototype animates the island's three eq bars for as long as a game plays. A browser composites that animation on the GPU for almost nothing; egui redraws the whole window each frame, so the native app costs about 2 ms of CPU per frame. Capping the loop at 20 fps brought it from about 70 ms/s down to about 50–65 ms/s (6 % of one core). With nothing running, the app requests no frames and idles at 0.
+The prototype animates the island's three eq bars for as long as a game plays. A browser composites that animation on the GPU for almost nothing; egui redraws the whole window each frame, so the native app costs about 2 ms of CPU per frame. Capping the loop at 20 fps brought it from about 70 ms/s down to about 50–65 ms/s (6 % of one core) while the window is in front. By the owner's decision the loop only runs while the window has focus: behind Discord or the game the bars rest and the app is back to 1.6 ms/s (measured), and they resume as soon as the window comes to the front. With nothing running, the app requests no frames and idles at 0.
 
 ### Targets the owner set at the start
 
@@ -49,6 +50,6 @@ The prototype animates the island's three eq bars for as long as a game plays. A
 
 ## Tests
 
-`cargo test --workspace`: 313 passed, 0 failed, 5 ignored (186 at the start of the port). `cargo clippy --workspace --all-targets -- -D warnings`: clean. `node tools/parity-check.mjs foundation|palette|artifacts`: OK.
+`cargo test --workspace`: 314 passed, 0 failed, 5 ignored (186 at the start of the port). `cargo clippy --workspace --all-targets -- -D warnings`: clean. `node tools/parity-check.mjs foundation|palette|artifacts`: OK.
 
 Removed with the old wide UI: tests for controls the prototype dropped (the auto-stop checkbox, the catalog source label, disabled-button tooltips, contrast of the old palette). The behaviours that remain (count grouping, start needs a selection, offline warning, the activity pane keeping its keys) are still tested.

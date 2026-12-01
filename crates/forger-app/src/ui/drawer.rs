@@ -1105,7 +1105,7 @@ fn drawer_contents(
                         .selectable(false),
                     );
 
-                    let pulse = if !animated {
+                    let pulse = if !super::motion::ambient(&row_ui) {
                         1.0
                     } else {
                         ctx.request_repaint_after(super::motion::AMBIENT_FRAME);

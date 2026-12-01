@@ -17,7 +17,7 @@ Scope: The egui app is a 1:1 copy of the OpenDesign prototype (plan: docs/superp
 - [x] G3: Whole workspace test suite passes
   CHECK: cargo test --workspace
   EXPECT: test result: ok
-  EVIDENCE: 313 passed, 0 failed, 5 ignored across all suites (2026-12-01)
+  EVIDENCE: 314 passed, 0 failed, 5 ignored across all suites (2026-12-01)
 
 - [x] G4: Clippy is clean with warnings denied
   CHECK: cargo clippy --workspace --all-targets -- -D warnings
@@ -32,5 +32,5 @@ Scope: The egui app is a 1:1 copy of the OpenDesign prototype (plan: docs/superp
 - [x] G6: Visual parity judged against docs/native-ui/reference/prototype/p1-p5 in light and dark (controller review of compare.png and live app)
   EVIDENCE: controller reviewed compare.png (p1-p5 dark), the final light captures, the wide captures and the theme-reveal frames; remaining differences are listed in results.md
 
-- [ ] G7: Idle CPU 0 ms/s and one-game CPU at or near baseline (1.6 ms/s) in the final capture
-  EVIDENCE: idle met (0.00-0.78 ms/s settled). One game running NOT met: 64.1 ms/s median against 1.6, because the prototype's eq bars animate continuously while a game plays. Owner decision pending (see results.md).
+- [x] G7: Idle CPU 0 ms/s and one-game CPU at or near baseline (1.6 ms/s) in the final capture
+  EVIDENCE: idle 0.00-0.78 ms/s settled; one game running with the app behind another window 1.6 ms/s (= baseline). In front the eq bars animate at 48-64 ms/s by the owner's decision (animate only in front).
