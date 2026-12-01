@@ -24,6 +24,15 @@
 - Keep accesskit labels. Existing tests may change only where the prototype changes the asserted value; say so in the commit message.
 - Never run `cargo fmt` on the workspace; only rustfmt the files you own. Never touch `master`.
 - Gate for every task: `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `node tools/parity-check.mjs palette`.
+- Git for everything (owner, 2026-12-01). Every task works on `feature/native-ui` in `.worktrees/native-ui`.
+  - Commit each RED→GREEN step group with a conventional message; commit before any risky edit.
+  - Stage files by name, never `git add -A` on `crates`.
+  - Never rewrite history; never touch `master`.
+  - The ledger records the commit range per task.
+- Context7 for library help (owner, 2026-12-01). Use the HTTP API, since the MCP server isn't connected:
+  - `https://context7.com/api/v1/search?query=<lib>`, then `https://context7.com/api/v1/<id>?topic=<topic>&tokens=<n>`.
+  - IDs: `/emilk/egui`, `/websites/rs_egui_egui`, `/websites/rs_eframe_eframe`, `/websites/rs_egui_kittest_0_33_1`.
+  - Context7 tracks newer egui, so confirm every API against the pinned 0.35 source in `%USERPROFILE%\.cargo\registry\src\*\egui-0.35.0` before using it.
 
 ## Review Focus
 
@@ -141,7 +150,11 @@
   - `rows_ring_only_on_keyboard_focus` (A15#12).
   - `escape_during_close_is_ignored` (A15#13).
 - [ ] Rejected: no caption on `›` (A15#2). `button[aria-label]` gets a caption (L1366, L684).
-- [ ] When Audit 16 (rail) lands, append its verified rows.
+- [ ] Audit 16 (landed, 0 visible / 10 minor). Tests:
+  - `rail_divider_spans_44px`: 2 px inset, L556 (A16#1).
+  - `selected_rail_icon_has_only_the_box_shadow_ring`: 2 px surface plus 2 px fg, no extra 1 px border frame (L561, A16#2).
+  - `rail_button_hover_is_r8_with_hover_fg_icon` (L478/481, A16#3).
+  - Then the rest of A16's verified rows (#4–#10).
 - [ ] Gate, then commit `fix(ui): running drawer parity from the audit`.
 
 ### Task 5: Settings and custom duration dialog
@@ -241,7 +254,7 @@
 | 05 status bar | Task 6 |
 | 10 list states | Task 2 (folded in; scrollbar helper used by Tasks 4, 6, 8) |
 | 11 island layout | Task 3 (folded in) |
-| 16 running rail | Task 4 (portrait) and Task 8 (wide rail) |
+| 16 running rail | Task 4 (folded in; the wide rail stays in Task 8) |
 | 17 settings | Task 5 |
 | 19 wide detail | Task 8 (folded in) |
 
