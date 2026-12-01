@@ -83,6 +83,10 @@
   - `search_results_are_skeletons_until_typing_pauses`: 180 ms; the count updates at once; the selected game's row is never a skeleton.
   - `skeleton_row_keeps_accessible_name_and_busy`: label = game name, busy = true.
   - `placeholders_step_to_selected_on_hover`: bars and art slot use `t.selected` while the row is hovered, because hover = muted in light.
+  - `revealed_rows_stay_loaded_until_the_search_changes`: scrolling back to a loaded row shows it at once; a new term clears the loaded set (prototype `shownRows`).
+  - `reveal_deadline_only_moves_later`: a scroll event (90 ms) during a pending search reveal (180 ms) doesn't shorten it (prototype `scheduleIcons`/`revealDue`).
+  - `reduced_motion_placeholders_are_static`: no pulse, no fade-in; rows still fill in after the pause.
+  - `skeleton_bar_widths_vary_by_game`: name bar 45 % + (id mod 40), genre bar 28 % + (id mod 24), from the last three digits of the id (prototype `skelRow`).
 - [ ] Implement each item. Magnifier handle gets round caps (A08#12). Ctrl+F stays: the C# app has it and `ui_tests` asserts it. Record that as a deliberate divergence in the commit.
 - [ ] Rejected: skeleton "darkens toward black" (A09#3). `gamma_multiply` scales premultiplied alpha, so it already fades toward the canvas.
 - [ ] Gate, then commit `fix(ui): list, search and icon-slot parity from the audit`.
