@@ -200,9 +200,15 @@ fn segment_fill(selected: bool, dark: bool, t: Tokens) -> Color32 {
     }
 }
 
-/// `box-shadow: 0 1px 2px var(--shadow)` sits one pixel under the segment.
+/// `box-shadow: 0 1px 2px var(--shadow)`: only the 1 px band just below the
+/// segment shows. Painting a shadow *under* the fill would darken the
+/// translucent `selected` fill instead of lifting the segment off the track.
 fn segment_shadow(segment: Rect) -> Rect {
-    segment.translate(Vec2::new(0.0, 1.0))
+    let inset = f32::from(R_SM);
+    Rect::from_min_max(
+        egui::pos2(segment.left() + inset, segment.bottom()),
+        egui::pos2(segment.right() - inset, segment.bottom() + 1.0),
+    )
 }
 
 /// The `:focus-visible` ring: a 2 px stroke at `offset` outside `rect`.
@@ -210,8 +216,12 @@ fn ring_rect(rect: Rect, offset: f32) -> Rect {
     rect.expand(offset)
 }
 
-fn ring(ui: &Ui, rect: Rect, radius: u8, offset: f32, t: Tokens) {
-    ui.painter().rect_stroke(
+/// Rings are painted on the dialog's own painter (clipped to its padding box,
+/// like CSS `overflow` on a padded box), never on the scroll content: the head
+/// hangs 8 px above the scroll viewport and the last segment sits on its right
+/// edge, so the content's clip would cut their rings.
+fn ring(painter: &egui::Painter, rect: Rect, radius: u8, offset: f32, t: Tokens) {
+    painter.rect_stroke(
         ring_rect(rect, offset),
         CornerRadius::same(radius),
         Stroke::new(RING_WIDTH, t.fg),
@@ -444,6 +454,11 @@ pub fn show(ctx: &egui::Context, state: &mut AppState, t: Tokens, dark: bool, os
     }
     let geometry = Geometry::settings(ctx.content_rect().size());
     let view_height = body_height(ctx, geometry.content_width).min(geometry.max_content_height);
+    // The dialog's padding box, known before it draws: rings are clipped to it.
+    let dialog_rect = Rect::from_center_size(
+        ctx.content_rect().center() + Vec2::new(0.0, geometry.rise(progress)),
+        geometry.outer_size(view_height),
+    );
     let mut close = false;
     let modal_id = Id::new("settings-dialog");
     let response = Modal::new(modal_id)
@@ -459,6 +474,7 @@ pub fn show(ctx: &egui::Context, state: &mut AppState, t: Tokens, dark: bool, os
             ui.set_height(view_height);
             ui.set_opacity(progress);
             ui.spacing_mut().item_spacing = Vec2::ZERO;
+            let overlay = ui.painter().with_clip_rect(dialog_rect.shrink(1.0));
             ScrollArea::vertical()
                 .id_salt("settings-body")
                 .max_height(view_height)
@@ -466,7 +482,7 @@ pub fn show(ctx: &egui::Context, state: &mut AppState, t: Tokens, dark: bool, os
                 .show(ui, |ui| {
                     ui.set_width(geometry.content_width);
                     ui.spacing_mut().item_spacing = Vec2::ZERO;
-                    let mut panel = Panel::new(ui, look, geometry.content_width);
+                    let mut panel = Panel::new(ui, overlay, look, geometry.content_width);
                     close = panel.head();
                     panel.theme_row(&mut state.prefs.theme);
                     panel.switch_row(
@@ -503,6 +519,8 @@ pub fn show(ctx: &egui::Context, state: &mut AppState, t: Tokens, dark: bool, os
 /// Manual top-down layout inside a dialog, in CSS box-model terms.
 struct Panel<'a> {
     ui: &'a mut Ui,
+    /// The dialog's painter, clipped to its padding box (see [`ring`]).
+    overlay: egui::Painter,
     look: Look,
     left: f32,
     width: f32,
@@ -510,10 +528,11 @@ struct Panel<'a> {
 }
 
 impl<'a> Panel<'a> {
-    fn new(ui: &'a mut Ui, look: Look, width: f32) -> Self {
+    fn new(ui: &'a mut Ui, overlay: egui::Painter, look: Look, width: f32) -> Self {
         let cursor = ui.cursor();
         Self {
             ui,
+            overlay,
             look,
             left: cursor.left(),
             width,
@@ -575,7 +594,7 @@ impl<'a> Panel<'a> {
             egui::pos2(self.right() + HEAD_LIFT - HEAD_HEIGHT, top),
             Vec2::splat(HEAD_HEIGHT),
         );
-        let response = close_button(self.ui, close_rect, look);
+        let response = close_button(self.ui, &self.overlay, close_rect, look);
         attach_caption(self.ui, &response, "settings-close-caption", CLOSE_CAPTION);
         let closed = response.clicked() || key_activated(self.ui, &response);
         self.advance(Rect::from_min_size(
@@ -629,7 +648,7 @@ impl<'a> Panel<'a> {
             egui::pos2(self.left, top + text_h + S1),
             Vec2::new(self.width, segment_height),
         );
-        segmented(self.ui, segmented_rect, theme, look);
+        segmented(self.ui, &self.overlay, segmented_rect, theme, look);
         self.advance(Rect::from_min_size(
             egui::pos2(self.left, self.y),
             Vec2::new(
@@ -734,7 +753,7 @@ impl<'a> Panel<'a> {
             progress,
         );
         if switch.has_focus() {
-            ring(self.ui, switch_rect, 14, RING_OFFSET, t);
+            ring(&self.overlay, switch_rect, 14, RING_OFFSET, t);
         }
         self.advance(row_rect);
     }
@@ -793,7 +812,7 @@ impl<'a> Panel<'a> {
 }
 
 /// `.settings-action` close button: 44 × 44, 8 px radius, X at 18 px.
-fn close_button(ui: &mut Ui, rect: Rect, look: Look) -> egui::Response {
+fn close_button(ui: &mut Ui, overlay: &egui::Painter, rect: Rect, look: Look) -> egui::Response {
     let t = look.t;
     let response = ui.interact(rect, Id::new(CLOSE_ID), Sense::click());
     response.widget_info(|| {
@@ -813,13 +832,19 @@ fn close_button(ui: &mut Ui, rect: Rect, look: Look) -> egui::Response {
         color,
     );
     if response.has_focus() {
-        ring(ui, rect, R_SM, RING_OFFSET, t);
+        ring(overlay, rect, R_SM, RING_OFFSET, t);
     }
     response
 }
 
 /// `.segmented`: muted track, three equal segments, the selected one raised.
-fn segmented(ui: &mut Ui, rect: Rect, theme: &mut Appearance, look: Look) -> bool {
+fn segmented(
+    ui: &mut Ui,
+    overlay: &egui::Painter,
+    rect: Rect,
+    theme: &mut Appearance,
+    look: Look,
+) -> bool {
     let t = look.t;
     let painter = ui.painter();
     painter.rect_filled(rect, R, t.muted);
@@ -876,8 +901,9 @@ fn segmented(ui: &mut Ui, rect: Rect, theme: &mut Appearance, look: Look) -> boo
             }
         }
         if *theme == *value {
-            ui.painter()
-                .rect_filled(segment_shadow(segment), R_SM, t.shadow);
+            // The shadow band sits outside the segment, so the translucent
+            // `selected` fill in dark is not darkened by it.
+            ui.painter().rect_filled(segment_shadow(segment), 0, t.shadow);
             ui.painter()
                 .rect_filled(segment, R_SM, segment_fill(true, look.dark, t));
         }
@@ -899,7 +925,7 @@ fn segmented(ui: &mut Ui, rect: Rect, theme: &mut Appearance, look: Look) -> boo
         ui.painter()
             .galley(segment.center() - galley.size() * 0.5, galley, color);
         if response.has_focus() {
-            ring(ui, segment, R_SM, 1.0, t);
+            ring(overlay, segment, R_SM, 1.0, t);
         }
     }
     changed
@@ -1240,7 +1266,7 @@ fn button(ui: &mut Ui, rect: Rect, text: &str, look: Look) -> egui::Response {
     ui.painter()
         .galley(rect.center() - galley.size() * 0.5, galley, t.fg);
     if response.has_focus() {
-        ring(ui, rect, R_SM, RING_OFFSET, t);
+        ring(ui.painter(), rect, R_SM, RING_OFFSET, t);
     }
     response
 }
@@ -1258,13 +1284,16 @@ mod tests {
     fn dialog_harness(size: Vec2, dark: bool, os_motion: bool) -> Harness<'static, AppState> {
         let mut state = crate::ui::test_support::catalog_state();
         state.settings_open = true;
-        let harness = Harness::builder().with_size(size).build_ui_state(
+        let mut harness = Harness::builder().with_size(size).build_ui_state(
             move |ui: &mut Ui, state: &mut AppState| {
                 show(ui.ctx(), state, Tokens::new(dark), dark, os_motion);
             },
             state,
         );
         crate::theme::apply(&harness.ctx);
+        // The builder's first frame ran before the fonts were registered; re-run so
+        // the tree the assertions read is laid out with Inter.
+        harness.run_steps(2);
         harness
     }
 
@@ -1281,13 +1310,14 @@ mod tests {
             state.set_selected_goal(Some(minutes));
         }
         state.custom_goal_open = true;
-        let harness = Harness::builder().with_size(size).build_ui_state(
+        let mut harness = Harness::builder().with_size(size).build_ui_state(
             |ui: &mut Ui, state: &mut AppState| {
                 custom_goal(ui.ctx(), state, Tokens::new(true));
             },
             state,
         );
         crate::theme::apply(&harness.ctx);
+        harness.run_steps(2);
         harness
     }
 
@@ -1362,21 +1392,64 @@ mod tests {
         );
         assert!((light.left() - system.right() - SEGMENT_PAD).abs() < 0.5);
 
-        let dark_tokens = Tokens::new(true);
-        assert_eq!(segment_fill(true, true, dark_tokens), dark_tokens.selected);
-        let light_tokens = Tokens::new(false);
-        assert_eq!(segment_fill(true, false, light_tokens), light_tokens.bg);
-        assert_eq!(
-            segment_fill(false, true, dark_tokens),
-            Color32::TRANSPARENT,
-            "an unselected segment is the muted track"
-        );
+        // `box-shadow: 0 1px 2px` shows as a 1 px band just under the segment,
+        // inside its rounded corners and outside its fill.
         let shadow = segment_shadow(system);
-        assert_eq!(shadow.height(), system.height());
-        assert!((shadow.top() - system.top() - 1.0).abs() < f32::EPSILON);
+        assert_eq!(shadow.height(), 1.0);
+        assert!((shadow.top() - system.bottom()).abs() < f32::EPSILON);
+        assert!(shadow.left() > system.left() && shadow.right() < system.right());
 
         // The control is wired to the preference.
         assert_eq!(harness.state().prefs.theme, Appearance::System);
+    }
+
+    /// `html.dark .segmented label:has(input:checked) { background: var(--selected) }`
+    /// lifts the selected segment above the muted track; light uses the opaque
+    /// `bg`. p2 shows "Dark" lighter than its track (60,62,66 over 48,50,53).
+    #[test]
+    fn selected_segment_is_lighter_than_the_track_in_both_themes() {
+        let brightness = |channels: [u16; 3]| channels.iter().sum::<u16>();
+
+        let light = Tokens::new(false);
+        assert_eq!(segment_fill(true, false, light), light.bg);
+        assert!(
+            brightness([u16::from(light.bg.r()), u16::from(light.bg.g()), u16::from(light.bg.b())])
+                > brightness([
+                    u16::from(light.muted.r()),
+                    u16::from(light.muted.g()),
+                    u16::from(light.muted.b()),
+                ]),
+            "the selected segment is lighter than the track in light"
+        );
+
+        let dark = Tokens::new(true);
+        assert_eq!(segment_fill(true, true, dark), dark.selected);
+        // The dark fill is the translucent `selected` token, composited over the
+        // track (that is what the prototype paints). `Color32` stores translucent
+        // colours premultiplied, which is exactly what the renderer adds.
+        let alpha = f32::from(dark.selected.a()) / 255.0;
+        let over = |top: u8, bottom: u8| {
+            (f32::from(top) + f32::from(bottom) * (1.0 - alpha)).round() as u16
+        };
+        let painted = [
+            over(dark.selected.r(), dark.muted.r()),
+            over(dark.selected.g(), dark.muted.g()),
+            over(dark.selected.b(), dark.muted.b()),
+        ];
+        let track = [
+            u16::from(dark.muted.r()),
+            u16::from(dark.muted.g()),
+            u16::from(dark.muted.b()),
+        ];
+        assert!(
+            brightness(painted) > brightness(track),
+            "the selected segment is lighter than the track in dark: {painted:?} over {track:?}"
+        );
+        assert_eq!(
+            segment_fill(false, true, dark),
+            Color32::TRANSPARENT,
+            "an unselected segment shows the muted track"
+        );
     }
 
     #[test]
@@ -1464,7 +1537,19 @@ mod tests {
         assert_eq!(ring, close.expand(2.0));
         assert!((RING_WIDTH - 2.0).abs() < f32::EPSILON);
         assert!(ring.expand(RING_WIDTH).right() < PORTRAIT.x);
-        assert!(ring.expand(RING_WIDTH).top() > 0.0);
+        // The head hangs 8 px above the scroll viewport, so the ring crosses that
+        // edge and must be painted on the dialog's painter (clipped to its padding
+        // box) — otherwise its top 4 px are cut, which is what p2 does not show.
+        let dialog_top = close.top() - HEAD_LIFT - 1.0;
+        let content_top = close.top() + HEAD_LIFT;
+        assert!(
+            ring.expand(RING_WIDTH).top() < content_top,
+            "the ring crosses the scroll viewport's top edge"
+        );
+        assert!(
+            ring.expand(RING_WIDTH).top() > dialog_top + 1.0,
+            "the ring stays inside the dialog's border"
+        );
     }
 
     #[test]
@@ -1524,10 +1609,14 @@ mod tests {
             "the last switch row has no bottom padding"
         );
 
-        // The dialog is content sized, inside the 560 px cap.
+        // The dialog is content sized and, with Inter's line breaking, exactly the
+        // 480 px p2 measures (three two-line descriptions).
         let name = harness.get_by_label(APP_NAME).rect();
         let height = (name.bottom() + PORTRAIT_PAD + 1.0) - dialog_top;
-        assert!((400.0..=560.0).contains(&height), "dialog height {height}");
+        assert!(
+            (height - 480.0).abs() < 1.0,
+            "the dialog is 480 px tall at 400 × 640, as in p2: {height}"
+        );
 
         // At 360 × 480 the cap is 400 px, so the body scrolls internally.
         let short = dialog_harness(Vec2::new(360.0, 480.0), true, false);
