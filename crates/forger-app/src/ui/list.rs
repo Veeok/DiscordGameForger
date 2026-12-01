@@ -53,8 +53,6 @@ const LIST_PAD_BOTTOM: f32 = 8.0;
 const EDGE: f32 = 16.0;
 /// The scrollbar script hides the thumb 900 ms after scrolling stops.
 const SCROLL_IDLE: f32 = 0.9;
-/// `.skel`/`@keyframes pulse` duration.
-const PULSE: f64 = 1.2;
 
 /// Draws the search field and list. Returns the visible list-column bounds for
 /// positioning the selected-game island: the search field's left and right
@@ -486,11 +484,9 @@ fn draw_row(
         Pos2::new(row.left() + PAD, row.center().y - ART / 2.0),
         Vec2::splat(ART),
     );
-    let game = state.catalog.as_ref().and_then(|c| c.get(index));
-    if !game.is_some_and(|game| {
-        thumbnails::paint(ui, art, &game.id, game.icon_hash.as_deref())
-    }) {
-        super::widgets::tile(ui, art, &name, t);
+    match state.catalog.as_ref().and_then(|c| c.get(index)) {
+        Some(game) => super::art(ui, art, &game.id, game.icon_hash.as_deref(), &name, t),
+        None => super::widgets::tile(ui, art, &name, t),
     }
 
     // `grid-template-columns: 32px 1fr auto; gap: 12px`: the name column stops
@@ -565,14 +561,7 @@ fn skeleton(ui: &mut Ui, t: Tokens) {
             crate::state::LOADING_TEXT,
         )
     });
-    let animate = ui.style().animation_time > 0.0;
-    let time = ui.input(|i| i.time);
-    let pulse = if animate {
-        0.75 + 0.25 * (std::f64::consts::TAU * time / PULSE).cos() as f32
-    } else {
-        1.0
-    };
-    let fill = t.muted.gamma_multiply(pulse);
+    let fill = t.muted.gamma_multiply(super::motion::pulse(ui));
     let painter = ui.painter();
     for n in 0..SKELETONS {
         let top = rect.top() + n as f32 * ROW_H;
@@ -588,10 +577,6 @@ fn skeleton(ui: &mut Ui, t: Tokens) {
             Vec2::new((text_right - text_left) * 0.7, 12.0),
         );
         painter.rect_filled(bar, R_SM, fill);
-    }
-    if animate {
-        ui.ctx()
-            .request_repaint_after(std::time::Duration::from_millis(16));
     }
 }
 
