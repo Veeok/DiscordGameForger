@@ -1010,8 +1010,13 @@ mod tests {
                 .toggled(),
             Some(Toggled::True)
         );
-        h.get_by_role_and_label(Role::Button, "Activity").focus();
-        h.run_steps(2);
+        // The click hid the caption (`pointerdown` → `hideCaption`); it comes back
+        // once the pointer leaves and hovers the button again for 400 ms.
+        let button = h.get_by_role_and_label(Role::Button, "Activity").rect();
+        h.hover_at(egui::pos2(button.left() - 120.0, button.top() - 200.0));
+        h.run_steps(1);
+        h.hover_at(button.center());
+        h.run_steps(4);
         h.get_by_label("Hide activity");
     }
 
