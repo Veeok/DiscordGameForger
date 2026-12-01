@@ -146,7 +146,11 @@ fn wide_island_bounds(center: Rect) -> Rect {
     let width = 400.0_f32.min((center.width() - 48.0).max(0.0));
     Rect::from_min_max(
         egui::pos2(center.center().x - width / 2.0, center.top()),
-        egui::pos2(center.center().x + width / 2.0, center.bottom() - 16.0),
+        // `.player { bottom: var(--s3) }`; the island adds its own `--s2` inset.
+        egui::pos2(
+            center.center().x + width / 2.0,
+            center.bottom() - (tokens::S3 - tokens::S2),
+        ),
     )
 }
 
@@ -1175,8 +1179,8 @@ mod tests {
         );
         let bounds = wide_island_bounds(center);
         assert_eq!(bounds.width(), 400.0);
-        // The island insets itself by `--s2`, so the rect leaves 16 px.
-        assert_eq!(bounds.bottom(), center.bottom() - 16.0);
+        // The island insets itself by `--s2`, so the rect leaves 8 px: 24 in all.
+        assert_eq!(bounds.bottom(), center.bottom() - 8.0);
     }
 
     #[test]
