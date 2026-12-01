@@ -50,7 +50,28 @@ enum Phase {
 /// captured, then the new theme is painted under a growing hole.
 pub(super) fn theme(ctx: &egui::Context, dark_wanted: bool) -> bool {
     let now = now(ctx);
-    let mut state = load(ctx, dark_wanted);
+    // First frame (or a cleared context): start on the wanted theme, no circle.
+    let Some(mut state) = load(ctx) else {
+        store(
+            ctx,
+            &Reveal {
+                painted: dark_wanted,
+                phase: Phase::Idle,
+            },
+        );
+        return dark_wanted;
+    };
+
+    // Reduce motion (`html.less-motion`): no reveal, and no waiting for pixels
+    // either, so a flip in flight snaps to its end state and frees its snapshot.
+    if ctx.global_style().animation_time == 0.0
+        && (!matches!(state.phase, Phase::Idle) || state.painted != dark_wanted)
+    {
+        state.painted = dark_wanted;
+        state.phase = Phase::Idle;
+        store(ctx, &state);
+        return dark_wanted;
+    }
 
     match state.phase.clone() {
         Phase::Waiting { at, want, origin } => {
@@ -100,17 +121,7 @@ pub(super) fn theme(ctx: &egui::Context, dark_wanted: bool) -> bool {
     }
 
     if state.painted == dark_wanted {
-        store(ctx, &state);
         return state.painted;
-    }
-
-    // Reduce motion: the prototype drops straight into the new theme (`html.less-motion`).
-    if ctx.global_style().animation_time == 0.0 {
-        state.painted = dark_wanted;
-        // Dropping any running reveal also frees its snapshot texture.
-        state.phase = Phase::Idle;
-        store(ctx, &state);
-        return dark_wanted;
     }
 
     // Keep painting the old theme for one more frame and ask for its pixels.
@@ -129,7 +140,9 @@ pub(super) fn theme(ctx: &egui::Context, dark_wanted: bool) -> bool {
 /// Call once per frame, after every other layer.
 pub(super) fn paint_theme_reveal(ctx: &egui::Context) {
     let now = now(ctx);
-    let mut state = load(ctx, true);
+    let Some(mut state) = load(ctx) else {
+        return;
+    };
     let Phase::Hole { at, origin, old } = state.phase.clone() else {
         return;
     };
@@ -273,13 +286,9 @@ fn origin_id() -> Id {
     Id::new("native-theme-origin")
 }
 
-/// The stored state, or a fresh one that starts on `wanted` (no reveal on launch).
-fn load(ctx: &egui::Context, wanted: bool) -> Reveal {
+/// The stored state, `None` before the first frame (or after the memory is cleared).
+fn load(ctx: &egui::Context) -> Option<Reveal> {
     ctx.data(|data| data.get_temp::<Reveal>(reveal_id()))
-        .unwrap_or(Reveal {
-            painted: wanted,
-            phase: Phase::Idle,
-        })
 }
 
 fn store(ctx: &egui::Context, state: &Reveal) {
@@ -346,8 +355,7 @@ mod tests {
     }
 
     fn phase(ctx: &egui::Context) -> Option<Phase> {
-        ctx.data(|data| data.get_temp::<Reveal>(reveal_id()))
-            .map(|state| state.phase)
+        load(ctx).map(|state| state.phase)
     }
 
     /// The mesh the reveal painted this frame, if any.
@@ -518,6 +526,28 @@ mod tests {
     }
 
     #[test]
+    fn turning_reduce_motion_on_mid_reveal_snaps_to_the_end_state() {
+        let mut harness = probe(false, true);
+        harness.state_mut().wanted = true;
+        harness.step();
+        deliver_screenshot(&mut harness);
+        let texture = painted_mesh(&harness).expect("covered").texture_id;
+        harness
+            .ctx
+            .all_styles_mut(|style| style.animation_time = 0.0);
+        harness.step();
+        assert!(matches!(phase(&harness.ctx), Some(Phase::Idle)));
+        assert!(
+            painted_mesh(&harness).is_none(),
+            "the half-revealed frame is gone"
+        );
+        assert!(
+            harness.ctx.tex_manager().read().meta(texture).is_none(),
+            "and its texture is freed"
+        );
+    }
+
+    #[test]
     fn the_circle_starts_at_the_control_that_changed_the_theme() {
         let mut harness = probe(false, true);
         let clicked = Pos2::new(120.0, 300.0);
@@ -558,8 +588,6 @@ mod tests {
     #[test]
     fn a_fresh_context_starts_on_the_requested_theme() {
         let ctx = egui::Context::default();
-        assert!(load(&ctx, true).painted);
-        assert!(!load(&ctx, false).painted);
-        assert!(matches!(load(&ctx, false).phase, Phase::Idle));
+        assert!(load(&ctx).is_none(), "nothing is painted yet");
     }
 }
