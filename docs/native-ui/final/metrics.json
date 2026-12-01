@@ -1,0 +1,16 @@
+{
+  "window_visible_ms": 304,
+  "catalog_loaded_ms": 1798,
+  "idle_after_load cpu_ms_per_s": 3.1,
+  "idle_after_load working_set_mb": 108.5,
+  "idle_after_load private_mb": 106.0,
+  "idle_after_load threads": 17,
+  "idle_after_load handles": 531,
+  "one_spoof_running cpu_ms_per_s": 64.1,
+  "one_spoof_running working_set_mb": 115.1,
+  "one_spoof_running private_mb": 111.4,
+  "one_spoof_running threads": 17,
+  "one_spoof_running handles": 573,
+  "close_to_exit_ms": 125,
+  "exe_bytes": 10062848
+}
