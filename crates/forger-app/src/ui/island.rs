@@ -10,7 +10,7 @@ use super::widgets::{self, Icon};
 use crate::app::STUB_BYTES;
 use crate::state::AppState;
 
-const ISLAND_HEIGHT: f32 = 66.0;
+const ISLAND_HEIGHT: f32 = 64.0;
 const GOAL_MENU_WIDTH: f32 = 176.0;
 const GOAL_PRESETS: [u16; 5] = [5, 10, 15, 30, 60];
 
@@ -385,6 +385,7 @@ fn show_now(ui: &mut egui::Ui, width: f32, name: &str, status: &StatusPresentati
         Layout::top_down(Align::Min),
         |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
+            ui.spacing_mut().interact_size.y = 0.0;
             ui.set_width(width);
             ui.add(
                 Label::new(
@@ -896,6 +897,29 @@ mod tests {
         assert!(
             (stop.right() - (island.right() - 8.0)).abs() < 0.5,
             "stop {stop:?}, island {island:?}, search {search:?}"
+        );
+    }
+
+    #[test]
+    fn island_text_stack_is_tight_and_height_is_64() {
+        let mut harness = test_support::harness_for(selected_state(), egui::vec2(400.0, 640.0));
+        harness.run_steps(3);
+        let island = harness.get_by_label("Player").rect();
+        let state = harness.get_by_label("Ready to play").rect();
+        let name = harness
+            .query_all_by_label("AdVenture Communist")
+            .find(|node| island.contains(node.rect().center()))
+            .expect("selected game name inside the island")
+            .rect();
+
+        assert!(
+            (name.bottom() - state.top()).abs() <= 1.0,
+            "name {name:?} and state {state:?} must be contiguous"
+        );
+        assert!(
+            (island.height() - 64.0).abs() <= 1.0,
+            "island is {:?}",
+            island.size()
         );
     }
 
