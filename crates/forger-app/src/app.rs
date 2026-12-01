@@ -268,23 +268,32 @@ fn handle_keys(ctx: &egui::Context, state: &mut AppState) -> Keys {
         return keys;
     }
 
-    if ctx.input_mut(|input| {
-        input.consume_key(egui::Modifiers::COMMAND, egui::Key::F)
-            || input.consume_key(egui::Modifiers::CTRL, egui::Key::K)
-    }) {
+    // `(e.key === '/' || ctrl+k) && !typing && loaded`: the shortcuts wait for the list.
+    let loaded = !state.loading && state.catalog.is_some();
+    if loaded
+        && ctx.input_mut(|input| {
+            input.consume_key(egui::Modifiers::COMMAND, egui::Key::F)
+                || input.consume_key(egui::Modifiers::CTRL, egui::Key::K)
+        })
+    {
         keys.focus_search = true;
     }
-    if !ctx.egui_wants_keyboard_input() && consume_unmodified(ctx, egui::Key::Slash) {
+    if loaded && !ctx.egui_wants_keyboard_input() && consume_unmodified(ctx, egui::Key::Slash) {
         keys.focus_search = true;
     }
 
-    // Esc clears a non-empty search; an empty one does nothing.
+    // Esc clears a non-empty search and keeps the caret in the box
+    // (`if (e.key === 'Escape' && typing) { q.value = ''; renderList(); }`).
     if !state.query.is_empty()
         && ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
     {
         state.clear_query();
-        // Leave the search box so Up/Down/Delete act on the lists again.
-        ctx.memory_mut(|memory| memory.surrender_focus(Id::new(SEARCH_ID)));
+        // egui drops focus on any Escape before the frame runs; give it back when
+        // the box was the one being typed in.
+        let search = Id::new(SEARCH_ID);
+        if ctx.memory(|memory| memory.had_focus_last_frame(search)) {
+            ctx.memory_mut(|memory| memory.request_focus(search));
+        }
     }
 
     let focused = ctx.memory(|memory| memory.focused());

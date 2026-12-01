@@ -13,8 +13,8 @@ mod titlebar;
 // The foundation publishes the whole token table; the component tasks consume it.
 #[allow(dead_code)]
 pub mod tokens;
-mod widgets;
 mod wide;
+mod widgets;
 
 use crate::{app::LogView, prefs::Appearance, state::AppState};
 use eframe::egui::{self, Frame, Id};
@@ -148,12 +148,28 @@ fn game_art(ui: &egui::Ui, state: &AppState, rect: egui::Rect, id: &str, name: &
 /// Game art: the cached Discord icon, the pulsing `.art-slot` skeleton while it
 /// loads, or the letter tile when there is none (prototype `artHTML`, L759–768).
 fn art(ui: &egui::Ui, rect: egui::Rect, id: &str, hash: Option<&str>, name: &str, t: Tokens) {
+    art_in(ui, rect, id, hash, name, t, t.muted);
+}
+
+/// [`art`] with the slot's resting colour: `--muted`, or `--selected` on a hovered
+/// row, whose `--hover` fill would otherwise hide a muted slot in light.
+fn art_in(
+    ui: &egui::Ui,
+    rect: egui::Rect,
+    id: &str,
+    hash: Option<&str>,
+    name: &str,
+    t: Tokens,
+    slot: egui::Color32,
+) {
     match thumbnails::paint(ui, rect, id, hash) {
         thumbnails::Art::Painted => {}
-        thumbnails::Art::Loading => {
-            let fill = t.muted.gamma_multiply(motion::pulse(ui));
+        // An off-screen slot is not painted, so its pulse never keeps the app awake.
+        thumbnails::Art::Loading if ui.is_rect_visible(rect) => {
+            let fill = slot.gamma_multiply(motion::pulse(ui));
             ui.painter().rect_filled(rect, tokens::R_SM, fill);
         }
+        thumbnails::Art::Loading => {}
         thumbnails::Art::Missing => widgets::tile(ui, rect, name, t),
     }
 }

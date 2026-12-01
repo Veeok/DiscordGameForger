@@ -314,7 +314,7 @@ fn library_pane(
             .id_salt("wide-library")
             .layout(Layout::top_down(Align::Min)),
     );
-    list::show_with_field_width(&mut child, state, t, scroll_to, field_rect.width());
+    list::show_with_field_width(&mut child, state, t, scroll_to, field_rect.width(), true);
     if pane_button(ui, toggle_rect, "Collapse games", "‹", t).clicked() {
         panels.open(Panel::Library, false);
     }

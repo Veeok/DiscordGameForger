@@ -32,6 +32,17 @@ struct Entry {
     hash: String,
     texture: Option<TextureHandle>,
     used: u64,
+    /// When it arrived (`ctx` time), for the 180 ms fade-in.
+    loaded_at: f64,
+}
+
+/// `.art.fade { animation: fadein .18s ease-out }`: 0–1 opacity `elapsed` seconds
+/// after a slot swaps for its content; instant when motion is reduced.
+pub(crate) fn fade_in(elapsed: f64, animate: bool) -> f32 {
+    if !animate {
+        return 1.0;
+    }
+    super::tokens::ease_out((elapsed / 0.18).clamp(0.0, 1.0) as f32)
 }
 struct Cache {
     tx: SyncSender<Job>,
@@ -144,6 +155,7 @@ pub fn begin_frame(ctx: &egui::Context) {
                 hash: loaded.hash,
                 texture,
                 used,
+                loaded_at: ctx.input(|i| i.time),
             },
         );
     }
@@ -186,8 +198,17 @@ pub fn paint(ui: &egui::Ui, rect: egui::Rect, id: &str, hash: Option<&str>) -> A
     if let Some(entry) = cache.entries.get_mut(id).filter(|entry| entry.hash == hash) {
         entry.used = used;
         if let Some(texture) = &entry.texture {
+            // The icon fades in once, when its slot swaps for it.
+            let k = fade_in(
+                ui.input(|i| i.time) - entry.loaded_at,
+                ui.style().animation_time > 0.0,
+            );
+            if k < 1.0 {
+                ui.ctx().request_repaint();
+            }
             egui::Image::new((texture.id(), rect.size()))
                 .corner_radius(4)
+                .tint(egui::Color32::WHITE.gamma_multiply(k))
                 .paint_at(ui, rect);
             return Art::Painted;
         }
@@ -390,7 +411,11 @@ mod tests {
         assert_eq!(frame("1", Some("abc")), Art::Loading, "queued");
         // `probe.onerror`: the slot becomes the letter tile.
         results
-            .send(Loaded { id: "1".into(), hash: "abc".into(), image: None })
+            .send(Loaded {
+                id: "1".into(),
+                hash: "abc".into(),
+                image: None,
+            })
             .unwrap();
         assert_eq!(frame("1", Some("abc")), Art::Missing);
         // `probe.onload`: the icon.
@@ -402,6 +427,16 @@ mod tests {
             })
             .unwrap();
         assert_eq!(frame("2", Some("abc")), Art::Painted);
+    }
+
+    #[test]
+    fn icon_fades_in_180ms() {
+        // `.art.fade { animation: fadein .18s ease-out }` when the slot swaps.
+        assert_eq!(fade_in(0.0, true), 0.0);
+        let half = fade_in(0.09, true);
+        assert!(half > 0.0 && half < 1.0, "{half}");
+        assert_eq!(fade_in(0.18, true), 1.0);
+        assert_eq!(fade_in(0.0, false), 1.0, "reduce motion shows it at once");
     }
 
     #[test]
