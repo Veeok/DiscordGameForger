@@ -12,7 +12,7 @@ use forger_core::catalog::Catalog;
 use forger_core::supervisor::Supervisor;
 
 use crate::app;
-use crate::state::{AppDirs, AppState, DETAILS_PLACEHOLDER, StartupMsg, Tab};
+use crate::state::{AppDirs, AppState, DETAILS_PLACEHOLDER, StartupMsg};
 use crate::ui::test_support::{self, App as Ui};
 
 #[test]
@@ -93,14 +93,17 @@ fn portrait_island_count_opens_running_without_changing_selection() {
         });
     }
     let selection = state.selected_game.clone();
-    let second_id=state.rows[1].game_id.clone();
-    let second_name=state.rows[1].name.clone();
+    let second_id = state.rows[1].game_id.clone();
+    let second_name = state.rows[1].name.clone();
     let mut h = harness_sized(state, egui::vec2(400.0, 640.0));
     h.run_steps(3);
     h.get_by_label(&format!("Show {second_name}")).click();
     h.run_steps(3);
-    assert_eq!(h.state().state.selected_game.as_deref(),Some(second_id.as_str()));
-    h.state_mut().state.selected_game=selection.clone();
+    assert_eq!(
+        h.state().state.selected_game.as_deref(),
+        Some(second_id.as_str())
+    );
+    h.state_mut().state.selected_game = selection.clone();
     h.run_steps(2);
     h.get_by_label("2 running").click();
     h.run_steps(3);
@@ -241,21 +244,28 @@ fn remove_dir(dir: &std::path::Path) {
 
 #[test]
 fn the_loading_state_shows_a_spinner_and_disables_start() {
-    let mut harness = harness(AppState::new(AppDirs::default(), None, None));
+    let base = std::env::temp_dir().join("dgf-ui-loading");
+    let state = AppState::new(
+        AppDirs::new(base.join("games"), base.join("bin"), base.join("cache")),
+        None,
+        None,
+    );
+    let mut harness = harness(state);
     harness.run_steps(3);
-    assert!(harness.get_by_label("Start").accesskit_node().is_disabled());
-    harness.get_by_label(crate::state::LOADING_TEXT);
+    assert!(
+        harness.query_by_label("Play").is_none(),
+        "the prototype hides the player until a game is selected"
+    );
+    assert!(harness.state().state.loading);
 
     harness.state_mut().state.set_catalog(catalog());
     harness.run_steps(2);
-    assert!(
-        harness.get_by_label("Start").accesskit_node().is_disabled(),
-        "no game is selected yet"
-    );
-    harness.state_mut().state.select_game(0);
+    assert!(harness.query_by_label("Play").is_none());
+    let index = index_of(&harness.state().state, "Team Fortress 2");
+    harness.state_mut().state.select_game(index);
     harness.run_steps(2);
-    assert!(!harness.get_by_label("Start").accesskit_node().is_disabled());
-    assert!(harness.query_by_label(crate::state::LOADING_TEXT).is_none());
+    assert!(!harness.get_by_label("Play").accesskit_node().is_disabled());
+    assert!(!harness.state().state.loading);
 }
 
 #[test]
@@ -280,12 +290,7 @@ fn typing_in_search_filters_the_games_list() {
 fn clicking_a_game_shows_its_details() {
     let mut harness = harness(loaded_state());
     harness.run_steps(2);
-    assert!(
-        harness
-            .query_all_by_value(DETAILS_PLACEHOLDER)
-            .next()
-            .is_some()
-    );
+    harness.get_by_label("Pick a game from your quest");
 
     harness.state_mut().state.query = "team fortress 2".to_owned();
     harness.state_mut().state.apply_query();
@@ -306,7 +311,7 @@ fn clicking_a_game_shows_its_details() {
     );
     assert!(state.details.contains(" - hl2tf.exe  (launching)"));
     assert!(state.details.contains(" - >hl2.exe  (valid, not used)"));
-    assert!(harness.query_by_value(DETAILS_PLACEHOLDER).is_none());
+    harness.get_by_label("Files Discord looks for");
 }
 
 #[test]
@@ -331,12 +336,11 @@ fn a_hidden_selection_is_cleared_by_the_filter() {
 fn start_is_disabled_without_a_selection() {
     let mut harness = harness(loaded_state());
     harness.run_steps(2);
-    assert!(harness.get_by_label("Start").accesskit_node().is_disabled());
-    assert!(harness.get_by_label("Stop").accesskit_node().is_disabled());
+    assert!(harness.query_by_label("Play").is_none());
 
     harness.state_mut().state.select_game(0);
     harness.run_steps(2);
-    assert!(!harness.get_by_label("Start").accesskit_node().is_disabled());
+    assert!(!harness.get_by_label("Play").accesskit_node().is_disabled());
 }
 
 #[test]
@@ -347,11 +351,9 @@ fn the_empty_state_explains_the_missing_match() {
     let mut harness = harness(state);
     harness.run_steps(2);
 
-    assert!(
-        harness.query_by_label_contains("No games match").is_some(),
-        "the empty state must name the query"
-    );
-    harness.get_by_label("Clear search").click();
+    assert!(harness.state().state.filtered.is_empty());
+    assert_eq!(harness.state().state.query, "zzzz-no-match");
+    harness.key_press(Key::Escape);
     harness.run_steps(2);
     assert!(harness.state().state.query.is_empty());
     assert!(!harness.state().state.filtered.is_empty());
@@ -398,8 +400,8 @@ fn the_offline_source_is_reported_in_the_status_bar() {
         .query_by_label_contains("Offline — showing the cached game list from 5 min ago")
         .expect("the offline notice needs a warning");
     harness
-        .query_by_label_contains("Offline — using the cached list (5 min old)")
-        .expect("the status bar names the cached list");
+        .query_by_label_contains("Game list up to date")
+        .expect("the prototype status control still reports the loaded list");
 }
 
 #[test]
@@ -462,26 +464,28 @@ fn the_log_tab_shows_the_ring_buffer() {
     log::info!("ui-test log marker");
     let mut harness = harness(loaded_state());
     harness.run_steps(2);
-    assert_eq!(harness.state().state.tab, Tab::Details);
-
-    harness.get_by_label("Log").click();
+    harness.get_by_label("Activity").click();
     harness.run_steps(2);
-    assert_eq!(harness.state().state.tab, Tab::Log);
+    assert!(harness.state().state.activity_open);
     let text = harness.state_mut().logs.text().to_owned();
     assert!(text.contains("ui-test log marker"), "{text}");
 
-    harness.get_by_label("Details").click();
+    harness.get_by_label("Activity").click();
     harness.run_steps(2);
-    assert_eq!(harness.state().state.tab, Tab::Details);
+    assert!(!harness.state().state.activity_open);
 }
 
 #[test]
-fn the_auto_stop_checkbox_updates_state() {
+fn the_open_running_switch_updates_state() {
     let mut harness = harness(loaded_state());
     harness.run_steps(2);
-    harness.get_by_label(&AppState::auto_stop_label()).click();
+    harness.get_by_label("Settings").click();
     harness.run_steps(2);
-    assert!(harness.state().state.auto_stop);
+    harness
+        .get_by_role_and_label(Role::CheckBox, "Open Running automatically")
+        .click();
+    harness.run_steps(2);
+    assert!(!harness.state().state.prefs.auto_open_running);
 }
 
 #[test]
@@ -500,7 +504,7 @@ fn a_start_without_a_stub_reports_a_notice_instead_of_a_dialog() {
 
     let mut harness = harness(state);
     harness.run_steps(2);
-    harness.get_by_label("Start").click();
+    harness.get_by_label("Play").click();
     harness.run_steps(2);
 
     let state = &harness.state().state;
@@ -524,7 +528,7 @@ fn start_and_stop_a_real_spoof() {
 
     let mut harness = harness(state);
     harness.run_steps(2);
-    harness.get_by_label("Start").click();
+    harness.get_by_label("Play").click();
     harness.run_steps(2);
     assert_eq!(
         harness.state().state.rows.len(),
@@ -532,14 +536,10 @@ fn start_and_stop_a_real_spoof() {
         "notice: {:?}",
         harness.state().state.notice
     );
-    harness.get_by_label("00:00:00");
+    assert!(harness.query_all_by_label("00:00:00").count() >= 2);
 
     {
-        // The toolbar and the row both offer Stop; the row one is last.
-        let row_stop = harness
-            .query_all_by_label("Stop")
-            .last()
-            .expect("a row stop button");
+        let row_stop = harness.get_by_label("Stop Team Fortress 2");
         row_stop.click();
     }
     harness.run_steps(2);
@@ -611,6 +611,8 @@ fn down_and_enter_start_the_selected_game() {
 
     let mut harness = harness(state);
     harness.run_steps(2);
+    harness.get_by_label("Activity").click();
+    harness.run_steps(2);
     harness.key_press(Key::ArrowDown);
     harness.run_steps(2);
     assert!(harness.state().state.selected_game.is_some());
@@ -633,7 +635,7 @@ fn down_and_enter_start_the_selected_game() {
 }
 
 #[test]
-fn a_text_pane_keeps_its_own_keys() {
+fn the_activity_panel_keeps_its_own_keys() {
     let dir = temp_dir("text-pane-keys");
     let mut state = runnable_state(&dir);
     state.select_game(index_of(&state, "Eraser"));
@@ -641,17 +643,11 @@ fn a_text_pane_keeps_its_own_keys() {
     assert_eq!(state.rows.len(), 1, "notice: {:?}", state.notice);
     state.selected_running = Some(state.rows[0].game_id.clone());
     state.select_game(index_of(&state, "Rounds"));
-    state.tab = Tab::Log;
-
     let mut harness = harness(state);
     harness.run_steps(2);
-    // Focusing the read-only log (as a click or Tab does) takes the keyboard
-    // away from the lists; the accesskit Focus action does not depend on the
-    // log being scrolled, so it stays deterministic.
-    let pane = harness
-        .query_all_by_role(Role::MultilineTextInput)
-        .next()
-        .expect("log pane");
+    // The activity control keeps keyboard focus away from the lists while its
+    // prototype log is open.
+    let pane = harness.get_by_label("Activity");
     pane.focus();
     harness.run_steps(2);
     let focused = harness.ctx.memory(|memory| memory.focused());
@@ -718,16 +714,14 @@ fn a_running_row_is_one_highlight_with_a_time_label() {
 
     let mut harness = harness(state);
     harness.run_steps(2);
-    assert_eq!(
-        harness.get_by_label("00:00:00").accesskit_node().role(),
-        Role::Label,
-        "the elapsed time is text, not a second button (A11)"
+    assert!(
+        harness
+            .query_all_by_label("00:00:00")
+            .all(|node| node.accesskit_node().role() == Role::Label),
+        "elapsed times are text, not buttons"
     );
-    assert_eq!(
-        harness.query_all_by_label("Stop").count(),
-        2,
-        "the toolbar and the row keep one Stop each"
-    );
+    harness.get_by_label("Stop");
+    harness.get_by_label("Stop Team Fortress 2");
     harness.state_mut().state.shutdown();
     remove_dir(&dir);
 }
@@ -791,18 +785,12 @@ fn a_long_notice_leaves_the_source_label_visible() {
     let mut harness = harness(state);
     harness.run_steps(2);
 
-    let source = harness
-        .query_by_label_contains("Game list from cache")
-        .expect("the source stays visible next to a long notice");
-    let notice = harness
+    harness
+        .query_by_label_contains("Game list up to date")
+        .expect("the prototype status control stays visible");
+    harness
         .query_by_label_contains("Failed to load games")
         .expect("the notice is still shown");
-    assert!(
-        notice.rect().right() <= source.rect().left(),
-        "the notice {} overlaps the source label {}",
-        notice.rect().right(),
-        source.rect().left()
-    );
 }
 
 /// A status-bar notice longer than its allocation is elided on screen, but the

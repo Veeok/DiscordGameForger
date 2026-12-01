@@ -8,18 +8,14 @@ use std::sync::Arc;
 
 use eframe::egui::epaint::text::{FontInsert, FontPriority, InsertFontFamily};
 use eframe::egui::{
-    self, Button, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Margin,
-    Response, RichText, Stroke, TextStyle, Ui,
+    self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Stroke, TextStyle,
 };
-
-use crate::state::Level;
 
 pub const BACKGROUND: Color32 = Color32::from_rgb(0x0A, 0x0E, 0x17);
 pub const PANEL: Color32 = Color32::from_rgb(0x11, 0x18, 0x27);
 pub const INPUT: Color32 = Color32::from_rgb(0x18, 0x20, 0x32);
 /// Outline of every input, checkbox and panel. At least 3:1 against [`PANEL`],
-/// [`BACKGROUND`], [`INPUT`] and [`DISABLED_FILL`] (A12); the previous value was
-/// 1.2:1.
+/// [`BACKGROUND`] and [`INPUT`] (A12); the previous value was 1.2:1.
 pub const BORDER: Color32 = Color32::from_rgb(0x6B, 0x72, 0x80);
 /// Alternating row fill for striped grids; close enough to [`PANEL`] to read as
 /// one surface, far enough to separate two rows.
@@ -27,21 +23,9 @@ pub const STRIPE: Color32 = Color32::from_rgb(0x16, 0x1E, 0x2E);
 pub const TEXT: Color32 = Color32::from_rgb(0xE2, 0xE8, 0xF0);
 pub const MUTED: Color32 = Color32::from_rgb(0x94, 0xA3, 0xB8);
 pub const ACCENT: Color32 = Color32::from_rgb(0x38, 0xBD, 0xF8);
-/// Primary button fill; white text is 5.93:1 (C07).
-pub const PRIMARY: Color32 = Color32::from_rgb(0x03, 0x69, 0xA1);
-/// Danger button fill; white text is 6.0:1 (C07).
-pub const DANGER: Color32 = Color32::from_rgb(0xBE, 0x12, 0x3C);
 pub const SELECTION: Color32 = Color32::from_rgb(0x03, 0x69, 0xA1);
-/// Outline of a control on the selected-row fill, where [`BORDER`] is only
-/// 1.23:1 and disappears (C3).
-pub const SELECTION_BORDER: Color32 = TEXT;
 pub const WARNING: Color32 = Color32::from_rgb(0xFB, 0xBF, 0x24);
 pub const NOTICE_ERROR: Color32 = Color32::from_rgb(0xF8, 0x71, 0x71);
-pub const SUCCESS: Color32 = Color32::from_rgb(0x4A, 0xDE, 0x80);
-/// Fill and text of a filled button that cannot be pressed (C38).
-pub const DISABLED_FILL: Color32 = Color32::from_rgb(0x1E, 0x29, 0x3B);
-/// 5.7:1 on [`DISABLED_FILL`]; egui must not fade it a second time (A13).
-pub const DISABLED_TEXT: Color32 = MUTED;
 
 /// Font family of the accent headers ("Segoe UI Semibold" in the original).
 pub const SEMIBOLD: &str = "semibold";
@@ -68,30 +52,10 @@ const INTER_FACES: [(&str, &[u8]); 4] = [
     ("inter-700", INTER_BOLD),
 ];
 
-#[allow(dead_code)] // The title bar now takes its 13px/700 face from `ui::tokens::font`.
-pub fn title_font(ctx: &egui::Context) -> FontId {
-    let family = FontFamily::Name(BOLD.into());
-    if ctx.fonts(|fonts| fonts.definitions().families.contains_key(&family)) {
-        FontId::new(13.0, family)
-    } else {
-        FontId::proportional(13.0)
-    }
-}
-
 const RADIUS: u8 = 4;
 const BODY_SIZE: f32 = 13.0;
 const MONO_SIZE: f32 = 12.0;
 const SMALL_SIZE: f32 = 11.0;
-const BUTTON_SIZE: egui::Vec2 = egui::Vec2::new(76.0, 24.0);
-
-/// Colour of a status-bar notice for its level.
-pub fn level_color(level: Level) -> Color32 {
-    match level {
-        Level::Info => TEXT,
-        Level::Warn => WARNING,
-        Level::Error => NOTICE_ERROR,
-    }
-}
 
 /// A header font; falls back to the default family until [`apply`] has run
 /// (egui panics on a family that has no fonts).
@@ -102,58 +66,6 @@ pub fn semibold(ctx: &egui::Context) -> FontId {
     } else {
         FontId::proportional(BODY_SIZE)
     }
-}
-
-pub fn header(text: impl Into<String>, ctx: &egui::Context) -> RichText {
-    RichText::new(text).font(semibold(ctx)).color(ACCENT)
-}
-
-pub fn muted(text: impl Into<String>) -> RichText {
-    RichText::new(text).color(MUTED)
-}
-
-/// Frame shared by every inner panel: a bordered card on the window background.
-pub fn panel_frame() -> egui::Frame {
-    egui::Frame::new()
-        .fill(PANEL)
-        .stroke(Stroke::new(1.0, BORDER))
-        .corner_radius(RADIUS)
-        .inner_margin(Margin::same(8))
-}
-
-/// A filled button that keeps a visible disabled state and a hover highlight.
-/// `reason` is the tooltip: why it is disabled, or what pressing it does (A9).
-pub fn filled_button(
-    ui: &mut Ui,
-    text: &str,
-    fill: Color32,
-    enabled: bool,
-    reason: &str,
-) -> Response {
-    let (fill, text_color, stroke) = if enabled {
-        (fill, Color32::WHITE, Stroke::new(1.0, fill))
-    } else {
-        (DISABLED_FILL, DISABLED_TEXT, Stroke::new(1.0, BORDER))
-    };
-    let button = Button::new(RichText::new(text).color(text_color))
-        .fill(fill)
-        .stroke(stroke)
-        .corner_radius(RADIUS)
-        .min_size(BUTTON_SIZE);
-    let response = ui.add_enabled(enabled, button);
-    let response = if enabled {
-        response.on_hover_text(reason)
-    } else {
-        response.on_disabled_hover_text(reason)
-    };
-    if enabled && response.hovered() {
-        ui.painter().rect_filled(
-            response.rect,
-            CornerRadius::same(RADIUS),
-            Color32::from_white_alpha(18),
-        );
-    }
-    response
 }
 
 pub fn apply(ctx: &egui::Context) {
@@ -425,34 +337,10 @@ mod tests {
 
     #[test]
     fn outlines_are_at_least_three_to_one_against_their_backgrounds() {
-        for background in [PANEL, BACKGROUND, INPUT, DISABLED_FILL] {
+        for background in [PANEL, BACKGROUND, INPUT] {
             let ratio = contrast_ratio(BORDER, background);
             assert!(ratio >= 3.0, "outline on {background:?} is {ratio:.2}:1");
         }
-    }
-
-    /// The per-row Stop button keeps its transparent fill, so its stroke is the
-    /// only boundary; it must hold 3:1 against every row fill it sits on,
-    /// including the selected row's [`SELECTION`] (C3).
-    #[test]
-    fn the_row_stop_outline_is_at_least_three_to_one_against_its_row_fill() {
-        for (stroke, background) in [
-            (BORDER, PANEL),
-            (BORDER, STRIPE),
-            (SELECTION_BORDER, SELECTION),
-        ] {
-            let ratio = contrast_ratio(stroke, background);
-            assert!(
-                ratio >= 3.0,
-                "Stop outline on {background:?} is {ratio:.2}:1"
-            );
-        }
-    }
-
-    #[test]
-    fn disabled_labels_stay_above_three_to_one() {
-        let ratio = contrast_ratio(DISABLED_TEXT, DISABLED_FILL);
-        assert!(ratio >= 3.0, "disabled label is {ratio:.2}:1");
     }
 
     #[test]

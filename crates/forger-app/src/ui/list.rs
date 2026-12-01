@@ -288,7 +288,7 @@ fn count_label(state: &AppState) -> String {
     }
 }
 
-/// `10469` → `10,469` (the same grouping as `AppState::count_text`).
+/// `10469` → `10,469`.
 fn group_digits(value: usize) -> String {
     let digits = value.to_string();
     let mut out = String::with_capacity(digits.len() + digits.len() / 3);
@@ -793,6 +793,32 @@ fn retry_button(ctx: &egui::Context, t: Tokens) -> egui::Button<'static> {
         .stroke(Stroke::new(1.0, t.border))
         .corner_radius(R)
         .min_size(Vec2::new(80.0, 32.0))
+}
+
+/// The wide layout shares the search row with the pane's `‹` toggle: `.search`
+/// is a grid of `minmax(0, 1fr) auto`, so the field takes `field_width` and the
+/// list below keeps the full pane width. Appended for `wide.rs` (task G).
+pub(crate) fn show_with_field_width(
+    ui: &mut Ui,
+    state: &mut AppState,
+    t: Tokens,
+    scroll_to: Option<usize>,
+    field_width: f32,
+) {
+    ui.spacing_mut().item_spacing = Vec2::ZERO;
+    let (row, _) = ui.allocate_exact_size(Vec2::new(field_width, FIELD_H), Sense::hover());
+    let mut field_ui = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(row)
+            .layout(egui::Layout::top_down(Align::Min)),
+    );
+    search_field(&mut field_ui, state, t);
+    // `.search { padding: 16px 16px 8px }`
+    ui.add_space(8.0);
+    list_meta(ui, state, t);
+    // `.list-meta { padding: 0 12px 8px 16px }`
+    ui.add_space(8.0);
+    games_list(ui, state, t, scroll_to);
 }
 
 #[cfg(test)]

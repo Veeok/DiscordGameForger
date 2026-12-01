@@ -14,6 +14,7 @@ mod titlebar;
 #[allow(dead_code)]
 pub mod tokens;
 mod widgets;
+mod wide;
 
 use crate::{app::LogView, prefs::Appearance, state::AppState};
 use eframe::egui::{self, Frame, Id};
@@ -57,26 +58,32 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState, logs: &mut LogView, scroll_
     if state.activity_open {
         statusbar::activity(ui, logs, t);
     }
-    if state.has_running() {
-        drawer::rail(ui, state, t);
+    let wide = wide::is_wide(ui.available_width());
+    if wide {
+        wide::show(ui, state, logs, scroll_to, t);
+    } else {
+        if state.has_running() {
+            drawer::rail(ui, state, t);
+        }
+        egui::CentralPanel::default()
+            // The list runs down to the status bar, under the island (`.list` has no
+            // bottom inset; the island sits `bottom: var(--s2)` above the pane edge).
+            .frame(Frame::new().fill(t.bg).inner_margin(egui::Margin {
+                left: 16,
+                right: 16,
+                top: 16,
+                bottom: 0,
+            }))
+            .show(ui, |ui| {
+                // Called without a selection too, so the island can play its exit; the
+                // fading ghost keeps the rectangle it last had.
+                let rect = list::show(ui, state, t, scroll_to).unwrap_or(egui::Rect::ZERO);
+                island::show(ui, state, rect, t);
+            });
     }
-    egui::CentralPanel::default()
-        // The list runs down to the status bar, under the island (`.list` has no
-        // bottom inset; the island sits `bottom: var(--s2)` above the pane edge).
-        .frame(Frame::new().fill(t.bg).inner_margin(egui::Margin {
-            left: 16,
-            right: 16,
-            top: 16,
-            bottom: 0,
-        }))
-        .show(ui, |ui| {
-            // Called without a selection too, so the island can play its exit; the
-            // fading ghost keeps the rectangle it last had.
-            let rect = list::show(ui, state, t, scroll_to).unwrap_or(egui::Rect::ZERO);
-            island::show(ui, state, rect, t);
-        });
     statusbar::toast(ui.ctx(), state, t);
-    if state.running_open {
+    // The wide layout has its own Running pane; the drawer is portrait only.
+    if state.running_open && !wide {
         drawer::show(ui.ctx(), state, t);
     }
     if state.settings_open {

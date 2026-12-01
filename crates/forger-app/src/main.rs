@@ -144,12 +144,13 @@ fn run(mut state: AppState, logs: LogHandle) -> eframe::Result {
     if let Some(root) = state.cache_dir().parent() {
         state.prefs = crate::prefs::Prefs::load(&root.join("preferences.json"));
     }
+    // The app draws its own title bar in both layouts, so the window is always
+    // borderless (`.titlebar` is the window's first row).
     let mut viewport = egui::ViewportBuilder::default()
         .with_title(PRODUCT_NAME)
         .with_inner_size(state.prefs.window_size)
         .with_min_inner_size(app::MIN_WINDOW_SIZE)
         .with_resizable(true)
-        .with_decorations(state.prefs.window_size[0] >= 880.0)
         .with_maximize_button(true);
     match eframe::icon_data::from_png_bytes(ICON_PNG) {
         Ok(icon) => viewport = viewport.with_icon(icon),
