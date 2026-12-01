@@ -303,6 +303,19 @@ fn group_digits(value: usize) -> String {
 
 // ---------- Rows ----------
 
+/// What the list showed last frame. A change means the rows moved under the
+/// user (a new query, or Esc back to the full catalog), so the selection has to
+/// be brought back into view — the same moment the prototype reads
+/// `list.scrollTop`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Shown {
+    len: usize,
+    first: Option<usize>,
+    selected: Option<usize>,
+}
+
+const SHOWN_KEY: &str = "native-list-shown";
+
 fn games_list(ui: &mut Ui, state: &mut AppState, t: Tokens, scroll_to: Option<usize>) {
     if state.loading {
         skeleton(ui, t);
@@ -319,7 +332,8 @@ fn games_list(ui: &mut Ui, state: &mut AppState, t: Tokens, scroll_to: Option<us
         Pos2::new(area.left() + PAD, area.top()),
         Pos2::new(area.right() - PAD, area.bottom()),
     );
-    let clearance = if state.selected_game.is_some() {
+    let island = state.selected_game.is_some();
+    let clearance = if island {
         ISLAND_CLEARANCE
     } else {
         LIST_PAD_BOTTOM
@@ -331,6 +345,42 @@ fn games_list(ui: &mut Ui, state: &mut AppState, t: Tokens, scroll_to: Option<us
     let dt = ui.input(|i| i.stable_dt).clamp(0.0, 0.1);
     bar.step(dt, animate);
 
+    // `select(g, scroll)` in the prototype scrolls the least amount that shows
+    // the row. With the island floating over the bottom of the list, its
+    // `padding-bottom` band is not visible either, so a row there has to be
+    // lifted above it.
+    let selected_row = state
+        .filtered
+        .iter()
+        .position(|&index| state.game_id(index) == state.selected_game.as_deref());
+    let shown = Shown {
+        len: state.filtered.len(),
+        first: state.filtered.first().copied(),
+        selected: selected_row,
+    };
+    let shown_key = Id::new(SHOWN_KEY);
+    let list_changed = ui.ctx().data(|d| d.get_temp::<Shown>(shown_key)) != Some(shown);
+    ui.ctx().data_mut(|d| d.insert_temp(shown_key, shown));
+    let follow = scroll_to.or(if list_changed { selected_row } else { None });
+    let visible_h =
+        (list.height() - if island { ISLAND_CLEARANCE } else { 0.0 }).max(ROW_H);
+    let forced = follow.and_then(|position| {
+        let top = position as f32 * ROW_H;
+        let bottom = top + ROW_H;
+        let offset = bar.offset;
+        let target = if top < offset {
+            top
+        } else if bottom > offset + visible_h {
+            bottom - visible_h
+        } else {
+            // Already fully in view: leave the scroll position alone.
+            return None;
+        };
+        let max = (content_h - list.height()).max(0.0);
+        let target = target.clamp(0.0, max);
+        ((target - offset).abs() > 0.5).then_some(target)
+    });
+
     let mut child = ui.new_child(
         egui::UiBuilder::new()
             .max_rect(list)
@@ -339,41 +389,35 @@ fn games_list(ui: &mut Ui, state: &mut AppState, t: Tokens, scroll_to: Option<us
     child.spacing_mut().item_spacing = Vec2::ZERO;
     style_scrollbar(&mut child, t, bar.alpha);
 
+    let mut area = egui::ScrollArea::vertical()
+        .id_salt("native-games")
+        .auto_shrink([false, false])
+        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded);
+    if let Some(offset) = forced {
+        area = area.vertical_scroll_offset(offset);
+    }
     let click = {
-        let out = egui::ScrollArea::vertical()
-            .id_salt("native-games")
-            .auto_shrink([false, false])
-            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
-            .show_viewport(&mut child, |ui, viewport| {
-                let width = ui.available_width();
-                let (content, _) =
-                    ui.allocate_exact_size(Vec2::new(width, content_h), Sense::hover());
-                // Keyboard navigation can land on a row that is not in the
-                // viewport yet, so the target is scrolled to by position.
-                if let Some(position) = scroll_to {
-                    let target = Rect::from_min_size(
-                        Pos2::new(content.left(), content.top() + position as f32 * ROW_H),
-                        Vec2::new(content.width(), ROW_H),
-                    );
-                    ui.scroll_to_rect(target, Some(Align::Center));
+        let out = area.show_viewport(&mut child, |ui, viewport| {
+            let width = ui.available_width();
+            let (content, _) =
+                ui.allocate_exact_size(Vec2::new(width, content_h), Sense::hover());
+            let first =
+                ((viewport.min.y / ROW_H).floor().max(0.0) as usize).min(state.filtered.len());
+            let last =
+                (((viewport.max.y / ROW_H).ceil() as usize) + 1).min(state.filtered.len());
+            let mut clicked = None;
+            for position in first..last {
+                let top = content.top() + position as f32 * ROW_H;
+                let row = Rect::from_min_max(
+                    Pos2::new(content.left(), top),
+                    Pos2::new(content.right(), top + ROW_H),
+                );
+                if draw_row(ui, state, row, position, t) {
+                    clicked = Some(position);
                 }
-                let first = ((viewport.min.y / ROW_H).floor().max(0.0) as usize)
-                    .min(state.filtered.len());
-                let last = (((viewport.max.y / ROW_H).ceil() as usize) + 1)
-                    .min(state.filtered.len());
-                let mut clicked = None;
-                for position in first..last {
-                    let top = content.top() + position as f32 * ROW_H;
-                    let row = Rect::from_min_max(
-                        Pos2::new(content.left(), top),
-                        Pos2::new(content.right(), top + ROW_H),
-                    );
-                    if draw_row(ui, state, row, position, t) {
-                        clicked = Some(position);
-                    }
-                }
-                clicked
-            });
+            }
+            clicked
+        });
         thumbnails::note_scroll(ui.ctx(), out.state.offset.y);
         out
     };
@@ -756,7 +800,7 @@ mod tests {
     use super::*;
     use forger_core::catalog::Catalog;
     use forger_core::model::{Executable, Game, WIN32};
-    use egui_kittest::kittest::Queryable;
+    use egui_kittest::kittest::{NodeT, Queryable};
     use forger_core::supervisor::Row;
     use std::time::Duration;
 
@@ -1050,6 +1094,90 @@ mod tests {
             harness.query_all_by_label(&name).next().is_some(),
             "the selected row {name} is painted after the list scrolled"
         );
+    }
+
+    /// The screen rect of the selected row and of the island. The row is picked
+    /// by its button role because the island shows the same game name.
+    fn selected_row_and_island(
+        harness: &egui_kittest::Harness<'static, crate::ui::test_support::App>,
+    ) -> (egui::Rect, egui::Rect) {
+        let name = {
+            let state = &harness.state().state;
+            let index = state.selected_index().expect("a selected game");
+            state.game_name(index).to_owned()
+        };
+        let row = harness
+            .query_all_by_role(egui::accesskit::Role::Button)
+            .find(|node| node.accesskit_node().label().as_deref() == Some(name.as_str()))
+            .map(|node| node.rect())
+            .unwrap_or_else(|| panic!("the selected row {name} is painted"));
+        let island = harness.get_by_label("Player").rect();
+        (row, island)
+    }
+
+    fn assert_selected_row_above_island(
+        harness: &egui_kittest::Harness<'static, crate::ui::test_support::App>,
+    ) {
+        let (row, island) = selected_row_and_island(harness);
+        assert!(
+            row.bottom() <= island.top(),
+            "the selected row ends at {} but the island starts at {}: it is hidden behind it",
+            row.bottom(),
+            island.top()
+        );
+    }
+
+    #[test]
+    fn keyboard_selection_stays_above_the_island() {
+        let mut state = catalog_state();
+        state.apply_query();
+        let mut harness = crate::ui::test_support::harness_for(state, Vec2::new(400.0, 640.0));
+        harness.run_steps(2);
+
+        // Walk past the fold: the last visible row sits in the band the island
+        // floats over, so the list has to scroll it up while it follows.
+        for _ in 0..14 {
+            harness.key_press(egui::Key::ArrowDown);
+            harness.run_steps(1);
+        }
+        harness.run_steps(1);
+        assert!(harness.state().state.selected_index().is_some());
+        assert_selected_row_above_island(&harness);
+    }
+
+    #[test]
+    fn clearing_the_search_keeps_the_selection_above_the_island() {
+        let mut state = catalog_state();
+        state.query = "attack on titan".to_owned();
+        state.apply_query();
+        assert_eq!(state.filtered.len(), 1, "the sample has that one game");
+        let mut harness = crate::ui::test_support::harness_for(state, Vec2::new(400.0, 640.0));
+        harness.run_steps(2);
+
+        harness.key_press(egui::Key::ArrowDown);
+        harness.run_steps(2);
+        assert!(harness.state().state.selected_index().is_some());
+
+        // Esc clears the query: the row keeps its selection but the catalog
+        // comes back. It sits eighth in the catalog, which at 400x640 is inside
+        // the band the island floats over, so the list has to lift it out.
+        harness.key_press(egui::Key::Escape);
+        harness.run_steps(2);
+        let position = {
+            let state = &harness.state().state;
+            assert_eq!(state.query, "");
+            assert!(state.filtered.len() > 100, "the whole catalog is back");
+            state
+                .filtered
+                .iter()
+                .position(|index| state.game_id(*index) == state.selected_game.as_deref())
+                .expect("the selection survives the cleared query")
+        };
+        assert!(
+            position >= 7,
+            "the row lands in the island's band: {position}"
+        );
+        assert_selected_row_above_island(&harness);
     }
 
     #[test]
