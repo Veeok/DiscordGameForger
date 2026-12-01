@@ -1289,6 +1289,17 @@ mod tests {
     }
 
     #[test]
+    fn the_whole_window_plays_the_island_exit_when_the_selection_clears() {
+        let mut harness = test_support::harness_for(selected_state(), egui::vec2(400.0, 640.0));
+        harness.run();
+        harness.state_mut().state.clear_selection();
+        // `ui::draw` must keep calling the island so its hide transition runs.
+        let steps = harness.run();
+        assert!(steps > 1, "exit settled after {steps} steps");
+        assert!(harness.query_by_label("Player").is_none());
+    }
+
+    #[test]
     fn island_has_no_game_image() {
         let list = egui::Rect::from_min_max(egui::pos2(16.0, 100.0), egui::pos2(384.0, 584.0));
         let layout = island_layout(list);

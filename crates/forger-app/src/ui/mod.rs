@@ -70,9 +70,10 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState, logs: &mut LogView, scroll_
             bottom: 0,
         }))
         .show(ui, |ui| {
-            if let Some(rect) = list::show(ui, state, t, scroll_to) {
-                island::show(ui, state, rect, t);
-            }
+            // Called without a selection too, so the island can play its exit; the
+            // fading ghost keeps the rectangle it last had.
+            let rect = list::show(ui, state, t, scroll_to).unwrap_or(egui::Rect::ZERO);
+            island::show(ui, state, rect, t);
         });
     statusbar::toast(ui.ctx(), state, t);
     if state.running_open {
