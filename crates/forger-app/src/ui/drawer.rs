@@ -1,12 +1,20 @@
 //! The running-games rail (CSS `.rail`, L166–173) and the drawer it opens
 //! (`.running-head`/`.run`, L309–335).
 
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
 use eframe::egui::epaint::Shadow;
-use eframe::egui::{self, Align, Align2, Frame, Id, Label, Layout, ScrollArea, Sense, Stroke};
+use eframe::egui::text::LayoutJob;
+use eframe::egui::{
+    self, Align, Align2, Color32, FontId, Frame, Id, Label, LayerId, Layout, Order, Rect,
+    ScrollArea, Sense, Stroke, UiBuilder,
+};
+use forger_core::supervisor::Row;
 
 use super::caption;
 use super::game_art;
-use super::tokens::{self, DUR, DUR_SLOW, R, R_SM, Tokens, Weight};
+use super::tokens::{self, DUR, DUR_FAST, DUR_SLOW, R, R_SM, Tokens, Weight};
 use super::widgets::{self, Icon};
 use crate::state::AppState;
 
@@ -18,6 +26,489 @@ const DRAWER_GUTTER: f32 = 56.0;
 const HEADER_HEIGHT: f32 = 56.0;
 const ROW_HEIGHT: f32 = 64.0;
 
+// ---------- Motion ----------
+//
+// The prototype animates four things in this component: a new `.run` rises
+// (`@keyframes rise`, L323), a stopped row leaves while the rows under it slide
+// up (`.run.leaving` L328 and the FLIP at L1169–1173), a new `.rail-run` pops
+// (`@keyframes pop`, L313), and icons fly between the rail and the drawer
+// (`flyRunIcons`, L1177–1201). The strip itself enters with an opacity fade and
+// a `translateX(100%)` slide (L548–549).
+
+/// `@keyframes rise { from { opacity: 0; transform: translateY(6px) } }`.
+const RISE_LIFT: f32 = 6.0;
+/// `.run.leaving { opacity: 0; transform: translateX(8px) }`.
+const LEAVE_SHIFT: f32 = 8.0;
+/// `stop()` drops the leaving row after `setTimeout(done, 180)`, so the rows
+/// under it hold their place until the ghost is gone.
+const LEAVE_HOLD: f64 = 0.18;
+/// `@keyframes pop { from { transform: scale(.6); opacity: 0 } }`.
+const POP_SCALE: f32 = 0.6;
+/// `flyRunIcons`: 240 ms per icon, each start delayed by `i * 30` ms.
+const FLIGHT_DUR: f64 = 0.24;
+const FLIGHT_STAGGER: f64 = 0.03;
+/// One row plus `.run-list { gap: var(--s1) }`.
+const ROW_STEP: f32 = ROW_HEIGHT + 8.0;
+/// How close the previous frame has to be for a strip or row to count as
+/// "still on screen" rather than freshly inserted.
+const FRAME_GAP: f64 = 0.1;
+
+/// The reduce-motion switch: `ui::draw` sets it from the pref and the OS
+/// setting (`html.less-motion * { animation: none; transition: none }`).
+fn motion(ctx: &egui::Context) -> bool {
+    ctx.global_style().animation_time > 0.0
+}
+
+/// Per-row animation bookkeeping. Rows are identified by game id because the
+/// supervisor drops and re-adds them; their index is what the FLIP needs.
+#[derive(Clone)]
+struct RowTrack {
+    /// When the row was first painted (`rise`).
+    rise_at: f64,
+    /// Position on the last painted frame, for the FLIP of the rows below.
+    index: usize,
+    frame: u64,
+    flip: Option<Flip>,
+    /// Last painted content, so a stopped row can leave as a ghost.
+    name: String,
+    timer: String,
+    rect: Rect,
+    art: Rect,
+}
+
+#[derive(Clone, Copy)]
+struct Flip {
+    from: usize,
+    at: f64,
+}
+
+#[derive(Clone)]
+struct Leaving {
+    game_id: String,
+    name: String,
+    timer: String,
+    rect: Rect,
+    at: f64,
+}
+
+#[derive(Clone)]
+struct IconTrack {
+    rise_at: f64,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum FlightTarget {
+    Drawer,
+    Rail,
+}
+
+#[derive(Clone)]
+struct Flight {
+    game_id: String,
+    name: String,
+    from: Rect,
+    to: Rect,
+    at: f64,
+    delay: f64,
+    target: FlightTarget,
+}
+
+/// Everything the drawer remembers between frames, in one temp value.
+#[derive(Clone, Default)]
+struct Store {
+    rows: BTreeMap<String, RowTrack>,
+    icons: BTreeMap<String, IconTrack>,
+    leaving: Vec<Leaving>,
+    flights: Vec<Flight>,
+    /// Where each rail icon was last painted (28 px art), for `flyRunIcons`.
+    rail_rects: BTreeMap<String, Rect>,
+    rail_frame: u64,
+    rail_at: Option<f64>,
+    rail_appear_at: Option<f64>,
+    /// Set on the frame the drawer opens; the row loop turns it into flights.
+    open_flight: Option<f64>,
+}
+
+#[derive(Clone, Copy)]
+struct RowPaint {
+    dy: f32,
+    alpha: f32,
+}
+
+fn motion_id() -> Id {
+    Id::new("running-drawer-motion")
+}
+
+fn store_mut<R>(ctx: &egui::Context, edit: impl FnOnce(&mut Store) -> R) -> R {
+    ctx.data_mut(|data| edit(data.get_temp_mut_or_default::<Store>(motion_id())))
+}
+
+fn store<R>(ctx: &egui::Context, read: impl FnOnce(&Store) -> R) -> R {
+    let snapshot = ctx.data(|data| data.get_temp::<Store>(motion_id()).unwrap_or_default());
+    read(&snapshot)
+}
+
+/// `@keyframes rise`, `--ease-spring`: (translateY, opacity).
+fn rise_style(progress: f32) -> (f32, f32) {
+    if progress >= 1.0 {
+        return (0.0, 1.0);
+    }
+    let eased = tokens::spring(progress.max(0.0));
+    (RISE_LIFT * (1.0 - eased), eased.clamp(0.0, 1.0))
+}
+
+/// `.run.leaving`, `--dur-fast` `--ease-out`: (translateX, opacity).
+fn leave_style(progress: f32) -> (f32, f32) {
+    let eased = tokens::ease_out(progress.clamp(0.0, 1.0));
+    (LEAVE_SHIFT * eased, 1.0 - eased)
+}
+
+/// `@keyframes pop`, `--ease-spring`: (scale, opacity).
+fn pop_style(progress: f32) -> (f32, f32) {
+    if progress >= 1.0 {
+        return (1.0, 1.0);
+    }
+    let eased = tokens::spring(progress.max(0.0));
+    (
+        POP_SCALE + (1.0 - POP_SCALE) * eased,
+        eased.clamp(0.0, 1.0),
+    )
+}
+
+/// `flyRunIcons` translates and scales the icon about its top-left corner, which
+/// is the same as interpolating the rect.
+fn flight_rect(from: Rect, to: Rect, progress: f32) -> Rect {
+    let at = |a: f32, b: f32| a + (b - a) * progress;
+    Rect::from_min_size(
+        egui::pos2(at(from.min.x, to.min.x), at(from.min.y, to.min.y)),
+        egui::vec2(
+            at(from.width(), to.width()),
+            at(from.height(), to.height()),
+        ),
+    )
+}
+
+/// The strip enters and leaves with opacity over `--dur-fast` and the
+/// `translateX(100%)` slide over `--dur` (L548–549): (opacity, fraction of the
+/// width still shifted out).
+fn rail_style(elapsed: f64) -> (f32, f32) {
+    let opacity = tokens::ease_out((elapsed / f64::from(DUR_FAST)).clamp(0.0, 1.0) as f32);
+    let slide = tokens::ease_out((elapsed / f64::from(DUR)).clamp(0.0, 1.0) as f32);
+    (opacity, 1.0 - slide)
+}
+
+/// The row's parts, so the live row and its leaving ghost cannot drift apart.
+struct RowGeom {
+    art: Rect,
+    name: Rect,
+    timer: Rect,
+    stop: Rect,
+}
+
+fn row_geom(rect: Rect) -> RowGeom {
+    let art = Rect::from_center_size(
+        egui::pos2(rect.left() + 28.0, rect.center().y),
+        egui::vec2(32.0, 32.0),
+    );
+    let stop = Rect::from_center_size(
+        egui::pos2(rect.right() - 40.0, rect.center().y),
+        egui::vec2(56.0, 32.0),
+    );
+    let text_left = art.right() + 12.0;
+    let text_right = stop.left() - 8.0;
+    RowGeom {
+        art,
+        name: Rect::from_min_max(
+            egui::pos2(text_left, rect.top() + 10.0),
+            egui::pos2(text_right, rect.top() + 32.0),
+        ),
+        timer: Rect::from_min_max(
+            egui::pos2(text_left + 12.0, rect.top() + 34.0),
+            egui::pos2(text_right, rect.bottom() - 8.0),
+        ),
+        stop,
+    }
+}
+
+/// One line, elided with `…` (`.run .name { text-overflow: ellipsis }`).
+fn truncated(
+    ctx: &egui::Context,
+    text: &str,
+    font: FontId,
+    color: Color32,
+    max_width: f32,
+) -> Arc<egui::Galley> {
+    let mut job = LayoutJob::simple_singleline(text.to_owned(), font, color);
+    job.wrap.max_width = max_width;
+    job.wrap.max_rows = 1;
+    job.wrap.break_anywhere = true;
+    job.wrap.overflow_character = Some('…');
+    ctx.fonts_mut(|fonts| fonts.layout_job(job))
+}
+
+/// The supervisor drops a stopped row at once, but the prototype keeps it for
+/// 180 ms while it fades out to the right (`.run.leaving`); this paints that
+/// ghost, non-interactively, from the last frame's content.
+fn paint_leaving(ui: &mut egui::Ui, state: &AppState, leaving: &Leaving, dx: f32, alpha: f32, t: Tokens) {
+    let rect = leaving.rect.translate(egui::vec2(dx, 0.0));
+    let geom = row_geom(rect);
+    let mut ghost = ui.new_child(
+        UiBuilder::new()
+            .max_rect(rect)
+            .layout(Layout::top_down(Align::Min)),
+    );
+    ghost.set_clip_rect(ui.clip_rect());
+    ghost.set_opacity(alpha);
+
+    let painter = ghost.painter();
+    painter.rect_filled(rect, R, t.bg);
+    painter.rect_stroke(
+        rect,
+        R,
+        Stroke::new(1.0, t.border),
+        egui::StrokeKind::Inside,
+    );
+    game_art(&ghost, state, geom.art, &leaving.game_id, &leaving.name, t);
+
+    let name = truncated(
+        ghost.ctx(),
+        &leaving.name,
+        tokens::font(ghost.ctx(), 14.0, Weight::Medium),
+        t.fg,
+        geom.name.width(),
+    );
+    painter.galley(
+        egui::pos2(geom.name.left(), geom.name.center().y - name.size().y / 2.0),
+        name,
+        t.fg,
+    );
+    let timer = truncated(
+        ghost.ctx(),
+        &leaving.timer,
+        tokens::mono(13.0),
+        t.text,
+        geom.timer.width(),
+    );
+    painter.galley(
+        egui::pos2(
+            geom.timer.left(),
+            geom.timer.center().y - timer.size().y / 2.0,
+        ),
+        timer,
+        t.text,
+    );
+    painter.circle_filled(
+        egui::pos2(geom.timer.left() - 9.0, geom.timer.center().y),
+        3.0,
+        t.fg,
+    );
+
+    painter.rect_filled(geom.stop, R, t.surface);
+    painter.rect_stroke(
+        geom.stop,
+        R,
+        Stroke::new(1.0, t.border),
+        egui::StrokeKind::Inside,
+    );
+    painter.text(
+        geom.stop.center(),
+        Align2::CENTER_CENTER,
+        "Stop",
+        tokens::font(ghost.ctx(), 13.0, Weight::SemiBold),
+        t.fg,
+    );
+}
+
+/// The ghosts of `flyRunIcons`, painted on the tooltip layer so they travel over
+/// the drawer and the rail instead of being clipped by either.
+fn paint_flights(ctx: &egui::Context, state: &AppState, t: Tokens) {
+    let now = ctx.input(|input| input.time);
+    let flights = store_mut(ctx, |store| {
+        store
+            .flights
+            .retain(|flight| now < flight.at + flight.delay + FLIGHT_DUR);
+        store.flights.clone()
+    });
+    if flights.is_empty() {
+        return;
+    }
+    let mut ui = egui::Ui::new(
+        ctx.clone(),
+        Id::new("running-icon-flight"),
+        UiBuilder::new()
+            .max_rect(ctx.content_rect())
+            .layer_id(LayerId::new(Order::Tooltip, Id::new("running-icon-flight"))),
+    );
+    ui.set_clip_rect(ctx.content_rect());
+    for flight in &flights {
+        let progress =
+            ((now - flight.at - flight.delay) / FLIGHT_DUR).clamp(0.0, 1.0) as f32;
+        let rect = flight_rect(flight.from, flight.to, tokens::ease_out(progress));
+        game_art(&ui, state, rect, &flight.game_id, &flight.name, t);
+    }
+    ctx.request_repaint();
+}
+
+/// `flyRunIcons(false)`: every drawer icon flies back to its rail slot when the
+/// drawer starts closing. The rail icon is hidden until its ghost lands.
+fn start_close_flights(ctx: &egui::Context, state: &AppState, now: f64) {
+    let frame = ctx.cumulative_frame_nr();
+    let rail = store(ctx, |store| store.rail_rects.clone());
+    let mut flights = Vec::new();
+    for (index, row) in state.rows.iter().enumerate() {
+        let Some(art) = store(ctx, |store| {
+            store
+                .rows
+                .get(&row.game_id)
+                .filter(|track| track.frame + 1 == frame)
+                .map(|track| track.art)
+        }) else {
+            continue;
+        };
+        let Some(to) = rail.get(&row.game_id).copied() else {
+            continue;
+        };
+        flights.push(Flight {
+            game_id: row.game_id.clone(),
+            name: row.name.clone(),
+            from: art,
+            to,
+            at: now,
+            delay: index as f64 * FLIGHT_STAGGER,
+            target: FlightTarget::Rail,
+        });
+    }
+    store_mut(ctx, |store| store.flights = flights);
+}
+
+/// Per-row `rise` and FLIP offsets for this frame, plus whether anything moved.
+///
+/// The supervisor drops a stopped row immediately, so a row that vanishes while
+/// the drawer is open leaves a ghost behind and the rows under it keep their old
+/// place for as long as the ghost lives; only then do they slide up.
+fn row_paints(
+    ctx: &egui::Context,
+    rows: &[Row],
+    now: f64,
+    frame: u64,
+    animated: bool,
+    settle: bool,
+) -> (Vec<RowPaint>, bool) {
+    store_mut(ctx, |store| {
+        let live: Vec<&str> = rows.iter().map(|row| row.game_id.as_str()).collect();
+        let dropped: Vec<String> = store
+            .rows
+            .keys()
+            .filter(|id| !live.contains(&id.as_str()))
+            .cloned()
+            .collect();
+        let mut hold_until = 0.0_f64;
+        for id in dropped {
+            let Some(track) = store.rows.remove(&id) else {
+                continue;
+            };
+            if animated && track.frame + 1 == frame {
+                hold_until = hold_until.max(now + LEAVE_HOLD);
+                store.leaving.push(Leaving {
+                    game_id: id,
+                    name: track.name,
+                    timer: track.timer,
+                    rect: track.rect,
+                    at: now,
+                });
+            }
+        }
+
+        let mut animating = false;
+        let mut paints = Vec::with_capacity(rows.len());
+        for (index, row) in rows.iter().enumerate() {
+            let track = store
+                .rows
+                .entry(row.game_id.clone())
+                .or_insert_with(|| RowTrack {
+                    rise_at: now,
+                    index,
+                    frame,
+                    flip: None,
+                    name: row.name.clone(),
+                    timer: String::new(),
+                    rect: Rect::NOTHING,
+                    art: Rect::NOTHING,
+                });
+            if settle {
+                // The row was already running while the drawer was closed, so it
+                // must not `rise` again when the panel opens.
+                track.rise_at = now - f64::from(DUR_SLOW);
+            }
+            if animated && index < track.index && track.frame + 1 == frame {
+                track.flip = Some(Flip {
+                    from: track.index,
+                    at: hold_until.max(now),
+                });
+            }
+
+            let progress = ((now - track.rise_at) / f64::from(DUR_SLOW)).clamp(0.0, 1.0) as f32;
+            let (mut dy, alpha) = if animated {
+                animating |= progress < 1.0;
+                rise_style(progress)
+            } else {
+                (0.0, 1.0)
+            };
+            if let Some(flip) = track.flip {
+                let span = flip.from.saturating_sub(index) as f32 * ROW_STEP;
+                if now < flip.at {
+                    dy += span;
+                    animating |= animated;
+                } else {
+                    let slide = ((now - flip.at) / f64::from(DUR)).clamp(0.0, 1.0) as f32;
+                    dy += span * (1.0 - tokens::ease_out(slide));
+                    if slide >= 1.0 {
+                        track.flip = None;
+                    } else {
+                        animating |= animated;
+                    }
+                }
+            }
+            track.index = index;
+            track.frame = frame;
+            track.name = row.name.clone();
+            track.timer = forger_core::supervisor::format_elapsed(row.elapsed);
+            paints.push(RowPaint { dy, alpha });
+        }
+        (paints, animating)
+    })
+}
+
+/// The ghosts still on screen, and drops the ones that have finished leaving.
+fn leaving_views(ctx: &egui::Context, now: f64) -> Vec<Leaving> {
+    store_mut(ctx, |store| {
+        store
+            .leaving
+            .retain(|leaving| now - leaving.at < LEAVE_HOLD);
+        store.leaving.clone()
+    })
+}
+
+/// `@keyframes pop` for a rail icon: (scale, opacity).
+fn icon_style(
+    ctx: &egui::Context,
+    id: &str,
+    now: f64,
+    animated: bool,
+) -> (f32, f32) {
+    store_mut(ctx, |store| {
+        let track = store
+            .icons
+            .entry(id.to_owned())
+            .or_insert(IconTrack { rise_at: now });
+        if !animated {
+            return (1.0, 1.0);
+        }
+        let progress = ((now - track.rise_at) / f64::from(DUR)).clamp(0.0, 1.0) as f32;
+        pop_style(progress)
+    })
+}
+
 fn rail_button_id() -> Id {
     Id::new("running-rail-button")
 }
@@ -28,47 +519,106 @@ fn collapse_button_id() -> Id {
 
 /// The icon rail on the right edge, shown while anything runs.
 pub fn rail(ui: &mut egui::Ui, state: &mut AppState, t: Tokens) {
+    let ctx = ui.ctx().clone();
+    let now = ctx.input(|input| input.time);
+    let frame = ctx.cumulative_frame_nr();
+    let animated = motion(&ctx);
+    let appear_at = store_mut(&ctx, |store| {
+        if store.rail_frame == frame {
+            return store.rail_appear_at;
+        }
+        // The strip is painted every frame while anything runs, so a frame
+        // without it means it has just come back and slides in from the right.
+        // A long idle gap between two paints is not an appearance.
+        let painted_last_frame = store.rail_frame + 1 == frame;
+        let recent = store.rail_at.is_none_or(|at| now - at < FRAME_GAP);
+        store.rail_appear_at = (animated && !painted_last_frame && recent).then_some(now);
+        store.rail_frame = frame;
+        store.rail_at = Some(now);
+        store.rail_appear_at
+    });
+    let (alpha, shift) = match appear_at {
+        Some(at) => {
+            let (opacity, slide) = rail_style(now - at);
+            (opacity, RAIL_WIDTH * slide)
+        }
+        None => (1.0, 0.0),
+    };
+    if appear_at.is_some() {
+        ctx.request_repaint();
+    }
+
+    // Icons of games that stopped keep their pop time no longer.
+    store_mut(&ctx, |store| {
+        store
+            .icons
+            .retain(|id, _| state.rows.iter().any(|row| row.game_id == *id));
+    });
+
     egui::Panel::right("native-running-rail")
         .exact_size(RAIL_WIDTH)
-        .frame(Frame::new().fill(t.surface))
+        .frame(Frame::new())
         .show(ui, |ui| {
             let panel = ui.max_rect();
-            ui.painter().line_segment(
-                [panel.left_top(), panel.left_bottom()],
+            ui.set_clip_rect(panel);
+            // The list canvas shows through the column the strip is leaving.
+            ui.painter().rect_filled(panel, 0, t.bg);
+            let strip = panel.translate(egui::vec2(shift, 0.0));
+            let mut strip_ui = ui.new_child(
+                UiBuilder::new()
+                    .max_rect(strip)
+                    .layout(Layout::top_down(Align::Min)),
+            );
+            strip_ui.set_clip_rect(panel);
+            strip_ui.set_opacity(alpha);
+            strip_ui.painter().rect_filled(strip, 0, t.surface);
+            strip_ui.painter().line_segment(
+                [strip.left_top(), strip.left_bottom()],
                 Stroke::new(1.0, t.border),
             );
 
             let button_rect = egui::Rect::from_min_size(
-                egui::pos2(panel.left() + 2.0, panel.top() + 12.0),
+                egui::pos2(strip.left() + 2.0, strip.top() + 12.0),
                 egui::vec2(44.0, 44.0),
             );
             let caption_text = format!("Running games · {}", state.rows.len());
-            let button = ui.interact(button_rect, rail_button_id(), Sense::click());
+            let button = strip_ui.interact(button_rect, rail_button_id(), Sense::click());
             button.widget_info(|| {
                 egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Running games")
             });
-            paint_icon_button(ui, button_rect, &button, Icon::Running, t);
+            paint_icon_button(&strip_ui, button_rect, &button, Icon::Running, t);
             caption::attach(&button, &caption_text);
             if button.clicked() {
                 state.running_open = true;
             }
 
             let divider_y = button_rect.bottom() + 8.0;
-            ui.painter().line_segment(
+            strip_ui.painter().line_segment(
                 [
-                    egui::pos2(panel.left() + 8.0, divider_y),
-                    egui::pos2(panel.right() - 8.0, divider_y),
+                    egui::pos2(strip.left() + 8.0, divider_y),
+                    egui::pos2(strip.right() - 8.0, divider_y),
                 ],
                 Stroke::new(1.0, t.border),
             );
 
             let mut select = None;
+            let mut rects = BTreeMap::new();
+            // The icon flying back from the drawer is the one you follow; the
+            // rail's own copy waits hidden until the ghost lands.
+            let landing: Vec<String> = store(&ctx, |store| {
+                store
+                    .flights
+                    .iter()
+                    .filter(|flight| flight.target == FlightTarget::Rail)
+                    .map(|flight| flight.game_id.clone())
+                    .collect()
+            });
             let scroll_rect = egui::Rect::from_min_max(
-                egui::pos2(panel.left(), divider_y + 1.0),
-                panel.right_bottom(),
+                egui::pos2(strip.left(), divider_y + 1.0),
+                strip.right_bottom(),
             );
-            let mut child = ui.new_child(
-                egui::UiBuilder::new()
+            let mut child = strip_ui.new_child(
+                UiBuilder::new()
                     .max_rect(scroll_rect)
                     .layout(Layout::top_down(Align::Center)),
             );
@@ -82,8 +632,18 @@ pub fn rail(ui: &mut egui::Ui, state: &mut AppState, t: Tokens) {
                     for row in &state.rows {
                         let (rect, response) =
                             ui.allocate_exact_size(egui::vec2(44.0, 44.0), Sense::click());
-                        let art =
-                            egui::Rect::from_center_size(rect.center(), egui::vec2(28.0, 28.0));
+                        let (scale, icon_alpha) = icon_style(&ctx, &row.game_id, now, animated);
+                        let art = egui::Rect::from_center_size(
+                            rect.center(),
+                            egui::vec2(28.0, 28.0) * scale,
+                        );
+                        let mut icon_ui = ui.new_child(
+                            UiBuilder::new()
+                                .max_rect(rect)
+                                .layout(Layout::top_down(Align::Min)),
+                        );
+                        icon_ui.set_clip_rect(ui.clip_rect());
+                        icon_ui.set_opacity(icon_alpha);
                         let selected = state.selected_game.as_deref() == Some(&row.game_id);
                         response.widget_info(|| {
                             egui::WidgetInfo::selected(
@@ -93,21 +653,24 @@ pub fn rail(ui: &mut egui::Ui, state: &mut AppState, t: Tokens) {
                                 format!("Show {}", row.name),
                             )
                         });
-                        ui.ctx().accesskit_node_builder(response.id, |node| {
+                        ctx.accesskit_node_builder(response.id, |node| {
                             node.set_selected(selected);
                         });
                         if response.hovered() {
-                            ui.painter().rect_filled(rect, R_SM, t.hover);
+                            icon_ui.painter().rect_filled(rect, R_SM, t.hover);
                         }
                         if response.has_focus() {
-                            paint_focus_ring(ui, rect, R_SM, t);
+                            paint_focus_ring(&icon_ui, rect, R_SM, t);
                         }
                         if selected {
-                            ui.painter().rect_filled(art.expand(4.0), R, t.fg);
-                            ui.painter()
+                            icon_ui.painter().rect_filled(art.expand(4.0), R, t.fg);
+                            icon_ui
+                                .painter()
                                 .rect_filled(art.expand(2.0), R_SM + 2, t.surface);
                         }
-                        game_art(ui, state, art, &row.game_id, &row.name, t);
+                        if !landing.iter().any(|waiting| waiting == &row.game_id) {
+                            game_art(&icon_ui, state, art, &row.game_id, &row.name, t);
+                        }
                         if response.clicked() {
                             select = Some(row.game_id.clone());
                         }
@@ -115,17 +678,26 @@ pub fn rail(ui: &mut egui::Ui, state: &mut AppState, t: Tokens) {
                             caption::attach(&response, &row.name);
                         }
                         if selected {
-                            ui.painter().rect_stroke(
+                            icon_ui.painter().rect_stroke(
                                 art,
                                 4,
                                 Stroke::new(1.0, t.border),
                                 egui::StrokeKind::Inside,
                             );
                         }
+                        if animated && scale < 1.0 {
+                            ctx.request_repaint();
+                        }
+                        rects.insert(row.game_id.clone(), art);
                     }
                 });
+            store_mut(&ctx, |store| store.rail_rects = rects);
             if let Some(id) = select {
                 select_id(state, &id);
+            }
+            if !state.running_open {
+                // The drawer is gone; its flying icons still need painting.
+                paint_flights(&ctx, state, t);
             }
         });
 }
@@ -157,19 +729,25 @@ pub fn show(ctx: &egui::Context, state: &mut AppState, t: Tokens) {
         .inner;
 
     if scrim.clicked() {
-        begin_close(ctx, state.has_running());
+        begin_close(ctx, state);
     }
     if !state.settings_open
         && !state.custom_goal_open
         && ctx.input(|input| input.key_pressed(egui::Key::Escape))
     {
-        begin_close(ctx, state.has_running());
+        begin_close(ctx, state);
     }
 
     let x = main.right() - width + (width + 32.0) * (1.0 - openness);
+    // The drawer's resting place, where a flying icon has to land while the
+    // panel is still sliding (the prototype measures it with the transform off).
+    let rest_dx = (main.right() - width) - x;
     egui::Area::new(Id::new("running-drawer"))
         .fixed_pos(egui::pos2(x, main.top()))
         .order(egui::Order::Foreground)
+        // The slide starts outside the window on purpose; egui's default
+        // constraint would snap it back to the resting place every frame.
+        .constrain(false)
         .show(ctx, |ui| {
             ui.set_min_size(egui::vec2(width, main.height()));
             let drawer =
@@ -188,11 +766,23 @@ pub fn show(ctx: &egui::Context, state: &mut AppState, t: Tokens) {
                 [drawer.left_top(), drawer.left_bottom()],
                 Stroke::new(1.0, t.border),
             );
-            drawer_contents(ui, drawer, state, t);
+            drawer_contents(ui, drawer, rest_dx, state, t);
         });
+    paint_flights(ctx, state, t);
 }
 
-fn drawer_contents(ui: &mut egui::Ui, drawer: egui::Rect, state: &mut AppState, t: Tokens) {
+fn drawer_contents(
+    ui: &mut egui::Ui,
+    drawer: egui::Rect,
+    rest_dx: f32,
+    state: &mut AppState,
+    t: Tokens,
+) {
+    let ctx = ui.ctx().clone();
+    let now = ctx.input(|input| input.time);
+    let frame = ctx.cumulative_frame_nr();
+    let animated = motion(&ctx);
+
     let header = egui::Rect::from_min_size(drawer.min, egui::vec2(drawer.width(), HEADER_HEIGHT));
     ui.painter().line_segment(
         [header.left_bottom(), header.right_bottom()],
@@ -231,7 +821,7 @@ fn drawer_contents(ui: &mut egui::Ui, drawer: egui::Rect, state: &mut AppState, 
     );
     caption::attach(&collapse, "Collapse running games");
     if collapse.clicked() {
-        begin_close(ui.ctx(), state.has_running());
+        begin_close(&ctx, state);
     }
 
     let count_rect = egui::Rect::from_min_size(
@@ -285,177 +875,237 @@ fn drawer_contents(ui: &mut egui::Ui, drawer: egui::Rect, state: &mut AppState, 
             .max_rect(list_rect)
             .layout(Layout::top_down(Align::Min)),
     );
-    if state.rows.is_empty() {
-        empty_state(&mut list_ui, t);
-        return;
+
+    let opening = store(&ctx, |store| store.open_flight);
+    let (paints, animating) = row_paints(&ctx, &state.rows, now, frame, animated, opening.is_some());
+    if animating {
+        ctx.request_repaint();
     }
 
-    let mut select = None;
-    let mut stop = None;
-    ScrollArea::vertical()
-        .id_salt("running-list")
-        .auto_shrink([false, false])
-        .show(&mut list_ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 8.0;
-            for row in &state.rows {
-                let (rect, response) = ui.allocate_exact_size(
-                    egui::vec2(ui.available_width(), ROW_HEIGHT),
-                    Sense::click(),
-                );
-                response.widget_info(|| {
-                    egui::WidgetInfo::selected(
-                        egui::WidgetType::Button,
-                        true,
-                        state.selected_game.as_deref() == Some(&row.game_id),
-                        &row.name,
-                    )
-                });
-                ui.painter().rect_filled(rect, R, t.bg);
-                ui.painter().rect_stroke(
-                    rect,
-                    R,
-                    Stroke::new(1.0, if response.hovered() { t.text } else { t.border }),
-                    egui::StrokeKind::Inside,
-                );
-                if response.has_focus() {
-                    paint_focus_ring(ui, rect.shrink(3.0), R_SM, t);
-                }
+    if state.rows.is_empty() {
+        empty_state(&mut list_ui, t);
+        store_mut(&ctx, |store| store.open_flight = None);
+    } else {
+        let flights = store(&ctx, |store| store.flights.clone());
+        let rail_rects = store(&ctx, |store| store.rail_rects.clone());
+        let mut started: Vec<Flight> = Vec::new();
+        let mut painted: Vec<(String, Rect, Rect)> = Vec::new();
+        let mut select = None;
+        let mut stop = None;
+        ScrollArea::vertical()
+            .id_salt("running-list")
+            .auto_shrink([false, false])
+            .show(&mut list_ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 8.0;
+                for (index, row) in state.rows.iter().enumerate() {
+                    let (slot, _) = ui.allocate_exact_size(
+                        egui::vec2(ui.available_width(), ROW_HEIGHT),
+                        Sense::hover(),
+                    );
+                    let style = paints
+                        .get(index)
+                        .copied()
+                        .unwrap_or(RowPaint { dy: 0.0, alpha: 1.0 });
+                    let rect = slot.translate(egui::vec2(0.0, style.dy));
+                    let geom = row_geom(rect);
+                    let mut row_ui = ui.new_child(
+                        UiBuilder::new()
+                            .max_rect(rect)
+                            .layout(Layout::top_down(Align::Min)),
+                    );
+                    row_ui.set_clip_rect(ui.clip_rect());
+                    row_ui.set_opacity(style.alpha);
+                    let response = row_ui.interact(
+                        rect,
+                        Id::new(("running-row", &row.game_id)),
+                        Sense::click(),
+                    );
+                    response.widget_info(|| {
+                        egui::WidgetInfo::selected(
+                            egui::WidgetType::Button,
+                            true,
+                            state.selected_game.as_deref() == Some(&row.game_id),
+                            &row.name,
+                        )
+                    });
+                    row_ui.painter().rect_filled(rect, R, t.bg);
+                    row_ui.painter().rect_stroke(
+                        rect,
+                        R,
+                        Stroke::new(1.0, if response.hovered() { t.text } else { t.border }),
+                        egui::StrokeKind::Inside,
+                    );
+                    if response.has_focus() {
+                        paint_focus_ring(&row_ui, rect.shrink(3.0), R_SM, t);
+                    }
 
-                let art = egui::Rect::from_center_size(
-                    egui::pos2(rect.left() + 28.0, rect.center().y),
-                    egui::vec2(32.0, 32.0),
-                );
-                game_art(ui, state, art, &row.game_id, &row.name, t);
-                let art_response =
-                    ui.interact(art, Id::new(("running-art", &row.game_id)), Sense::hover());
-                art_response.widget_info(|| {
-                    egui::WidgetInfo::labeled(
-                        egui::WidgetType::Image,
-                        true,
-                        format!("Running game art: {}", row.name),
-                    )
-                });
+                    let art_response = row_ui.interact(
+                        geom.art,
+                        Id::new(("running-art", &row.game_id)),
+                        Sense::hover(),
+                    );
+                    art_response.widget_info(|| {
+                        egui::WidgetInfo::labeled(
+                            egui::WidgetType::Image,
+                            true,
+                            format!("Running game art: {}", row.name),
+                        )
+                    });
+                    // Opening: the icon flies over from its rail slot, so the
+                    // row icon stays hidden until the ghost has landed.
+                    if let Some((at, from)) = opening.zip(rail_rects.get(&row.game_id)) {
+                        started.push(Flight {
+                            game_id: row.game_id.clone(),
+                            name: row.name.clone(),
+                            from: *from,
+                            to: geom.art.translate(egui::vec2(rest_dx, 0.0)),
+                            at,
+                            delay: index as f64 * FLIGHT_STAGGER,
+                            target: FlightTarget::Drawer,
+                        });
+                    }
+                    let landing = (opening.is_some() && rail_rects.contains_key(&row.game_id))
+                        || flights.iter().any(|flight| {
+                            flight.game_id == row.game_id && flight.target == FlightTarget::Drawer
+                        });
+                    if !landing {
+                        game_art(&row_ui, state, geom.art, &row.game_id, &row.name, t);
+                    }
 
-                let stop_rect = egui::Rect::from_center_size(
-                    egui::pos2(rect.right() - 40.0, rect.center().y),
-                    egui::vec2(56.0, 32.0),
-                );
-                let stop_button = ui.interact(
-                    stop_rect,
-                    Id::new(("running-stop", &row.game_id)),
-                    Sense::click(),
-                );
-                stop_button.widget_info(|| {
-                    egui::WidgetInfo::labeled(
-                        egui::WidgetType::Button,
-                        true,
-                        format!("Stop {}", row.name),
-                    )
-                });
-                ui.painter().rect_filled(
-                    stop_rect,
-                    R,
-                    if stop_button.hovered() {
-                        t.muted
-                    } else {
-                        t.surface
-                    },
-                );
-                ui.painter().rect_stroke(
-                    stop_rect,
-                    R,
-                    Stroke::new(
-                        1.0,
+                    let stop_button = row_ui.interact(
+                        geom.stop,
+                        Id::new(("running-stop", &row.game_id)),
+                        Sense::click(),
+                    );
+                    stop_button.widget_info(|| {
+                        egui::WidgetInfo::labeled(
+                            egui::WidgetType::Button,
+                            true,
+                            format!("Stop {}", row.name),
+                        )
+                    });
+                    row_ui.painter().rect_filled(
+                        geom.stop,
+                        R,
                         if stop_button.hovered() {
-                            t.text
+                            t.muted
                         } else {
-                            t.border
+                            t.surface
                         },
-                    ),
-                    egui::StrokeKind::Inside,
-                );
-                if stop_button.has_focus() {
-                    paint_focus_ring(ui, stop_rect, R, t);
-                }
-                ui.painter().text(
-                    stop_rect.center(),
-                    Align2::CENTER_CENTER,
-                    "Stop",
-                    tokens::font(ui.ctx(), 13.0, Weight::SemiBold),
-                    t.fg,
-                );
+                    );
+                    row_ui.painter().rect_stroke(
+                        geom.stop,
+                        R,
+                        Stroke::new(
+                            1.0,
+                            if stop_button.hovered() {
+                                t.text
+                            } else {
+                                t.border
+                            },
+                        ),
+                        egui::StrokeKind::Inside,
+                    );
+                    if stop_button.has_focus() {
+                        paint_focus_ring(&row_ui, geom.stop, R, t);
+                    }
+                    row_ui.painter().text(
+                        geom.stop.center(),
+                        Align2::CENTER_CENTER,
+                        "Stop",
+                        tokens::font(&ctx, 13.0, Weight::SemiBold),
+                        t.fg,
+                    );
 
-                let text_left = art.right() + 12.0;
-                let text_right = stop_rect.left() - 8.0;
-                let name_rect = egui::Rect::from_min_max(
-                    egui::pos2(text_left, rect.top() + 10.0),
-                    egui::pos2(text_right, rect.top() + 32.0),
-                );
-                place_left_label(
-                    ui,
-                    name_rect,
-                    Label::new(
-                        egui::RichText::new(&row.name)
-                            .font(tokens::font(ui.ctx(), 14.0, Weight::Medium))
-                            .color(t.fg),
-                    )
-                    .truncate()
-                    .selectable(false),
-                );
+                    place_left_label(
+                        &mut row_ui,
+                        geom.name,
+                        Label::new(
+                            egui::RichText::new(&row.name)
+                                .font(tokens::font(&ctx, 14.0, Weight::Medium))
+                                .color(t.fg),
+                        )
+                        .truncate()
+                        .selectable(false),
+                    );
 
-                let pulse = if ui.style().animation_time == 0.0 {
-                    1.0
-                } else {
-                    ui.ctx()
-                        .request_repaint_after(std::time::Duration::from_millis(16));
-                    ui.input(|input| {
-                        0.65 + 0.35 * (input.time * std::f64::consts::TAU / 1.6).cos() as f32
-                    })
-                };
-                let timer_rect = egui::Rect::from_min_max(
-                    egui::pos2(text_left + 12.0, rect.top() + 34.0),
-                    egui::pos2(text_right, rect.bottom() - 8.0),
-                );
-                let timer_response = place_left_label(
-                    ui,
-                    timer_rect,
-                    Label::new(
-                        egui::RichText::new(forger_core::supervisor::format_elapsed(row.elapsed))
+                    let pulse = if !animated {
+                        1.0
+                    } else {
+                        ctx.request_repaint_after(std::time::Duration::from_millis(16));
+                        ctx.input(|input| {
+                            0.65 + 0.35 * (input.time * std::f64::consts::TAU / 1.6).cos() as f32
+                        })
+                    };
+                    let timer_response = place_left_label(
+                        &mut row_ui,
+                        geom.timer,
+                        Label::new(
+                            egui::RichText::new(forger_core::supervisor::format_elapsed(
+                                row.elapsed,
+                            ))
                             .font(tokens::mono(13.0))
                             .color(t.text),
-                    )
-                    .truncate()
-                    .selectable(false),
-                );
-                let dot_center = egui::pos2(text_left + 3.0, timer_response.rect.center().y);
-                let dot_rect = egui::Rect::from_center_size(dot_center, egui::vec2(6.0, 6.0));
-                let dot_response = ui.interact(
-                    dot_rect,
-                    Id::new(("running-timer-dot", &row.game_id)),
-                    Sense::hover(),
-                );
-                dot_response.widget_info(|| {
-                    egui::WidgetInfo::labeled(
-                        egui::WidgetType::Other,
-                        true,
-                        format!("Running timer dot: {}", row.name),
-                    )
-                });
-                ui.painter()
-                    .circle_filled(dot_center, 3.0, t.fg.gamma_multiply(pulse));
+                        )
+                        .truncate()
+                        .selectable(false),
+                    );
+                    let dot_center = egui::pos2(geom.timer.left() - 9.0, timer_response.rect.center().y);
+                    let dot_rect = egui::Rect::from_center_size(dot_center, egui::vec2(6.0, 6.0));
+                    let dot_response = row_ui.interact(
+                        dot_rect,
+                        Id::new(("running-timer-dot", &row.game_id)),
+                        Sense::hover(),
+                    );
+                    dot_response.widget_info(|| {
+                        egui::WidgetInfo::labeled(
+                            egui::WidgetType::Other,
+                            true,
+                            format!("Running timer dot: {}", row.name),
+                        )
+                    });
+                    row_ui
+                        .painter()
+                        .circle_filled(dot_center, 3.0, t.fg.gamma_multiply(pulse));
 
-                if stop_button.clicked() {
-                    stop = Some(row.game_id.clone());
-                } else if response.clicked() {
-                    select = Some(row.game_id.clone());
+                    painted.push((row.game_id.clone(), rect, geom.art));
+                    if stop_button.clicked() {
+                        stop = Some(row.game_id.clone());
+                    } else if response.clicked() {
+                        select = Some(row.game_id.clone());
+                    }
+                }
+            });
+        if !started.is_empty() {
+            store_mut(&ctx, |store| store.flights.extend(started));
+        }
+        store_mut(&ctx, |store| store.open_flight = None);
+        store_mut(&ctx, |store| {
+            for (id, rect, art) in painted {
+                if let Some(track) = store.rows.get_mut(&id) {
+                    track.rect = rect;
+                    track.art = art;
                 }
             }
         });
-    if let Some(id) = select {
-        select_id(state, &id);
+        if let Some(id) = select {
+            select_id(state, &id);
+        }
+        if let Some(id) = stop {
+            state.stop_running(&id);
+        }
     }
-    if let Some(id) = stop {
-        state.stop_running(&id);
+
+    // A stopped row leaves as a ghost from its last frame before the rows under
+    // it slide up into the gap.
+    let leaving = leaving_views(&ctx, now);
+    if !leaving.is_empty() {
+        ctx.request_repaint();
+        for ghost in &leaving {
+            let progress = ((now - ghost.at) / f64::from(DUR_FAST)) as f32;
+            let (dx, alpha) = leave_style(progress);
+            paint_leaving(&mut list_ui, state, ghost, dx, alpha, t);
+        }
     }
 }
 
@@ -522,11 +1172,16 @@ fn paint_focus_ring(ui: &egui::Ui, rect: egui::Rect, radius: u8, t: Tokens) {
     );
 }
 
-fn begin_close(ctx: &egui::Context, has_running: bool) {
+fn begin_close(ctx: &egui::Context, state: &AppState) {
     let now = ctx.input(|input| input.time);
     ctx.data_mut(|data| data.insert_temp(Id::new("running-drawer-close-at"), now));
+    if motion(ctx) && state.has_running() {
+        // `flyRunIcons(false)` runs before the panel starts moving, so the
+        // icons travel back to the rail while the drawer slides away.
+        start_close_flights(ctx, state, now);
+    }
     ctx.memory_mut(|memory| {
-        if has_running {
+        if state.has_running() {
             memory.request_focus(rail_button_id());
         } else if let Some(focused) = memory.focused() {
             memory.surrender_focus(focused);
@@ -563,6 +1218,11 @@ fn drawer_openness(ctx: &egui::Context, state: &mut AppState) -> f32 {
             data.insert_temp(open_at_id, now);
             data.insert_temp(Id::new("running-drawer-focus-on-open"), true);
         });
+        if motion(ctx) {
+            // The rows are painted for the first time this frame; they turn this
+            // into the rail → drawer icon flight.
+            store_mut(ctx, |store| store.open_flight = Some(now));
+        }
     }
     if reduced {
         return 1.0;
@@ -597,6 +1257,10 @@ mod tests {
     use forger_core::supervisor::Row;
 
     use super::super::test_support::{self, App};
+    use super::{
+        FlightTarget, LEAVE_SHIFT, POP_SCALE, RISE_LIFT, ROW_HEIGHT, ROW_STEP, flight_rect,
+        leave_style, pop_style, rail_style, rise_style,
+    };
 
     fn state_with_rows(count: usize) -> crate::state::AppState {
         let mut state = test_support::catalog_state();
@@ -614,12 +1278,317 @@ mod tests {
         state
     }
 
+    /// A running row for catalog entry `index`, as the supervisor would add it.
+    fn extra_row(state: &crate::state::AppState, index: usize) -> Row {
+        Row {
+            game_id: state.game_id(index).expect("sample id").to_owned(),
+            name: state.game_name(index).to_owned(),
+            pid: 0,
+            elapsed: Duration::from_secs(5),
+        }
+    }
+
+    /// 60 fps steps, so a 150–240 ms animation spans several frames.
+    fn motion_harness(state: crate::state::AppState) -> egui_kittest::Harness<'static, App> {
+        let harness = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(400.0, 640.0))
+            .with_step_dt(1.0 / 60.0)
+            .build_ui_state(
+                |ui, app: &mut App| crate::app::draw(ui, &mut app.state, &mut app.logs),
+                App::new(state),
+            );
+        crate::theme::apply(&harness.ctx);
+        harness
+    }
+
     fn open_harness(count: usize) -> egui_kittest::Harness<'static, App> {
         let mut state = state_with_rows(count);
         state.running_open = true;
         let mut harness = test_support::harness_for(state, egui::vec2(400.0, 640.0));
         harness.run_steps(3);
         harness
+    }
+
+    /// The drawer's row for `name` — the list behind it is a row too.
+    fn drawer_row(harness: &egui_kittest::Harness<'static, App>, name: &str) -> egui::Rect {
+        harness
+            .query_all_by_role_and_label(Role::Button, name)
+            .max_by(|a, b| a.rect().left().total_cmp(&b.rect().left()))
+            .expect("the drawer row")
+            .rect()
+    }
+
+    #[test]
+    fn motion_curves_and_rects_match_the_prototype() {
+        // rise: translateY(6px) → 0, opacity 0 → 1, spring.
+        assert_eq!(rise_style(0.0), (RISE_LIFT, 0.0));
+        assert_eq!(rise_style(1.0), (0.0, 1.0));
+        let (dy, alpha) = rise_style(0.5);
+        assert!(dy > 0.0 && dy < RISE_LIFT, "dy = {dy}");
+        assert!(alpha > 0.0 && alpha < 1.0, "alpha = {alpha}");
+        assert!(
+            rise_style(0.35).1 > 0.35,
+            "--ease-spring overshoots the linear ramp"
+        );
+
+        // .run.leaving: translateX(8px), opacity 0, --dur-fast --ease-out.
+        assert_eq!(leave_style(0.0), (0.0, 1.0));
+        assert_eq!(leave_style(1.0), (LEAVE_SHIFT, 0.0));
+        let (dx, fade) = leave_style(0.5);
+        assert!(dx > 0.0 && dx < LEAVE_SHIFT, "dx = {dx}");
+        assert!(fade > 0.0 && fade < 1.0, "fade = {fade}");
+
+        // pop: scale(.6) → 1, opacity 0 → 1, spring.
+        assert_eq!(pop_style(0.0), (POP_SCALE, 0.0));
+        assert_eq!(pop_style(1.0), (1.0, 1.0));
+        let (scale, opacity) = pop_style(0.5);
+        assert!(scale > POP_SCALE && scale < 1.0, "scale = {scale}");
+        assert!(opacity > 0.0 && opacity < 1.0, "opacity = {opacity}");
+
+        // flyRunIcons interpolates the rect (translate + scale about top-left).
+        let from = egui::Rect::from_min_size(egui::pos2(300.0, 100.0), egui::vec2(28.0, 28.0));
+        let to = egui::Rect::from_min_size(egui::pos2(120.0, 130.0), egui::vec2(32.0, 32.0));
+        assert_eq!(flight_rect(from, to, 0.0), from);
+        assert_eq!(flight_rect(from, to, 1.0), to);
+        let mid = flight_rect(from, to, 0.5);
+        assert!(mid.left() < from.left() && mid.left() > to.left());
+        assert!(mid.width() > 28.0 && mid.width() < 32.0);
+
+        // The strip: opacity over --dur-fast, the translateX slide over --dur.
+        assert_eq!(rail_style(0.0), (0.0, 1.0));
+        let (opacity, slide) = rail_style(f64::from(super::DUR));
+        assert_eq!((opacity, slide), (1.0, 0.0));
+        let (opacity, slide) = rail_style(f64::from(super::DUR_FAST));
+        assert!((opacity - 1.0).abs() < 1e-6, "opacity = {opacity}");
+        assert!(slide > 0.0, "the slide runs for 200 ms, not 150");
+    }
+
+    #[test]
+    fn new_row_rises_from_six_pixels_then_settles() {
+        let mut state = state_with_rows(1);
+        state.running_open = true;
+        let mut harness = motion_harness(state);
+        harness.run_steps(40);
+
+        let row = extra_row(&harness.state().state, 1);
+        let name = row.name.clone();
+        harness.state_mut().state.rows.push(row);
+        harness.run_steps(1);
+        let first = drawer_row(&harness, &name).top();
+
+        harness.run_steps(4);
+        let mid = drawer_row(&harness, &name).top();
+
+        harness.run_steps(30);
+        let settled = drawer_row(&harness, &name).top();
+
+        assert!(
+            (first - settled - RISE_LIFT).abs() < 0.01,
+            "the row starts at translateY(6px): {}",
+            first - settled
+        );
+        assert!(
+            mid < first && mid > settled,
+            "mid-rise is between the start and the end: {mid} not in ({settled}, {first})"
+        );
+    }
+
+    #[test]
+    fn stopped_row_leaves_then_rows_below_slide_up() {
+        let mut state = state_with_rows(3);
+        state.running_open = true;
+        let mut harness = motion_harness(state);
+        harness.run_steps(40);
+
+        let stopped = harness.state().state.rows[0].name.clone();
+        let stopped_id = harness.state().state.rows[0].game_id.clone();
+        let second = harness.state().state.rows[1].name.clone();
+        let stopped_rect = drawer_row(&harness, &stopped);
+        let before = drawer_row(&harness, &second);
+
+        harness.state_mut().state.rows.remove(0);
+        harness.run_steps(1);
+
+        let ghosts = super::store(&harness.ctx, |store| store.leaving.clone());
+        assert_eq!(ghosts.len(), 1, "the stopped row leaves a ghost");
+        assert_eq!(ghosts[0].name, stopped);
+        assert_eq!(ghosts[0].game_id, stopped_id, "the ghost keeps its icon");
+        assert!((ghosts[0].rect.height() - ROW_HEIGHT).abs() < 0.5);
+        assert!(
+            (ghosts[0].rect.top() - stopped_rect.top()).abs() < 0.5,
+            "the ghost keeps the slot it last occupied"
+        );
+
+        // The rows under it hold their place while the ghost is still there.
+        let held = drawer_row(&harness, &second);
+        assert!(
+            (held.top() - before.top()).abs() < 0.5,
+            "hold: {} vs {}",
+            held.top(),
+            before.top()
+        );
+
+        harness.run_steps(16); // 0.27 s: past the 180 ms hold, mid-slide
+        let sliding = drawer_row(&harness, &second).top();
+        assert!(
+            sliding < held.top() && sliding > held.top() - ROW_STEP,
+            "sliding between {held:?} and one row up: {sliding}"
+        );
+
+        harness.run_steps(20);
+        let settled = drawer_row(&harness, &second).top();
+        assert!(
+            (settled - (before.top() - ROW_STEP)).abs() < 1.0,
+            "one row up: {settled} vs {}",
+            before.top() - ROW_STEP
+        );
+        assert!(super::store(&harness.ctx, |store| store.leaving.is_empty()));
+    }
+
+    #[test]
+    fn rail_icon_pops_in_when_a_game_starts() {
+        let mut harness = motion_harness(state_with_rows(0));
+        harness.run_steps(12);
+        assert!(harness.query_by_label("Running games").is_none());
+
+        let row = extra_row(&harness.state().state, 0);
+        let id = row.game_id.clone();
+        harness.state_mut().state.rows.push(row);
+        harness.run_steps(1);
+
+        let first = super::store(&harness.ctx, |store| store.rail_rects.get(&id).copied())
+            .expect("the rail paints its icon");
+        assert!(
+            (first.width() - 28.0 * POP_SCALE).abs() < 0.6,
+            "starts at scale(.6): {}",
+            first.width()
+        );
+        assert!(
+            harness.ctx.has_requested_repaint(),
+            "the pop keeps animating"
+        );
+
+        harness.run_steps(30);
+        let landed = super::store(&harness.ctx, |store| store.rail_rects.get(&id).copied())
+            .expect("the rail still paints its icon");
+        assert!(
+            (landed.width() - 28.0).abs() < 0.1,
+            "ends at scale(1): {}",
+            landed.width()
+        );
+    }
+
+    #[test]
+    fn rail_slides_in_with_the_first_game() {
+        let mut harness = motion_harness(state_with_rows(0));
+        harness.run_steps(12);
+        let row = extra_row(&harness.state().state, 0);
+        harness.state_mut().state.rows.push(row);
+        harness.run_steps(1);
+        let at = super::store(&harness.ctx, |store| store.rail_appear_at)
+            .expect("the strip animates in");
+        assert!(harness.ctx.has_requested_repaint());
+        let (opacity, slide) = rail_style(harness.ctx.input(|input| input.time) - at);
+        assert!(opacity < 0.05, "starts faded: {opacity}");
+        assert!(slide > 0.95, "starts a strip out to the right: {slide}");
+
+        harness.run_steps(20); // 0.33 s
+        let (opacity, slide) = rail_style(harness.ctx.input(|input| input.time) - at);
+        assert_eq!((opacity, slide), (1.0, 0.0));
+
+        // Reduce motion: the strip is in place on the first frame, no frames asked for.
+        let mut still_state = state_with_rows(0);
+        still_state.prefs.reduce_motion = true;
+        let mut still = motion_harness(still_state);
+        still.run_steps(12);
+        let row = extra_row(&still.state().state, 0);
+        still.state_mut().state.rows.push(row);
+        still.run_steps(1);
+        assert!(
+            super::store(&still.ctx, |store| store.rail_appear_at).is_none(),
+            "no slide without motion"
+        );
+        assert!(!still.ctx.has_requested_repaint());
+    }
+
+    #[test]
+    fn icons_fly_between_the_rail_and_the_drawer() {
+        let state = state_with_rows(1);
+        let id = state.rows[0].game_id.clone();
+        let mut harness = motion_harness(state);
+        harness.run_steps(30);
+        let rail = super::store(&harness.ctx, |store| store.rail_rects.get(&id).copied())
+            .expect("the rail paints its icon");
+        assert!((rail.width() - 28.0).abs() < 0.1);
+
+        harness.state_mut().state.running_open = true;
+        harness.run_steps(1);
+        let flights = super::store(&harness.ctx, |store| store.flights.clone());
+        assert_eq!(flights.len(), 1, "the icon flies in when the drawer opens");
+        let flight = &flights[0];
+        assert_eq!(flight.target, FlightTarget::Drawer);
+        assert_eq!(flight.from, rail);
+        assert!((flight.to.width() - 32.0).abs() < 0.01);
+        assert!(flight.to.left() < rail.left() - 10.0, "lands on the row");
+
+        harness.run_steps(25); // 0.42 s: landed
+        assert!(
+            super::store(&harness.ctx, |store| store.flights.is_empty()),
+            "the ghost is gone once it has landed"
+        );
+
+        harness
+            .get_by_role_and_label(Role::Button, "Collapse running games")
+            .click();
+        harness.run_steps(1);
+        let flights = super::store(&harness.ctx, |store| store.flights.clone());
+        assert_eq!(flights.len(), 1, "the icon flies back on close");
+        let flight = &flights[0];
+        assert_eq!(flight.target, FlightTarget::Rail);
+        assert!((flight.from.width() - 32.0).abs() < 0.01);
+        assert!((flight.to.width() - 28.0).abs() < 0.01);
+        assert_eq!(flight.to, rail);
+    }
+
+    #[test]
+    fn reduce_motion_jumps_to_the_end_state() {
+        let mut state = state_with_rows(2);
+        state.prefs.reduce_motion = true;
+        state.running_open = true;
+        let mut harness = motion_harness(state);
+        harness.run_steps(4);
+
+        assert!(
+            super::store(&harness.ctx, |store| store.flights.is_empty()),
+            "no flight without motion"
+        );
+        let id = harness.state().state.rows[0].game_id.clone();
+        let art = super::store(&harness.ctx, |store| store.rail_rects.get(&id).copied())
+            .expect("the rail paints its icon");
+        assert!((art.width() - 28.0).abs() < 0.1, "no pop without motion");
+
+        let row = extra_row(&harness.state().state, 2);
+        let name = row.name.clone();
+        harness.state_mut().state.rows.push(row);
+        harness.run_steps(1);
+        let first = drawer_row(&harness, &name);
+        harness.run_steps(20);
+        let settled = drawer_row(&harness, &name);
+        assert!(
+            (first.top() - settled.top()).abs() < 0.01,
+            "the row is at its final place at once"
+        );
+
+        harness.state_mut().state.rows.remove(0);
+        harness.run_steps(1);
+        assert!(
+            super::store(&harness.ctx, |store| store.leaving.is_empty()),
+            "no ghost without motion"
+        );
+        assert!(
+            !harness.ctx.has_requested_repaint(),
+            "reduce motion must not ask for animation frames"
+        );
     }
 
     #[test]
@@ -778,5 +1747,43 @@ mod tests {
         let harness = open_harness(0);
         harness.get_by_role_and_label(Role::Label, "Nothing running");
         harness.get_by_role_and_label(Role::Label, "Games you start appear here with a timer.");
+    }
+
+    #[test]
+    fn drawer_slides_in_from_the_right_edge() {
+        let mut state = state_with_rows(1);
+        state.running_open = true;
+        let mut harness = motion_harness(state);
+        harness.run_steps(1);
+        let early = harness
+            .get_by_role_and_label(Role::Button, "Collapse running games")
+            .rect();
+        harness.run_steps(30);
+        let rest = harness
+            .get_by_role_and_label(Role::Button, "Collapse running games")
+            .rect();
+
+        assert!(
+            early.left() > rest.left() + 1.0,
+            "the drawer starts off the right edge: {early:?} vs {rest:?}"
+        );
+        assert!(
+            (rest.right() + 12.0 - 400.0).abs() < 0.5,
+            "it rests flush against the right edge: {rest:?}"
+        );
+
+        // Reduce motion: no slide, the drawer is in place on the first frame.
+        let mut still_state = state_with_rows(1);
+        still_state.running_open = true;
+        still_state.prefs.reduce_motion = true;
+        let mut still = motion_harness(still_state);
+        still.run_steps(1);
+        let first = still
+            .get_by_role_and_label(Role::Button, "Collapse running games")
+            .rect();
+        assert!(
+            (first.left() - rest.left()).abs() < 0.5,
+            "no slide without motion: {first:?} vs {rest:?}"
+        );
     }
 }
