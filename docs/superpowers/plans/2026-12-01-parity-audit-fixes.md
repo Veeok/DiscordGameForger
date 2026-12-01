@@ -107,7 +107,16 @@
   - `menu_row_fill_fades_150ms` (A13#6).
   - `long_duration_grows_the_picker`: "10080 min" never under the chevron (A13#8).
   - `state_line_and_picker_letter_spacing`: 0.01 and 0.02em (A03#7, #11).
-- [ ] Implement. When Audit 11 (island layout) lands, append its verified rows here before dispatch.
+- [ ] Audit 11 (landed). Tests:
+  - `play_stop_glyphs_use_the_16_viewbox_paths`: triangle ≈ 9.56 × 11.25, square ≈ 10.13 at 18 px; paint via the `widgets.rs` path (L935–936, A11#1).
+  - `now_stack_is_centred_in_a_40px_box`: name cap-top ≈ 19 px below the island top border (L351–352, A11#2).
+  - `island_is_66px_border_box`: 8 + 48 + 8 padding plus two 1 px borders. This corrects the earlier 64 px ruling (A11).
+  - `portrait_island_gap_is_4px`: `@media (max-width: 650px)`, L526 (A11).
+  - `count_chip_sizes_to_its_text`: no hard-coded 64 px (A11).
+  - `play_focus_ring_offset_3px` (A11).
+  - `disabled_play_keeps_border` (A11).
+  - The wide island height is already fixed by `c41a458`; the audit measured a stale capture.
+- [ ] Implement.
 - [ ] Gate, then commit `fix(ui): island and goal menu parity from the audit`.
 
 ### Task 4: Portrait Running drawer and rail
@@ -227,7 +236,7 @@
 | 04 title bar | Task 1, or a new title-bar task if `titlebar.rs` needs changes |
 | 05 status bar | Task 6 |
 | 10 list states | Task 2 (folded in; scrollbar helper used by Tasks 4, 6, 8) |
-| 11 island layout | Task 3 |
+| 11 island layout | Task 3 (folded in) |
 | 16 running rail | Task 4 (portrait) and Task 8 (wide rail) |
 | 17 settings | Task 5 |
 | 19 wide detail | Task 8 (folded in) |
