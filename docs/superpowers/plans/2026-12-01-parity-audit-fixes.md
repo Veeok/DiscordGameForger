@@ -192,7 +192,11 @@
   - `detail_enters_with_stagger`: 200 ms fade and 6 px rise, children delayed 30/60 ms (L252–255, A20).
   - `detail_typography`: name 28 px/1.15 −0.015em; status 0.01em; badges 0.02em (A03#8–#10).
   - `detail_shows_skeleton_while_catalog_loads`: a selected or remembered game while `catalog` is loading renders a 64 px art slot, a 28 px title bar, two tag bars and two file-row bars in the final geometry, with no layout shift on arrival (DESIGN.md §10).
-- [ ] When Audit 19 (wide detail) lands, append its verified rows.
+- [ ] Audit 19 (landed). Tests, all with egui `item_spacing`/`interact_size` zeroed inside the detail pane:
+  - `files_section_starts_at_css_offset`: h3 line box 11 px, no extra 8 px gaps; heading ink ≈ y 201, box top ≈ 221.7 at 1280×800 (A19#1).
+  - `file_rows_are_css_height`: rows ≈ 39.7 px; box ≈ 79.4 px for two rows; separator 19/20 px around the text (A19#2).
+  - `blank_state_steps_on_36px_pitch`: block ≈ 175 px (A19#3).
+  - Then the rest of A19's verified rows (#4–#16).
 - [ ] Gate, then commit `fix(ui): wide layout, detail and wide motion parity from the audit`.
 
 ### Task 9: Integrate, verify and report
@@ -218,7 +222,7 @@
 | 11 island layout | Task 3 |
 | 16 running rail | Task 4 (portrait) and Task 8 (wide rail) |
 | 17 settings | Task 5 |
-| 19 wide detail | Task 8 |
+| 19 wide detail | Task 8 (folded in) |
 
 ## Already done (for the record)
 
