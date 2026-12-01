@@ -75,6 +75,14 @@
   - `icon_fades_in_180ms`: `fadein .18s`, L229/L798 (A09#2).
   - `slash_and_ctrl_k_wait_for_catalog` (L1322, A08#6).
   - `escape_clears_search_and_keeps_caret` (L1333, A08#8).
+- [ ] Audit 10 (landed). A10 visible #1 (art slot) was already done by `fb62190`. Tests:
+  - `loading_skeleton_uses_the_bled_row_geometry`: art at x 16 like real rows; bar 70 % of the bled text column, 227 px at 400 px (A10#2).
+  - `auto_hiding_scrollbar_helper_is_shared`: produces `pub(crate) fn auto_scrollbar(ui: &mut Ui, area_rect: Rect, t: Tokens, id: Id) -> ScrollStyle` with the 14/45/100 % states, a reserved track and 150/250 ms fades. Tasks 4, 6 and 8 apply it to the run list, log and detail (A10#3).
+- [ ] Owner request 2026-12-01, mirroring the prototype change `renderRows`/`skelRow`/`revealVisible`. Tests:
+  - `rows_are_skeletons_until_scroll_pauses`: a row that comes into view while scrolling paints the art slot plus two pulsing bars inside the 21 px name and 15.6 px genre line boxes. 90 ms after the scroll stops, only on-screen rows get title, genres and icon, with a 180 ms fade-in. `show_rows` overscan rows stay skeletons.
+  - `search_results_are_skeletons_until_typing_pauses`: 180 ms; the count updates at once; the selected game's row is never a skeleton.
+  - `skeleton_row_keeps_accessible_name_and_busy`: label = game name, busy = true.
+  - `placeholders_step_to_selected_on_hover`: bars and art slot use `t.selected` while the row is hovered, because hover = muted in light.
 - [ ] Implement each item. Magnifier handle gets round caps (A08#12). Ctrl+F stays: the C# app has it and `ui_tests` asserts it. Record that as a deliberate divergence in the commit.
 - [ ] Rejected: skeleton "darkens toward black" (A09#3). `gamma_multiply` scales premultiplied alpha, so it already fades toward the canvas.
 - [ ] Gate, then commit `fix(ui): list, search and icon-slot parity from the audit`.
@@ -218,7 +226,7 @@
 |---|---|
 | 04 title bar | Task 1, or a new title-bar task if `titlebar.rs` needs changes |
 | 05 status bar | Task 6 |
-| 10 list states | Task 2 |
+| 10 list states | Task 2 (folded in; scrollbar helper used by Tasks 4, 6, 8) |
 | 11 island layout | Task 3 |
 | 16 running rail | Task 4 (portrait) and Task 8 (wide rail) |
 | 17 settings | Task 5 |
