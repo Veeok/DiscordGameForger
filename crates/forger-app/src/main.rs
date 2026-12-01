@@ -151,6 +151,7 @@ fn run(mut state: AppState, logs: LogHandle) -> eframe::Result {
         .with_inner_size(state.prefs.window_size)
         .with_min_inner_size(app::MIN_WINDOW_SIZE)
         .with_resizable(true)
+        .with_decorations(false)
         .with_maximize_button(true);
     match eframe::icon_data::from_png_bytes(ICON_PNG) {
         Ok(icon) => viewport = viewport.with_icon(icon),

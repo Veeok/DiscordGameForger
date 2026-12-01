@@ -149,7 +149,6 @@ pub struct ForgerApp {
 
 impl ForgerApp {
     pub fn new(ctx: &egui::Context, state: AppState, logs: LogHandle) -> Self {
-        ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(false));
         crate::ui::thumbnails::install(ctx, state.cache_dir().join("icons"));
         let (tx, rx) = mpsc::channel();
         if state.prefs.auto_update_check {
