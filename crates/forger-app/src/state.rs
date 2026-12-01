@@ -454,7 +454,7 @@ impl AppState {
 
         if self.is_running(&id) {
             info!("{name} is already running.");
-            self.set_notice(Level::Warn, format!("{name} is already running."));
+            self.set_notice(Level::Warn, format!("{name} is already running"));
             return;
         }
         if !has_executables {
@@ -566,7 +566,7 @@ impl AppState {
                 self.goal_starts.insert(id.clone(), Instant::now());
                 self.refresh_rows();
                 self.selected_running = Some(id);
-                self.set_notice(Level::Info, format!("Spoofing {name}."));
+                self.set_notice(Level::Info, format!("{name} is now showing on Discord"));
             }
             Err(e) => {
                 error!("Failed to start spoof process for {name}: {e}");
