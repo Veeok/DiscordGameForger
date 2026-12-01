@@ -5,7 +5,7 @@ use std::time::Instant;
 use crate::app::LogView;
 use crate::state::{AppState, Level, Notice};
 use eframe::egui::{
-    self, Align, Align2, Frame, Id, Key, Layout, Rect, ScrollArea, Sense, Stroke,
+    self, Align, Align2, Frame, Id, Key, Layout, Margin, Rect, ScrollArea, Sense, Stroke,
     StrokeKind, Vec2, WidgetInfo, WidgetType,
 };
 
@@ -641,21 +641,269 @@ fn paint_library_icon(ui: &egui::Ui, rect: Rect, color: egui::Color32) {
     }
 }
 
-fn detail_pane(ui: &mut egui::Ui, rect: Rect, state: &mut AppState, _t: Tokens) {
+fn detail_pane(ui: &mut egui::Ui, rect: Rect, state: &mut AppState, t: Tokens) {
     let mut child = ui.new_child(
         egui::UiBuilder::new()
             .max_rect(rect.shrink2(egui::vec2(40.0, 32.0)))
             .layout(Layout::top_down(Align::Min)),
     );
     child.set_clip_rect(rect);
-    if state.selected_index().is_none() {
-        child.with_layout(Layout::top_down_justified(Align::Center), |ui| {
-            ui.add_space((rect.height() - 220.0).max(0.0) / 2.0);
-            ui.heading("Pick a game from your quest");
-            ui.label("Discord will think it’s running.");
+    let Some(index) = state.selected_index() else {
+        blank_detail(&mut child, rect, state.loading, t);
+        return;
+    };
+    let Some(game) = state.catalog.as_ref().and_then(|catalog| catalog.get(index)) else {
+        return;
+    };
+    let game_id = game.id.clone();
+    let game_name = game.name.clone();
+    let themes = game.themes.clone();
+    let executables: Vec<_> = game
+        .win32_executables()
+        .map(|executable| executable.name.clone())
+        .collect();
+    let running = state.is_running(&game_id);
+
+    ScrollArea::vertical()
+        .id_salt("wide-detail")
+        .auto_shrink([false, false])
+        .show(&mut child, |ui| {
+            ui.set_width(ui.available_width());
+            let (header, _) =
+                ui.allocate_exact_size(egui::vec2(ui.available_width(), 82.0), Sense::hover());
+            let art = Rect::from_min_size(header.min, egui::vec2(64.0, 64.0));
+            game_art(ui, state, art, &game_id, &game_name, t);
+            ui.painter().rect_stroke(
+                art,
+                tokens::R,
+                Stroke::new(1.0, t.border),
+                StrokeKind::Inside,
+            );
+            let text_rect = Rect::from_min_max(
+                egui::pos2(art.right() + 16.0, header.top()),
+                header.max,
+            );
+            let mut text_ui = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(text_rect)
+                    .layout(Layout::top_down(Align::Min)),
+            );
+            text_ui.spacing_mut().item_spacing.y = 4.0;
+            text_ui.add(
+                egui::Label::new(
+                    egui::RichText::new(&game_name)
+                        .font(tokens::font(ui.ctx(), 28.0, Weight::SemiBold))
+                        .color(t.fg),
+                )
+                .truncate()
+                .selectable(false),
+            );
+            text_ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                for theme in &themes {
+                    Frame::new()
+                        .fill(t.muted)
+                        .stroke(Stroke::new(1.0, t.border))
+                        .corner_radius(tokens::R_SM)
+                        .inner_margin(Margin::symmetric(8, 2))
+                        .show(ui, |ui| {
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(theme)
+                                        .font(tokens::font(ui.ctx(), 12.0, Weight::Regular))
+                                        .color(t.text),
+                                )
+                                .selectable(false),
+                            );
+                        });
+                }
+            });
+            let status_text = if running {
+                "Showing on your Discord profile"
+            } else {
+                "Not on your Discord profile yet"
+            };
+            let status = text_ui.add(
+                egui::Label::new(
+                    egui::RichText::new(status_text)
+                        .font(tokens::font(ui.ctx(), 13.0, Weight::Regular))
+                        .color(t.text),
+                )
+                .selectable(false),
+            );
+            text_ui.painter().circle_filled(
+                egui::pos2(status.rect.left() - 8.0, status.rect.center().y),
+                3.0,
+                if running { t.fg } else { t.text },
+            );
+
+            ui.add_space(24.0);
+            ui.add(
+                egui::Label::new(tokens::text(
+                    ui.ctx(),
+                    "FILES DISCORD LOOKS FOR",
+                    11.0,
+                    Weight::SemiBold,
+                    t.text,
+                    0.08,
+                ))
+                .selectable(false),
+            );
+            // Keep the spoken label in natural case while painting the CSS uppercase copy.
+            let heading = ui.interact(
+                ui.min_rect(),
+                Id::new("wide-files-heading-a11y"),
+                Sense::hover(),
+            );
+            heading.widget_info(|| {
+                WidgetInfo::labeled(WidgetType::Label, true, "Files Discord looks for")
+            });
+            ui.add_space(12.0);
+
+            Frame::new()
+                .fill(t.surface)
+                .stroke(Stroke::new(1.0, t.border))
+                .corner_radius(tokens::R)
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    for (position, executable) in executables.iter().enumerate() {
+                        if position > 0 {
+                            let y = ui.cursor().top();
+                            ui.painter().hline(
+                                ui.max_rect().x_range(),
+                                y,
+                                Stroke::new(1.0, t.border),
+                            );
+                        }
+                        file_row(ui, executable, &state.details, t);
+                    }
+                });
+            ui.add_space(120.0);
         });
+}
+
+fn blank_detail(ui: &mut egui::Ui, rect: Rect, loading: bool, t: Tokens) {
+    ui.with_layout(Layout::top_down(Align::Center), |ui| {
+        ui.add_space((rect.height() - 250.0).max(0.0) / 2.0);
+        let title = if loading {
+            "Getting Discord’s game list"
+        } else {
+            "Pick a game from your quest"
+        };
+        let description = if loading {
+            "This only takes a moment."
+        } else {
+            "Discord will think it’s running."
+        };
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(title)
+                    .font(tokens::font(ui.ctx(), 20.0, Weight::SemiBold))
+                    .color(t.fg),
+            )
+            .selectable(false),
+        );
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(description)
+                    .font(tokens::font(ui.ctx(), 14.0, Weight::Regular))
+                    .color(t.text),
+            )
+            .selectable(false),
+        );
+        ui.add_space(24.0);
+        for (number, copy) in [
+            (1, "Search for the game your quest asks for"),
+            (2, "Press Play below"),
+            (3, "Leave it running until the quest is done"),
+        ] {
+            ui.horizontal(|ui| {
+                let (circle, _) = ui.allocate_exact_size(egui::vec2(24.0, 24.0), Sense::hover());
+                ui.painter().circle(
+                    circle.center(),
+                    12.0,
+                    t.surface,
+                    Stroke::new(1.0, t.border),
+                );
+                ui.painter().text(
+                    circle.center(),
+                    Align2::CENTER_CENTER,
+                    number.to_string(),
+                    tokens::font(ui.ctx(), 12.0, Weight::SemiBold),
+                    t.fg,
+                );
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(copy)
+                            .font(tokens::font(ui.ctx(), 14.0, Weight::Regular))
+                            .color(t.text),
+                    )
+                    .selectable(false),
+                );
+            });
+            ui.add_space(12.0);
+        }
+    });
+}
+
+fn file_row(ui: &mut egui::Ui, executable: &str, details: &str, t: Tokens) {
+    let rejected = details.lines().any(|line| {
+        line.contains(executable) && line.contains("(rejected:")
+    });
+    let chosen = details.lines().any(|line| {
+        line.contains(executable) && line.contains("(launching)")
+    });
+    let (rect, _) =
+        ui.allocate_exact_size(egui::vec2(ui.available_width(), 42.0), Sense::hover());
+    let badge = if chosen {
+        "Will use"
+    } else if rejected {
+        "Skipped — unsafe name"
     } else {
-        child.label("Game details");
+        ""
+    };
+    let badge_width = if badge.is_empty() { 0.0 } else { 150.0 };
+    let code_rect = Rect::from_min_max(
+        rect.min + egui::vec2(16.0, 0.0),
+        egui::pos2(rect.right() - 16.0 - badge_width, rect.bottom()),
+    );
+    let mut code_ui = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(code_rect)
+            .layout(Layout::left_to_right(Align::Center)),
+    );
+    let mut code = egui::RichText::new(executable)
+        .font(tokens::mono(13.0))
+        .color(if rejected { t.text } else { t.fg });
+    if rejected {
+        code = code.strikethrough();
+    }
+    code_ui.add(egui::Label::new(code).wrap());
+    if !badge.is_empty() {
+        ui.painter().text(
+            egui::pos2(rect.right() - 16.0, rect.center().y),
+            Align2::RIGHT_CENTER,
+            badge,
+            tokens::font(
+                ui.ctx(),
+                12.0,
+                if chosen {
+                    Weight::SemiBold
+                } else {
+                    Weight::Regular
+                },
+            ),
+            if chosen { t.fg } else { t.text },
+        );
+        let badge_node = ui.interact(
+            Rect::from_min_max(
+                egui::pos2(rect.right() - 16.0 - badge_width, rect.top()),
+                egui::pos2(rect.right() - 16.0, rect.bottom()),
+            ),
+            Id::new(("wide-file-badge", executable)),
+            Sense::hover(),
+        );
+        badge_node.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, badge));
     }
 }
 
@@ -751,5 +999,33 @@ mod tests {
         harness.run_steps(2);
         harness.get_by_label("Expand games");
         assert!(harness.query_by_label("Search games").is_none());
+    }
+
+    #[test]
+    fn blank_detail_uses_the_prototype_onboarding_copy() {
+        let mut harness = test_support::harness_with_catalog(eframe::egui::vec2(1280.0, 800.0));
+        harness.run_steps(3);
+        harness.get_by_label("Pick a game from your quest");
+        harness.get_by_label("Discord will think it’s running.");
+        harness.get_by_label("Search for the game your quest asks for");
+        harness.get_by_label("Press Play below");
+        harness.get_by_label("Leave it running until the quest is done");
+    }
+
+    #[test]
+    fn selected_detail_renders_tags_status_and_executable_rows() {
+        let mut state = test_support::catalog_state();
+        let index = (0..state.catalog.as_ref().unwrap().len())
+            .find(|&index| state.game_name(index) == "Team Fortress 2")
+            .unwrap();
+        state.select_game(index);
+        let mut harness = test_support::harness_for(state, eframe::egui::vec2(1280.0, 800.0));
+        harness.run_steps(3);
+        assert!(harness.query_all_by_label("Team Fortress 2").count() >= 2);
+        harness.get_by_label("Not on your Discord profile yet");
+        harness.get_by_label("Files Discord looks for");
+        harness.get_by_label("hl2tf.exe");
+        harness.get_by_label(">hl2.exe");
+        harness.get_by_label("Will use");
     }
 }
