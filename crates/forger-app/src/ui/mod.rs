@@ -135,14 +135,25 @@ fn resize_edges(ctx: &egui::Context) {
     }
 }
 
-/// Game art: the cached Discord icon for `id`, or a letter tile until it loads.
+/// Game art for `id`, looked up in the catalog (see [`art`]).
 fn game_art(ui: &egui::Ui, state: &AppState, rect: egui::Rect, id: &str, name: &str, t: Tokens) {
     let hash = state
         .catalog
         .as_ref()
         .and_then(|c| c.games().iter().find(|g| g.id == id))
         .and_then(|g| g.icon_hash.as_deref());
-    if !thumbnails::paint(ui, rect, id, hash) {
-        widgets::tile(ui, rect, name, t);
+    art(ui, rect, id, hash, name, t);
+}
+
+/// Game art: the cached Discord icon, the pulsing `.art-slot` skeleton while it
+/// loads, or the letter tile when there is none (prototype `artHTML`, L759–768).
+fn art(ui: &egui::Ui, rect: egui::Rect, id: &str, hash: Option<&str>, name: &str, t: Tokens) {
+    match thumbnails::paint(ui, rect, id, hash) {
+        thumbnails::Art::Painted => {}
+        thumbnails::Art::Loading => {
+            let fill = t.muted.gamma_multiply(motion::pulse(ui));
+            ui.painter().rect_filled(rect, tokens::R_SM, fill);
+        }
+        thumbnails::Art::Missing => widgets::tile(ui, rect, name, t),
     }
 }

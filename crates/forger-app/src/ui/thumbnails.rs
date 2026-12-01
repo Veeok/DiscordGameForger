@@ -160,15 +160,26 @@ pub fn note_scroll(ctx: &egui::Context, offset: f32) {
     }
 }
 
-pub fn paint(ui: &egui::Ui, rect: egui::Rect, id: &str, hash: Option<&str>) -> bool {
+/// What a game's art slot shows (prototype `artHTML` and its image probe).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Art {
+    /// The icon was painted.
+    Painted,
+    /// The icon is on its way: the caller paints the pulsing `.art-slot`.
+    Loading,
+    /// No icon, or it failed to load: the caller paints the letter tile.
+    Missing,
+}
+
+pub fn paint(ui: &egui::Ui, rect: egui::Rect, id: &str, hash: Option<&str>) -> Art {
     let Some(hash) = hash.filter(|hash| valid_key(id, hash)) else {
-        return false;
+        return Art::Missing;
     };
     let Some(cache) = cache(ui.ctx()) else {
-        return false;
+        return Art::Missing;
     };
     let Ok(mut cache) = cache.lock() else {
-        return false;
+        return Art::Missing;
     };
     cache.clock = cache.clock.wrapping_add(1);
     let used = cache.clock;
@@ -178,18 +189,18 @@ pub fn paint(ui: &egui::Ui, rect: egui::Rect, id: &str, hash: Option<&str>) -> b
             egui::Image::new((texture.id(), rect.size()))
                 .corner_radius(4)
                 .paint_at(ui, rect);
-            return true;
+            return Art::Painted;
         }
-        return false;
+        return Art::Missing;
     }
     // show_rows may include overscan. Never queue a row outside the actual clip.
     if !ui.is_rect_visible(rect) || cache.pending.contains(id) {
-        return false;
+        return Art::Loading;
     }
     let elapsed = cache.scroll_at.elapsed();
     if elapsed < IDLE {
         ui.ctx().request_repaint_after(IDLE - elapsed);
-        return false;
+        return Art::Loading;
     }
     let job = Job {
         id: id.to_owned(),
@@ -202,7 +213,7 @@ pub fn paint(ui: &egui::Ui, rect: egui::Rect, id: &str, hash: Option<&str>) -> b
         // The queue is full: retry after the worker has drained some of it.
         ui.ctx().request_repaint_after(IDLE);
     }
-    false
+    Art::Loading
 }
 
 fn valid_key(id: &str, hash: &str) -> bool {
@@ -342,6 +353,57 @@ mod tests {
         assert!(load(&fetcher, dir.path(), "123", "abc").is_some());
         assert_eq!(fetcher.calls.load(Ordering::Relaxed), 2);
     }
+    #[test]
+    fn art_is_missing_loading_or_painted_like_the_prototype_slot() {
+        let ctx = egui::Context::default();
+        let (tx, _jobs) = mpsc::sync_channel(QUEUE);
+        let (results, rx) = mpsc::sync_channel(QUEUE);
+        ctx.data_mut(|d| {
+            d.insert_temp(
+                Id::new(KEY),
+                Arc::new(Mutex::new(Cache {
+                    tx,
+                    rx,
+                    entries: HashMap::new(),
+                    pending: HashSet::new(),
+                    epoch: Arc::new(AtomicU64::new(0)),
+                    scroll_at: Instant::now() - Duration::from_secs(1),
+                    scroll_offset: 0.0,
+                    clock: 0,
+                })),
+            )
+        });
+        let rect = egui::Rect::from_min_size(egui::pos2(8.0, 8.0), egui::vec2(32.0, 32.0));
+        let frame = |id: &str, hash: Option<&str>| {
+            let mut art = Art::Missing;
+            let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+                begin_frame(ui.ctx());
+                art = paint(ui, rect, id, hash);
+            });
+            art
+        };
+
+        // `g.icon` is empty: the letter tile, never a skeleton.
+        assert_eq!(frame("1", None), Art::Missing);
+        // The image is on its way: the pulsing `.art-slot`.
+        assert_eq!(frame("1", Some("abc")), Art::Loading);
+        assert_eq!(frame("1", Some("abc")), Art::Loading, "queued");
+        // `probe.onerror`: the slot becomes the letter tile.
+        results
+            .send(Loaded { id: "1".into(), hash: "abc".into(), image: None })
+            .unwrap();
+        assert_eq!(frame("1", Some("abc")), Art::Missing);
+        // `probe.onload`: the icon.
+        results
+            .send(Loaded {
+                id: "2".into(),
+                hash: "abc".into(),
+                image: Some(ColorImage::new([1, 1], vec![egui::Color32::WHITE])),
+            })
+            .unwrap();
+        assert_eq!(frame("2", Some("abc")), Art::Painted);
+    }
+
     #[test]
     fn untrusted_icon_keys_cannot_escape_the_cache_or_cdn_path() {
         assert!(valid_key("123", "abc123"));

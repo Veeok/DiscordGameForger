@@ -39,6 +39,18 @@ pub(super) fn ambient(ui: &egui::Ui) -> bool {
         && ui.input(|input| input.viewport().focused.unwrap_or(true))
 }
 
+/// `@keyframes pulse { 50% { opacity: .5 } }` over 1.2 s (CSS L245), shared by the
+/// list skeleton and the icon `.art-slot`: a fill multiplier from 1 to 0.5 and back.
+/// Rests at 1 when the loop can't run (reduced motion, window behind).
+pub(super) fn pulse(ui: &egui::Ui) -> f32 {
+    if !ambient(ui) {
+        return 1.0;
+    }
+    ui.ctx().request_repaint_after(AMBIENT_FRAME);
+    let time = ui.input(|input| input.time);
+    0.75 + 0.25 * (std::f64::consts::TAU * time / 1.2).cos() as f32
+}
+
 // ---------- CSS transitions ----------
 //
 // One leg of a `transition` or an `@keyframes` run, kept in `ctx` temp data
