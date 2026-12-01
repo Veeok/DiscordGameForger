@@ -12,7 +12,7 @@ use eframe::egui::{
 };
 
 use super::caption;
-use super::tokens::{self, R, R_SM, S1, S2, Tokens, Weight};
+use super::tokens::{self, DUR_FAST, R, R_SM, S1, S2, Tokens, Weight};
 use super::widgets::{self, Icon};
 use crate::app::LogView;
 use crate::state::{AppState, Level};
@@ -95,9 +95,9 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, t: Tokens) {
 
     let trigger = ui.ctx().data(|d| d.get_temp::<Rect>(update_id()));
     if let Some(trigger) = trigger
-        && card_open(ui.ctx())
+        && let Some(openness) = card_openness(ui.ctx())
     {
-        update_card(ui, state, trigger, t);
+        update_card(ui, state, trigger, t, openness);
     }
 }
 
@@ -300,7 +300,7 @@ fn update_notice(ui: &mut egui::Ui, rect: Rect, centre: f32, t: Tokens) {
     }
 }
 
-fn update_card(ui: &mut egui::Ui, state: &mut AppState, trigger: Rect, t: Tokens) {
+fn update_card(ui: &mut egui::Ui, state: &mut AppState, trigger: Rect, t: Tokens, openness: f32) {
     let ctx = ui.ctx().clone();
     let screen = ctx.content_rect();
     if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
@@ -336,6 +336,14 @@ fn update_card(ui: &mut egui::Ui, state: &mut AppState, trigger: Rect, t: Tokens
     };
     let mut install = false;
     let mut later = false;
+    // `.update-menu`: opacity 0, `translateY(4px) scale(.98)` from the bottom-left
+    // corner, easing to none over `--dur-fast`.
+    let (alpha, rise, scale) = card_transform(openness);
+    let corner = egui::pos2(left, bottom).to_vec2();
+    let transform = egui::emath::TSTransform::new(
+        corner * (1.0 - scale) + egui::vec2(0.0, rise),
+        scale,
+    );
     egui::Area::new(Id::new("native-update-card"))
         .order(egui::Order::Foreground)
         .anchor(
@@ -344,62 +352,66 @@ fn update_card(ui: &mut egui::Ui, state: &mut AppState, trigger: Rect, t: Tokens
         )
         .constrain(false)
         .show(&ctx, |ui| {
-            Frame::new()
-                .fill(fill)
-                .stroke(Stroke::new(1.0, t.border))
-                .corner_radius(R)
-                .inner_margin(Margin::same(16))
-                .shadow(Shadow {
-                    offset: [0, 12],
-                    blur: 32,
-                    spread: 0,
-                    color: t.shadow,
-                })
-                .show(ui, |ui| {
-                    ui.set_width(CARD_WIDTH - 32.0 - 2.0);
-                    ui.spacing_mut().item_spacing = Vec2::ZERO;
-                    ui.add(egui::Label::new(card_text(
-                        &ctx,
-                        "Update available",
-                        14.0,
-                        Weight::SemiBold,
-                        t.fg,
-                        18.2,
-                    )));
-                    ui.add_space(4.0);
-                    ui.add(egui::Label::new(card_text(
-                        &ctx,
-                        UPDATE_BODY,
-                        13.0,
-                        Weight::Regular,
-                        t.text,
-                        19.5,
-                    )));
-                    if !state.rows.is_empty() {
-                        ui.add_space(S1);
-                        // The card says what a restart costs before you install.
-                        let count = state.rows.len();
-                        let warn = if count == 1 {
-                            "1 running game will stop when the app restarts.".to_owned()
-                        } else {
-                            format!("{count} running games will stop when the app restarts.")
-                        };
+            ui.multiply_opacity(alpha);
+            // Visual only: the card's buttons keep their resting hit boxes.
+            ui.with_visual_transform(transform, |ui| {
+                Frame::new()
+                    .fill(fill)
+                    .stroke(Stroke::new(1.0, t.border))
+                    .corner_radius(R)
+                    .inner_margin(Margin::same(16))
+                    .shadow(Shadow {
+                        offset: [0, 12],
+                        blur: 32,
+                        spread: 0,
+                        color: t.shadow,
+                    })
+                    .show(ui, |ui| {
+                        ui.set_width(CARD_WIDTH - 32.0 - 2.0);
+                        ui.spacing_mut().item_spacing = Vec2::ZERO;
                         ui.add(egui::Label::new(card_text(
                             &ctx,
-                            &warn,
+                            "Update available",
+                            14.0,
+                            Weight::SemiBold,
+                            t.fg,
+                            18.2,
+                        )));
+                        ui.add_space(4.0);
+                        ui.add(egui::Label::new(card_text(
+                            &ctx,
+                            UPDATE_BODY,
                             13.0,
                             Weight::Regular,
-                            t.fg,
+                            t.text,
                             19.5,
                         )));
-                    }
-                    ui.add_space(S2);
-                    ui.spacing_mut().item_spacing.x = S1;
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        install = card_button(ui, "Install update", true, t).clicked();
-                        later = card_button(ui, "Later", false, t).clicked();
+                        if !state.rows.is_empty() {
+                            ui.add_space(S1);
+                            // The card says what a restart costs before you install.
+                            let count = state.rows.len();
+                            let warn = if count == 1 {
+                                "1 running game will stop when the app restarts.".to_owned()
+                            } else {
+                                format!("{count} running games will stop when the app restarts.")
+                            };
+                            ui.add(egui::Label::new(card_text(
+                                &ctx,
+                                &warn,
+                                13.0,
+                                Weight::Regular,
+                                t.fg,
+                                19.5,
+                            )));
+                        }
+                        ui.add_space(S2);
+                        ui.spacing_mut().item_spacing.x = S1;
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            install = card_button(ui, "Install update", true, t).clicked();
+                            later = card_button(ui, "Later", false, t).clicked();
+                        });
                     });
-                });
+            });
         });
     if install {
         ctx.open_url(egui::OpenUrl::new_tab(forger_core::config::RELEASES_URL));
@@ -488,8 +500,81 @@ fn card_open(ctx: &egui::Context) -> bool {
         .unwrap_or(false)
 }
 
+fn card_open_at_id() -> Id {
+    Id::new("native-update-open-at")
+}
+
+fn card_close_at_id() -> Id {
+    Id::new("native-update-close-at")
+}
+
 fn set_card_open(ctx: &egui::Context, open: bool) {
-    ctx.data_mut(|d| d.insert_temp(Id::new("native-update-open"), open));
+    ctx.data_mut(|d| {
+        d.insert_temp(Id::new("native-update-open"), open);
+        if open {
+            // A fresh open plays from the CSS start state, even mid-close.
+            d.remove::<f64>(card_open_at_id());
+            d.remove::<f64>(card_close_at_id());
+        }
+    });
+    ctx.request_repaint();
+}
+
+/// How far the card is through its `--dur-fast` open (or reverse close), `0.0`
+/// being the CSS start state and `1.0` the resting card. `None` when it is not
+/// on screen at all, so the card only pays for a frame while it moves.
+fn card_openness(ctx: &egui::Context) -> Option<f32> {
+    let now = ctx.input(|input| input.time);
+    let reduced = ctx.global_style().animation_time == 0.0;
+
+    if card_open(ctx) {
+        // The click is handled after the card was laid out, so the first frame it
+        // is drawn on is the start state rather than one frame into the fade.
+        let Some(start) = ctx.data(|d| d.get_temp::<f64>(card_open_at_id())) else {
+            ctx.data_mut(|d| d.insert_temp(card_open_at_id(), now));
+            if !reduced {
+                ctx.request_repaint();
+            }
+            return Some(if reduced { 1.0 } else { 0.0 });
+        };
+        if reduced {
+            return Some(1.0);
+        }
+        let t = ((now - start) as f32 / DUR_FAST).clamp(0.0, 1.0);
+        if t < 1.0 {
+            ctx.request_repaint();
+        }
+        return Some(tokens::ease_out(t));
+    }
+
+    // Closed, and it was never opened: nothing to animate away.
+    ctx.data(|d| d.get_temp::<f64>(card_open_at_id()))?;
+    let Some(close_at) = ctx.data(|d| d.get_temp::<f64>(card_close_at_id())) else {
+        ctx.data_mut(|d| d.insert_temp(card_close_at_id(), now));
+        ctx.request_repaint();
+        return Some(1.0);
+    };
+    let t = if reduced {
+        1.0
+    } else {
+        ((now - close_at) as f32 / DUR_FAST).clamp(0.0, 1.0)
+    };
+    if t >= 1.0 {
+        ctx.data_mut(|d| {
+            d.remove::<f64>(card_close_at_id());
+            d.remove::<f64>(card_open_at_id());
+        });
+        return None;
+    }
+    ctx.request_repaint();
+    Some(1.0 - tokens::ease_out(t))
+}
+
+/// `.update-menu`: `opacity: 0; transform: translateY(4px) scale(.98)` at rest-less
+/// start, `opacity: 1; transform: none` when open. Returns alpha, rise, scale.
+fn card_transform(openness: f32) -> (f32, f32, f32) {
+    let k = openness.clamp(0.0, 1.0);
+    (k, 4.0 * (1.0 - k), 1.0 - 0.02 * (1.0 - k))
 }
 
 // ---------- Activity toggle ----------
@@ -804,22 +889,33 @@ mod tests {
     }
 
     fn harness(state: AppState, dark: bool) -> Harness<'static, Screen> {
-        let harness = Harness::builder()
-            .with_size(vec2(400.0, 640.0))
-            .build_ui_state(
-                move |ui, screen: &mut Screen| {
-                    let t = Tokens::new(dark);
-                    show(ui, &mut screen.state, t);
-                    if screen.state.activity_open {
-                        activity(ui, &mut screen.logs, t);
-                    }
-                    toast(ui.ctx(), &screen.state, t);
-                },
-                Screen {
-                    state,
-                    logs: LogView::new(forger_core::logging::init()),
-                },
-            );
+        harness_at(state, dark, None)
+    }
+
+    /// The same surface, at 60 fps and with transitions on, for motion tests.
+    fn harness_at(
+        state: AppState,
+        dark: bool,
+        step: Option<f32>,
+    ) -> Harness<'static, Screen> {
+        let mut builder = Harness::builder().with_size(vec2(400.0, 640.0));
+        if let Some(step) = step {
+            builder = builder.with_step_dt(step);
+        }
+        let harness = builder.build_ui_state(
+            move |ui, screen: &mut Screen| {
+                let t = Tokens::new(dark);
+                show(ui, &mut screen.state, t);
+                if screen.state.activity_open {
+                    activity(ui, &mut screen.logs, t);
+                }
+                toast(ui.ctx(), &screen.state, t);
+            },
+            Screen {
+                state,
+                logs: LogView::new(forger_core::logging::init()),
+            },
+        );
         crate::theme::apply(&harness.ctx);
         harness
     }
@@ -1027,6 +1123,87 @@ mod tests {
             (rect.bottom() - expected).abs() <= 1.0,
             "the toast bottom {} is not {expected}",
             rect.bottom()
+        );
+    }
+
+    /// `.update-menu`: `opacity: 0; transform: translateY(4px) scale(.98)` at the
+    /// start of the entrance, nothing at the end.
+    #[test]
+    fn update_menu_starts_low_and_small_below_full_opacity() {
+        assert_eq!(card_transform(0.0), (0.0, 4.0, 0.98));
+        assert_eq!(card_transform(1.0), (1.0, 0.0, 1.0));
+        // Halfway through, every part of the transform is between the two.
+        let (alpha, rise, scale) = card_transform(0.5);
+        assert!(alpha > 0.0 && alpha < 1.0);
+        assert!(rise > 0.0 && rise < 4.0);
+        assert!(scale > 0.98 && scale < 1.0);
+    }
+
+    #[test]
+    fn update_menu_opens_and_closes_over_dur_fast() {
+        let mut state = test_support::catalog_state();
+        state.update_available = Some("0.2.0".into());
+        let mut h = harness_at(state, true, Some(1.0 / 60.0));
+        h.ctx.all_styles_mut(|style| style.animation_time = 0.2);
+        h.run_steps(2);
+        h.get_by_role_and_label(Role::Button, "Update available")
+            .click();
+        h.step();
+        assert_eq!(
+            card_openness(&h.ctx),
+            Some(0.0),
+            "the first frame the card is drawn on is the CSS start state"
+        );
+        h.run_steps(3);
+        let mid = card_openness(&h.ctx).expect("still opening");
+        assert!(mid > 0.0 && mid < 1.0, "opacity {mid} is mid-entrance");
+        h.run_steps(6);
+        assert_eq!(
+            card_openness(&h.ctx),
+            Some(1.0),
+            "it settles on the resting card"
+        );
+
+        // Closing runs the same 150 ms backwards, so the card is still there mid-way.
+        h.get_by_role_and_label(Role::Button, "Later").click();
+        h.step();
+        assert_eq!(
+            card_openness(&h.ctx),
+            Some(1.0),
+            "the reverse starts from the resting card"
+        );
+        h.run_steps(3);
+        let closing = card_openness(&h.ctx).expect("still closing");
+        assert!(closing < 1.0, "the card is fading out: {closing}");
+        h.run_steps(6);
+        assert_eq!(card_openness(&h.ctx), None, "the card is gone");
+        assert!(
+            h.query_by_role_and_label(Role::Button, "Install update")
+                .is_none(),
+            "and it left the layer tree with the animation"
+        );
+    }
+
+    #[test]
+    fn update_menu_skips_the_transition_with_reduce_motion() {
+        let mut state = test_support::catalog_state();
+        state.update_available = Some("0.2.0".into());
+        let mut h = harness_at(state, true, Some(1.0 / 60.0));
+        // The harness default, `animation_time == 0`, is the Reduce motion path.
+        h.run_steps(2);
+        h.get_by_role_and_label(Role::Button, "Update available")
+            .click();
+        h.step();
+        assert_eq!(
+            card_openness(&h.ctx),
+            Some(1.0),
+            "no entrance is played"
+        );
+        h.step();
+        assert_eq!(
+            card_openness(&h.ctx),
+            Some(1.0),
+            "the card stays put with no curve to play"
         );
     }
 }
