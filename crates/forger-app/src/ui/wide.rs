@@ -278,7 +278,6 @@ pub(crate) fn show(
             );
         });
 
-    reset_button(ui, state, t);
     ui.ctx().data_mut(|data| data.insert_temp(id, panels));
 }
 
@@ -706,12 +705,8 @@ fn apply_resize(panel: Panel, resize: Resize, panels: &mut Panels, state: &mut A
     }
 }
 
-fn reset_button(ui: &mut egui::Ui, state: &mut AppState, t: Tokens) {
-    let screen = ui.ctx().content_rect();
-    let rect = Rect::from_min_size(
-        egui::pos2(screen.right() - 72.0, screen.bottom() - 34.0),
-        egui::vec2(28.0, 24.0),
-    );
+/// `#resetWidths`, in the slot the wide status bar gives it.
+pub(super) fn reset_button(ui: &mut egui::Ui, state: &mut AppState, rect: Rect, t: Tokens) {
     let response = ui.interact(rect, Id::new("reset-panel-widths"), Sense::click());
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, "Reset panel widths"));
     if response.hovered() {

@@ -42,6 +42,11 @@ pub fn ease_out(t: f32) -> f32 {
     cubic_bezier(0.2, 0.8, 0.2, 1.0, t)
 }
 
+/// CSS `ease`, the default timing function: `cubic-bezier(.25, .1, .25, 1)`.
+pub fn ease(t: f32) -> f32 {
+    cubic_bezier(0.25, 0.1, 0.25, 1.0, t)
+}
+
 /// `--ease-spring: cubic-bezier(.34, 1.32, .64, 1)`: overshoots, then settles.
 pub fn spring(t: f32) -> f32 {
     cubic_bezier(0.34, 1.32, 0.64, 1.0, t)

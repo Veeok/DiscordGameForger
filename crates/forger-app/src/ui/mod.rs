@@ -57,11 +57,10 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState, logs: &mut LogView, scroll_
         ui.ctx().data_mut(|d| d.insert_temp(theme_key, mode));
     }
     titlebar::show(ui, state, t);
-    statusbar::show(ui, state, t);
-    if state.activity_open {
-        statusbar::activity(ui, logs, t);
-    }
     let wide = wide::is_wide(ui.available_width());
+    statusbar::show(ui, state, t, wide);
+    // Called every frame: the panel collapses over 200 ms after it is closed.
+    statusbar::activity(ui, state.activity_open, logs, t, wide);
     if wide {
         wide::show(ui, state, logs, scroll_to, t);
     } else {

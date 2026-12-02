@@ -25,7 +25,25 @@ pub const NO_VALID_PATH_TEXT: &str = "No valid game paths were detected.\n\nPlea
 /// How long an informational notice stays visible: the prototype's toast is
 /// removed after 2.2 s (`toast()` in the script), so the toast and the state agree (C08).
 pub const NOTICE_TTL: Duration = Duration::from_millis(2200);
+/// `.toast { transition: .18s }`: the pill fades out after its life, so the notice
+/// is kept until the fade has finished.
+pub const NOTICE_FADE: Duration = Duration::from_millis(180);
 const POLL_INTERVAL: Duration = Duration::from_secs(1);
+
+/// The game-list control (`setListStatus` in the prototype).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ListState {
+    /// The first load at startup: the markup's own copy, nothing to press.
+    Connecting,
+    /// A check the user asked for is running.
+    Checking,
+    /// Discord could not be reached, or the check the user asked for failed.
+    Error,
+    /// The saved list is in use and no check has succeeded yet.
+    Saved,
+    /// The list was checked against Discord.
+    Ok,
+}
 
 /// Where the app keeps its files; the UI only needs the cache for a retry.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -76,6 +94,14 @@ pub struct AppState {
     pub catalog_error: Option<String>,
     pub source: Option<CatalogSource>,
     pub source_age: Option<Duration>,
+    /// When the catalog result arrived, so "checked … ago" keeps counting.
+    pub source_at: Option<Instant>,
+    /// The running load was asked for from the status bar or the Retry button.
+    pub manual_check: bool,
+    /// The last check the user asked for kept the saved list: Discord was offline.
+    pub check_failed: bool,
+    /// `listNote`: what the last check the user asked for added.
+    pub list_note: Option<String>,
     pub query: String,
     /// Catalog indices matching `query`, in catalog order.
     pub filtered: Vec<usize>,
@@ -117,6 +143,10 @@ impl AppState {
             catalog_error: None,
             source: None,
             source_age: None,
+            source_at: None,
+            manual_check: false,
+            check_failed: false,
+            list_note: None,
             query: String::new(),
             filtered: Vec::new(),
             selected_game: None,
@@ -171,9 +201,28 @@ impl AppState {
             StartupMsg::Catalog(Ok(loaded)) => {
                 let source = loaded.source.clone();
                 let age = loaded.cache_age;
+                let manual = std::mem::take(&mut self.manual_check);
+                let reached = !matches!(source, CatalogSource::Offline { .. });
+                if manual && reached {
+                    // `listNote`: a check reports the games it brought in, or nothing.
+                    let added = self.catalog.as_ref().map_or(0, |old| {
+                        loaded
+                            .catalog
+                            .games()
+                            .iter()
+                            .filter(|game| !old.games().iter().any(|known| known.id == game.id))
+                            .count()
+                    });
+                    self.list_note = (added > 0).then(|| {
+                        let s = if added == 1 { "" } else { "s" };
+                        format!("{} new game{s} added", grouped(added))
+                    });
+                }
+                self.check_failed = manual && !reached;
                 self.set_catalog(loaded.catalog);
                 self.source = Some(source.clone());
                 self.source_age = age;
+                self.source_at = Some(Instant::now());
                 if let CatalogSource::Offline { .. } = source {
                     let text = format!(
                         "Offline — showing the cached game list from {} ago",
@@ -186,6 +235,7 @@ impl AppState {
             StartupMsg::Catalog(Err(e)) => {
                 error!("Failed to load games: {e}");
                 self.loading = false;
+                self.manual_check = false;
                 self.source = None;
                 self.source_age = None;
                 self.catalog_error = Some(e.clone());
@@ -228,7 +278,43 @@ impl AppState {
         self.loading = true;
         self.catalog_error = None;
         self.retry_requested = true;
+        self.manual_check = true;
+        self.check_failed = false;
         info!("Retrying the game list download.");
+    }
+
+    /// The game-list control's state, as `setListStatus` would set it.
+    pub fn list_state(&self) -> ListState {
+        if self.loading {
+            return if self.manual_check {
+                ListState::Checking
+            } else {
+                ListState::Connecting
+            };
+        }
+        if self.catalog_error.is_some() || self.check_failed {
+            return ListState::Error;
+        }
+        match self.source {
+            Some(CatalogSource::Downloaded | CatalogSource::NotModified | CatalogSource::Fresh) => {
+                ListState::Ok
+            }
+            Some(CatalogSource::Offline { .. }) | None => ListState::Saved,
+        }
+    }
+
+    /// How long ago the list was last checked against Discord (`lastChecked`): at
+    /// the load for a download, or when the cache that was used was written.
+    pub fn list_checked_age(&self, now: Instant) -> Option<Duration> {
+        let since_load = self
+            .source_at
+            .map_or(Duration::ZERO, |at| now.saturating_duration_since(at));
+        match self.source.as_ref()? {
+            CatalogSource::Downloaded | CatalogSource::NotModified => Some(since_load),
+            CatalogSource::Fresh | CatalogSource::Offline { .. } => {
+                Some(self.source_age? + since_load)
+            }
+        }
     }
 
     /// True once, right after [`Self::retry_catalog`].
@@ -539,9 +625,9 @@ impl AppState {
         if self.selected_running.as_deref() == Some(game_id) {
             self.selected_running = None;
         }
+        // `stop()` only logs: the row leaving the drawer is the feedback.
         if let Some(name) = &name {
             info!("Stopped spoofing {name}.");
-            self.set_notice(Level::Info, format!("Stopped {name}."));
         }
         name
     }
@@ -574,7 +660,8 @@ impl AppState {
             self.refresh_rows();
         }
         if self.notice.as_ref().is_some_and(|notice| {
-            notice.level == Level::Info && now.saturating_duration_since(notice.at) >= NOTICE_TTL
+            notice.level == Level::Info
+                && now.saturating_duration_since(notice.at) >= NOTICE_TTL + NOTICE_FADE
         }) {
             self.notice = None;
         }
@@ -759,6 +846,19 @@ fn entry_note(
 }
 
 /// "less than a minute", "3 min", "2 h" — the age phrase of the status bar.
+/// `count.toLocaleString()`: digits grouped in threes with commas.
+fn grouped(count: usize) -> String {
+    let digits = count.to_string();
+    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(digit);
+    }
+    out
+}
+
 fn quantity(age: Option<Duration>) -> String {
     let Some(age) = age else {
         return "a moment".to_owned();

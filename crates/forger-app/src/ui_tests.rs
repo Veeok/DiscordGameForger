@@ -399,8 +399,9 @@ fn the_offline_source_is_reported_in_the_status_bar() {
     harness
         .query_by_label_contains("Offline — showing the cached game list from 5 min ago")
         .expect("the offline notice needs a warning");
+    // The startup could not reach Discord, so the saved list is in use.
     harness
-        .query_by_label_contains("Game list up to date")
+        .query_by_label_contains("Saved game list · Check for new games")
         .expect("the prototype status control still reports the loaded list");
 }
 
@@ -589,8 +590,9 @@ fn the_selected_running_row_survives_an_earlier_exit() {
     );
     assert_eq!(state.stop_selected().as_deref(), Some("Eraser"));
     assert!(state.rows.is_empty());
+    // `stop()` only logs: a stop the user asked for raises no toast.
     assert!(
-        state
+        !state
             .notice
             .as_ref()
             .is_some_and(|notice| notice.text.contains("Stopped Eraser")),
@@ -818,7 +820,8 @@ fn a_truncated_notice_exposes_its_full_text_to_screen_readers() {
     let notice = harness
         .query_by_label_contains("(error 7)")
         .expect("the full text must be in the accesskit tree, not only the hover tooltip");
-    assert_eq!(notice.accesskit_node().role(), Role::Label);
+    // The toast is the prototype's `role="status"` live region.
+    assert_eq!(notice.accesskit_node().role(), Role::Status);
     assert_eq!(notice.value().as_deref(), Some(full.as_str()));
 }
 
