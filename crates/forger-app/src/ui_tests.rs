@@ -52,7 +52,7 @@ fn portrait_settings_change_theme_and_persist_switches() {
     h.run_steps(3);
     h.get_by_label("Settings").click();
     h.run_steps(3);
-    h.get_by_role_and_label(Role::CheckBox, "Reduce motion")
+    h.get_by_role_and_label(Role::Switch, "Reduce motion")
         .click();
     h.get_by_label("Dark").click();
     h.run_steps(3);
@@ -127,7 +127,7 @@ fn portrait_settings_and_running_drawer_close_with_escape() {
     h.run_steps(3);
     h.get_by_label("Settings").click();
     h.run_steps(3);
-    h.get_by_role_and_label(Role::CheckBox, "Reduce motion");
+    h.get_by_role_and_label(Role::Switch, "Reduce motion");
     h.key_press(Key::Escape);
     h.run_steps(3);
     assert!(!h.state().state.settings_open);
@@ -482,7 +482,7 @@ fn the_open_running_switch_updates_state() {
     harness.get_by_label("Settings").click();
     harness.run_steps(2);
     harness
-        .get_by_role_and_label(Role::CheckBox, "Open Running automatically")
+        .get_by_role_and_label(Role::Switch, "Open Running automatically")
         .click();
     harness.run_steps(2);
     assert!(!harness.state().state.prefs.auto_open_running);

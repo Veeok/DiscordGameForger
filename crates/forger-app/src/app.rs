@@ -194,6 +194,7 @@ impl eframe::App for ForgerApp {
                     && let Err(error) = self.state.prefs.save(&root.join("preferences.json"))
                 {
                     log::warn!("Settings apply for this session only: {error}");
+                    self.state.settings_not_saved();
                 }
                 self.prefs_changed_at = None;
             } else {

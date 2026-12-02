@@ -648,6 +648,11 @@ impl AppState {
         config::GITHUB_ISSUES_URL
     }
 
+    /// The preferences could not be written: they hold for this session only.
+    pub fn settings_not_saved(&mut self) {
+        self.set_notice(Level::Info, "Settings apply for this session only");
+    }
+
     fn set_notice(&mut self, level: Level, text: impl Into<String>) {
         self.catalog_error_notice = false;
         self.notice = Some(Notice {
@@ -1003,6 +1008,16 @@ mod tests {
         state.set_notice(Level::Warn, "stays");
         state.tick(Instant::now() + NOTICE_TTL + Duration::from_secs(1));
         assert!(state.notice.is_some(), "warnings stay until replaced");
+    }
+
+    #[test]
+    fn unsaved_settings_raise_a_toast() {
+        // `savePrefs`: `toast('Settings apply for this session only')`.
+        let mut state = state();
+        state.settings_not_saved();
+        let notice = state.notice.as_ref().expect("a toast");
+        assert_eq!(notice.level, Level::Info);
+        assert_eq!(notice.text, "Settings apply for this session only");
     }
 
     #[test]

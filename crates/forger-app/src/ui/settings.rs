@@ -92,13 +92,91 @@ const RING_OFFSET: f32 = 2.0;
 // ---------- Type (CSS L119–126, L608–613, L128–129) ----------
 
 const TITLE_SIZE: f32 = 18.0;
-const TITLE_LINE: f32 = 21.6; // 18 × 1.2
 const LABEL_SIZE: f32 = 14.0;
 const LABEL_LINE: f32 = 21.0; // 14 × 1.5
 const DESC_SIZE: f32 = 12.0;
-const DESC_LINE: f32 = 18.0; // 12 × 1.5
 const SEGMENT_SIZE: f32 = 13.0;
 const VERSION_SIZE: f32 = 13.0;
+
+/// The rhythm and type of the settings dialog: the `.portrait` overrides (L119–126)
+/// below 880 px, the base rules (L614–619) in a wide window.
+#[derive(Clone, Copy)]
+struct Metrics {
+    /// `.portrait .settings-head { margin: -8px -8px 0 0 }`.
+    lift: f32,
+    /// `.setting-row { padding: 16px 0; gap: 16px }`.
+    row_pad: f32,
+    row_gap: f32,
+    /// `.settings-head h2 { font: 700 24px/1.2 }`.
+    title_size: f32,
+    title_spacing: f32,
+    /// `.setting-row small { margin-top: 4px; font-size: 13px }`.
+    desc_size: f32,
+    desc_spacing: f32,
+    desc_gap: f32,
+    /// `.portrait .theme-row { flex-direction: column }`: the picker under its label,
+    /// in equal thirds; otherwise beside it at its own width.
+    stacked: bool,
+}
+
+impl Metrics {
+    fn title_line(&self) -> f32 {
+        self.title_size * 1.2
+    }
+
+    fn desc_line(&self) -> f32 {
+        self.desc_size * 1.5
+    }
+}
+
+const PORTRAIT_METRICS: Metrics = Metrics {
+    lift: HEAD_LIFT,
+    row_pad: ROW_PAD,
+    row_gap: ROW_GAP,
+    title_size: TITLE_SIZE,
+    title_spacing: -0.01,
+    desc_size: DESC_SIZE,
+    desc_spacing: 0.01,
+    desc_gap: 2.0,
+    stacked: true,
+};
+
+const WIDE_METRICS: Metrics = Metrics {
+    lift: 0.0,
+    row_pad: 16.0,
+    row_gap: 16.0,
+    title_size: 24.0,
+    title_spacing: 0.0,
+    desc_size: 13.0,
+    desc_spacing: 0.0,
+    desc_gap: 4.0,
+    stacked: false,
+};
+
+/// `.segmented label { padding: 0 12px }` round its text, in the wide row.
+fn segment_width(ctx: &egui::Context, label: &str) -> f32 {
+    let job = line_job(
+        ctx,
+        label,
+        SEGMENT_SIZE,
+        Weight::Medium,
+        Color32::PLACEHOLDER,
+        0.02,
+        SEGMENT_SIZE * 1.5,
+    );
+    ctx.fonts_mut(|fonts| fonts.layout_job(job)).size().x + 24.0
+}
+
+/// The whole `.segmented` control's width beside its label: three segments, two
+/// gaps, the padding and the border.
+fn segmented_width(ctx: &egui::Context) -> f32 {
+    THEMES
+        .iter()
+        .map(|(_, label)| segment_width(ctx, label))
+        .sum::<f32>()
+        + 4.0 * SEGMENT_PAD
+        + 2.0
+}
 
 // ---------- State keys ----------
 
@@ -112,6 +190,7 @@ const GOAL_OPENER: &str = "custom-goal-opener";
 const GOAL_TEXT: &str = "custom-goal-text";
 const GOAL_SELECT: &str = "custom-goal-select-all";
 const GOAL_INPUT_ID: &str = "custom-goal-minutes";
+const GOAL_ERROR: &str = "custom-goal-error";
 
 /// The tokens and policy a dialog paints with.
 #[derive(Clone, Copy)]
@@ -130,9 +209,14 @@ struct Geometry {
 }
 
 impl Geometry {
-    /// `#settingsDialog` in the portrait layout: 352 × 560 at most, 16 px padding.
-    fn settings(window: Vec2) -> Self {
-        Self::new(window, MAX_WIDTH, MAX_HEIGHT, PORTRAIT_PAD)
+    /// `#settingsDialog`: in the portrait layout 352 × 560 at most with 16 px
+    /// padding; in a wide window `min(440px, …)` wide, `90vh` tall, 24 px padding.
+    fn settings(window: Vec2, wide: bool) -> Self {
+        if wide {
+            Self::new(window, 440.0, window.y * 0.9, WIDE_PAD)
+        } else {
+            Self::new(window, MAX_WIDTH, (window.y - 80.0).min(MAX_HEIGHT), PORTRAIT_PAD)
+        }
     }
 
     /// `#customGoal`: `.dialog` at 400 px, `calc(100% - 32px)` at most, 24 px padding.
@@ -143,7 +227,7 @@ impl Geometry {
     fn new(window: Vec2, max_width: f32, max_height: f32, pad: f32) -> Self {
         // Width and height are border-box: the 1 px border and both paddings sit inside.
         let outer_width = (window.x - WINDOW_INSET).max(0.0).min(max_width);
-        let max_height = (window.y - 80.0).max(0.0).min(max_height);
+        let max_height = max_height.max(0.0);
         Self {
             content_width: (outer_width - 2.0 * pad - 2.0).max(0.0),
             max_content_height: (max_height - 2.0 * pad - 2.0).max(0.0),
@@ -229,18 +313,16 @@ fn ring(painter: &egui::Painter, rect: Rect, radius: u8, offset: f32, t: Tokens)
     );
 }
 
-/// The prototype's caption shows on hover, and on keyboard focus only when the
-/// ring came from the keyboard (`:focus-visible`). An autofocused control shows
-/// the ring but no caption, so keyboard focus is tracked per control.
-fn attach_caption(ui: &Ui, response: &egui::Response, key: &str, text: &str) {
-    let id = Id::new(key);
-    if ui.input(|input| input.key_pressed(egui::Key::Tab)) {
-        ui.ctx().data_mut(|data| data.insert_temp(id, true));
-    }
-    let keyboard = ui
-        .ctx()
-        .data(|data| data.get_temp::<bool>(id).unwrap_or(false));
-    if response.hovered() || (response.has_focus() && keyboard) {
+/// Whether `response` shows its ring: focused, and `:focus-visible`.
+fn keyboard_focus(ui: &Ui, response: &egui::Response) -> bool {
+    response.has_focus() && widgets::focus_visible(ui.ctx())
+}
+
+/// The prototype's caption shows on hover, and on focus only when it is
+/// `:focus-visible`: a dialog opened with the mouse autofocuses its close button
+/// without a caption, one opened from the keyboard shows it.
+fn attach_caption(ui: &Ui, response: &egui::Response, text: &str) {
+    if response.hovered() || keyboard_focus(ui, response) {
         caption::attach(response, text);
     }
 }
@@ -342,6 +424,15 @@ fn text_child(
     add(&mut child);
 }
 
+/// `<dialog aria-labelledby>`: the dialog's content `Ui` becomes a dialog node named
+/// by its heading, so every control inside is announced within it.
+fn dialog_node(ui: &Ui, name: &str) {
+    ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
+        node.set_role(egui::accesskit::Role::Dialog);
+        node.set_label(name);
+    });
+}
+
 /// A line of text with the CSS line box height applied.
 fn line_job(
     ctx: &egui::Context,
@@ -394,29 +485,55 @@ fn wrapped_height(ctx: &egui::Context, text: &str, size: f32, letter_spacing: f3
 /// the dialog can be given its exact size on the first frame: an anchored `Area`
 /// lays its content out inside the rect it remembered, so it cannot grow into a
 /// scroll area on its own.
-fn body_height(ctx: &egui::Context, width: f32) -> f32 {
-    let description = |text: &str, wrap: f32| wrapped_height(ctx, text, DESC_SIZE, 0.01, wrap);
-    let theme = 1.0
-        + ROW_PAD
-        + LABEL_LINE
-        + 2.0
-        + description(APPEARANCE_DESC, width)
-        + S1
-        + SEGMENT_HEIGHT
-        + 2.0 * SEGMENT_PAD
-        + 2.0
-        + ROW_PAD;
-    let mut total = HEAD_HEIGHT - HEAD_LIFT + theme;
-    let switch_width = width - SWITCH_SIZE.x - ROW_GAP;
+fn body_height(ctx: &egui::Context, width: f32, m: Metrics) -> f32 {
+    let description =
+        |text: &str, wrap: f32| wrapped_height(ctx, text, m.desc_size, m.desc_spacing, wrap);
+    let theme = 1.0 + m.row_pad + theme_layout(ctx, width, m).content_h + m.row_pad;
+    let mut total = HEAD_HEIGHT - m.lift + theme;
+    let switch_width = width - SWITCH_SIZE.x - m.row_gap;
+    // `.setting-row:last-of-type { padding-bottom: 0 }`: the last `label` row.
     for (text, pad_bottom) in [
-        (AUTO_RUNNING_DESC, ROW_PAD),
-        (AUTO_UPDATE_DESC, ROW_PAD),
+        (AUTO_RUNNING_DESC, m.row_pad),
+        (AUTO_UPDATE_DESC, m.row_pad),
         (REDUCE_MOTION_DESC, 0.0),
     ] {
-        let text_height = (LABEL_LINE + 2.0 + description(text, switch_width)).max(SWITCH_SIZE.y);
-        total += 1.0 + ROW_PAD + text_height + pad_bottom;
+        let text_height =
+            (LABEL_LINE + m.desc_gap + description(text, switch_width)).max(SWITCH_SIZE.y);
+        total += 1.0 + m.row_pad + text_height + pad_bottom;
     }
-    total + 1.0 + ROW_PAD + LABEL_LINE + 2.0 + DESC_LINE
+    total + 1.0 + m.row_pad + LABEL_LINE + m.desc_gap + m.desc_line()
+}
+
+/// `.segmented` with its padding and border.
+const SEGMENTED_HEIGHT: f32 = SEGMENT_HEIGHT + 2.0 * SEGMENT_PAD + 2.0;
+
+/// Where the theme row puts its text and its picker.
+struct ThemeLayout {
+    /// Width of the label and description column.
+    text_w: f32,
+    text_h: f32,
+    /// The row's content height: stacked, text then picker; side by side, the taller.
+    content_h: f32,
+}
+
+fn theme_layout(ctx: &egui::Context, width: f32, m: Metrics) -> ThemeLayout {
+    let text_w = if m.stacked {
+        width
+    } else {
+        width - segmented_width(ctx) - m.row_gap
+    };
+    let desc = wrapped_height(ctx, APPEARANCE_DESC, m.desc_size, m.desc_spacing, text_w);
+    let text_h = LABEL_LINE + m.desc_gap + desc;
+    let content_h = if m.stacked {
+        text_h + S1 + SEGMENTED_HEIGHT
+    } else {
+        text_h.max(SEGMENTED_HEIGHT)
+    };
+    ThemeLayout {
+        text_w,
+        text_h,
+        content_h,
+    }
 }
 
 /// Height of the custom-duration body: no wrapping text, so it is its constants.
@@ -429,13 +546,40 @@ fn goal_body_height() -> f32 {
         + LABEL_LINE
         + S1
         + CONTROL_HEIGHT
+        + MESSAGE_GAP
+        + MESSAGE_LINE
         + S2
         + CONTROL_HEIGHT
 }
 
+/// The minutes message: 4 px under the field, one 12 px / 1.4 line.
+const MESSAGE_GAP: f32 = 4.0;
+const MESSAGE_LINE: f32 = 16.8;
+/// The alert circle in front of the message.
+const ALERT_SIZE: f32 = 14.0;
+
+/// An alert: a circle with an exclamation mark, in the message's ink.
+fn paint_alert_icon(painter: &egui::Painter, center: egui::Pos2, color: Color32) {
+    let stroke = Stroke::new(1.5, color);
+    painter.circle_stroke(center, ALERT_SIZE / 2.0 - 0.75, stroke);
+    painter.line_segment(
+        [center + Vec2::new(0.0, -3.25), center + Vec2::new(0.0, 0.75)],
+        stroke,
+    );
+    painter.circle_filled(center + Vec2::new(0.0, 3.0), 0.9, color);
+}
+
 // ---------- The settings dialog ----------
 
-pub fn show(ctx: &egui::Context, state: &mut AppState, t: Tokens, dark: bool, os_motion: bool) {
+/// The settings dialog, typeset for a `wide` window or for the portrait layout.
+pub fn show(
+    ctx: &egui::Context,
+    state: &mut AppState,
+    t: Tokens,
+    dark: bool,
+    os_motion: bool,
+    wide: bool,
+) {
     if take_deferred_close(ctx, CLOSE_NEXT) {
         state.settings_open = false;
         finish(ctx, OPEN_AT, OPENER);
@@ -446,14 +590,14 @@ pub fn show(ctx: &egui::Context, state: &mut AppState, t: Tokens, dark: bool, os
         dark,
         reduce_motion: state.prefs.reduce_motion || os_motion,
     };
+    let metrics = if wide { WIDE_METRICS } else { PORTRAIT_METRICS };
     let (progress, first) = begin(ctx, OPEN_AT, look.reduce_motion);
     if first {
         remember_opener(ctx, OPENER);
-        // A fresh dialog starts without keyboard-driven captions.
-        ctx.data_mut(|data| data.remove_temp::<bool>(Id::new("settings-close-caption")));
     }
-    let geometry = Geometry::settings(ctx.content_rect().size());
-    let view_height = body_height(ctx, geometry.content_width).min(geometry.max_content_height);
+    let geometry = Geometry::settings(ctx.content_rect().size(), wide);
+    let view_height =
+        body_height(ctx, geometry.content_width, metrics).min(geometry.max_content_height);
     // The dialog's padding box, known before it draws: rings are clipped to it.
     let dialog_rect = Rect::from_center_size(
         ctx.content_rect().center() + Vec2::new(0.0, geometry.rise(progress)),
@@ -464,12 +608,15 @@ pub fn show(ctx: &egui::Context, state: &mut AppState, t: Tokens, dark: bool, os
     let response = Modal::new(modal_id)
         .area(
             Modal::default_area(modal_id)
+                // The dialog runs its own fade; egui's would compound it.
+                .fade_in(false)
                 .anchor(Align2::CENTER_CENTER, Vec2::new(0.0, geometry.rise(progress)))
                 .default_size(geometry.outer_size(view_height)),
         )
         .backdrop_color(t.scrim.gamma_multiply(progress))
         .frame(geometry.frame(look, progress))
         .show(ctx, |ui| {
+            dialog_node(ui, TITLE);
             ui.set_width(geometry.content_width);
             ui.set_height(view_height);
             ui.set_opacity(progress);
@@ -482,7 +629,8 @@ pub fn show(ctx: &egui::Context, state: &mut AppState, t: Tokens, dark: bool, os
                 .show(ui, |ui| {
                     ui.set_width(geometry.content_width);
                     ui.spacing_mut().item_spacing = Vec2::ZERO;
-                    let mut panel = Panel::new(ui, overlay, look, geometry.content_width);
+                    let mut panel =
+                        Panel::new(ui, overlay, look, geometry.content_width, metrics);
                     close = panel.head();
                     panel.theme_row(&mut state.prefs.theme);
                     panel.switch_row(
@@ -490,14 +638,14 @@ pub fn show(ctx: &egui::Context, state: &mut AppState, t: Tokens, dark: bool, os
                         AUTO_RUNNING,
                         AUTO_RUNNING_DESC,
                         &mut state.prefs.auto_open_running,
-                        ROW_PAD,
+                        metrics.row_pad,
                     );
                     panel.switch_row(
                         "auto-update",
                         AUTO_UPDATE,
                         AUTO_UPDATE_DESC,
                         &mut state.prefs.auto_update_check,
-                        ROW_PAD,
+                        metrics.row_pad,
                     );
                     panel.switch_row(
                         "reduce-motion",
@@ -522,22 +670,44 @@ struct Panel<'a> {
     /// The dialog's painter, clipped to its padding box (see [`ring`]).
     overlay: egui::Painter,
     look: Look,
+    m: Metrics,
     left: f32,
     width: f32,
     y: f32,
 }
 
 impl<'a> Panel<'a> {
-    fn new(ui: &'a mut Ui, overlay: egui::Painter, look: Look, width: f32) -> Self {
+    fn new(ui: &'a mut Ui, overlay: egui::Painter, look: Look, width: f32, m: Metrics) -> Self {
         let cursor = ui.cursor();
         Self {
             ui,
             overlay,
             look,
+            m,
             left: cursor.left(),
             width,
             y: cursor.top(),
         }
+    }
+
+    /// `.setting-row strong`: no colour of its own, so `#settingsDialog`'s `--text`.
+    fn label_job(&self, text: &str) -> LayoutJob {
+        let t = self.look.t;
+        line_job(self.ui.ctx(), text, LABEL_SIZE, Weight::Bold, t.text, 0.0, LABEL_LINE)
+    }
+
+    /// `.setting-row small`.
+    fn desc_job(&self, text: &str) -> LayoutJob {
+        let (t, m) = (self.look.t, self.m);
+        line_job(
+            self.ui.ctx(),
+            text,
+            m.desc_size,
+            Weight::Regular,
+            t.text,
+            m.desc_spacing,
+            m.desc_line(),
+        )
     }
 
     fn right(&self) -> f32 {
@@ -564,10 +734,11 @@ impl<'a> Panel<'a> {
         self.ui.ctx().fonts_mut(|fonts| fonts.layout_job(job).size().y)
     }
 
-    /// `.settings-head`: title 18/700, close 44 × 44, pulled up and out by 8 px.
+    /// `.settings-head`: the title, and the 44 × 44 close button; in portrait the
+    /// title is 18 px and the head is pulled up and out by 8 px.
     fn head(&mut self) -> bool {
-        let look = self.look;
-        let top = self.y - HEAD_LIFT;
+        let (look, m) = (self.look, self.m);
+        let top = self.y - m.lift;
         let title_rect = Rect::from_min_max(
             egui::pos2(self.left, top),
             egui::pos2(self.right(), top + HEAD_HEIGHT),
@@ -575,11 +746,11 @@ impl<'a> Panel<'a> {
         let job = line_job(
             self.ui.ctx(),
             TITLE,
-            TITLE_SIZE,
+            m.title_size,
             Weight::Bold,
             look.t.fg,
-            -0.01,
-            TITLE_LINE,
+            m.title_spacing,
+            m.title_line(),
         );
         text_child(
             self.ui,
@@ -591,50 +762,43 @@ impl<'a> Panel<'a> {
             },
         );
         let close_rect = Rect::from_min_size(
-            egui::pos2(self.right() + HEAD_LIFT - HEAD_HEIGHT, top),
+            egui::pos2(self.right() + m.lift - HEAD_HEIGHT, top),
             Vec2::splat(HEAD_HEIGHT),
         );
         let response = close_button(self.ui, &self.overlay, close_rect, look);
-        attach_caption(self.ui, &response, "settings-close-caption", CLOSE_CAPTION);
+        attach_caption(self.ui, &response, CLOSE_CAPTION);
         let closed = response.clicked() || key_activated(self.ui, &response);
         self.advance(Rect::from_min_size(
             egui::pos2(self.left, self.y),
-            Vec2::new(self.width, HEAD_HEIGHT - HEAD_LIFT),
+            Vec2::new(self.width, HEAD_HEIGHT - m.lift),
         ));
         closed
     }
 
-    /// `.theme-row`: label and description stacked over a full-width segmented control.
+    /// `.theme-row`: label and description, then the segmented control: under them
+    /// at full width in portrait, beside them at its own width in a wide window.
     fn theme_row(&mut self, theme: &mut Appearance) {
-        let look = self.look;
-        let t = look.t;
+        let (look, m) = (self.look, self.m);
         self.border();
-        let top = self.y + 1.0 + ROW_PAD;
-        let label_job = line_job(
-            self.ui.ctx(),
-            APPEARANCE,
-            LABEL_SIZE,
-            Weight::Bold,
-            t.fg,
-            0.0,
-            LABEL_LINE,
-        );
-        let desc_job = line_job(
-            self.ui.ctx(),
-            APPEARANCE_DESC,
-            DESC_SIZE,
-            Weight::Regular,
-            t.text,
-            0.01,
-            DESC_LINE,
-        );
-        let text_h = LABEL_LINE + 2.0 + self.measure(&desc_job, self.width);
+        let top = self.y + 1.0 + m.row_pad;
+        let layout = theme_layout(self.ui.ctx(), self.width, m);
+        let label_job = self.label_job(APPEARANCE);
+        let desc_job = self.desc_job(APPEARANCE_DESC);
+        let text_top = if m.stacked {
+            top
+        } else {
+            top + (layout.content_h - layout.text_h) / 2.0
+        };
         text_child(
             self.ui,
-            Rect::from_min_size(egui::pos2(self.left, top), Vec2::new(self.width, text_h)),
+            Rect::from_min_size(
+                egui::pos2(self.left, text_top),
+                Vec2::new(layout.text_w, layout.text_h),
+            ),
             "theme-text",
             Layout::top_down(Align::Min),
             |ui| {
+                ui.spacing_mut().item_spacing.y = m.desc_gap;
                 ui.add(Label::new(label_job).selectable(false));
                 ui.add(
                     Label::new(desc_job)
@@ -643,18 +807,25 @@ impl<'a> Panel<'a> {
                 );
             },
         );
-        let segment_height = SEGMENT_HEIGHT + 2.0 * SEGMENT_PAD + 2.0;
-        let segmented_rect = Rect::from_min_size(
-            egui::pos2(self.left, top + text_h + S1),
-            Vec2::new(self.width, segment_height),
-        );
-        segmented(self.ui, &self.overlay, segmented_rect, theme, look);
+        let segmented_rect = if m.stacked {
+            Rect::from_min_size(
+                egui::pos2(self.left, top + layout.text_h + S1),
+                Vec2::new(self.width, SEGMENTED_HEIGHT),
+            )
+        } else {
+            let width = segmented_width(self.ui.ctx());
+            Rect::from_min_size(
+                egui::pos2(
+                    self.right() - width,
+                    top + (layout.content_h - SEGMENTED_HEIGHT) / 2.0,
+                ),
+                Vec2::new(width, SEGMENTED_HEIGHT),
+            )
+        };
+        segmented(self.ui, &self.overlay, segmented_rect, theme, look, m.stacked);
         self.advance(Rect::from_min_size(
             egui::pos2(self.left, self.y),
-            Vec2::new(
-                self.width,
-                1.0 + ROW_PAD + text_h + S1 + segment_height + ROW_PAD,
-            ),
+            Vec2::new(self.width, 1.0 + m.row_pad + layout.content_h + m.row_pad),
         ));
     }
 
@@ -667,42 +838,26 @@ impl<'a> Panel<'a> {
         value: &mut bool,
         pad_bottom: f32,
     ) {
-        let look = self.look;
+        let (look, m) = (self.look, self.m);
         let t = look.t;
         self.border();
-        let text_w = self.width - SWITCH_SIZE.x - ROW_GAP;
-        let label_job = line_job(
-            self.ui.ctx(),
-            label,
-            LABEL_SIZE,
-            Weight::Bold,
-            t.fg,
-            0.0,
-            LABEL_LINE,
-        );
-        let desc_job = line_job(
-            self.ui.ctx(),
-            description,
-            DESC_SIZE,
-            Weight::Regular,
-            t.text,
-            0.01,
-            DESC_LINE,
-        );
+        let text_w = self.width - SWITCH_SIZE.x - m.row_gap;
+        let label_job = self.label_job(label);
+        let desc_job = self.desc_job(description);
         let desc_h = self.measure(&desc_job, text_w);
-        let text_h = LABEL_LINE + 2.0 + desc_h;
+        let text_h = LABEL_LINE + m.desc_gap + desc_h;
         let content_h = text_h.max(SWITCH_SIZE.y);
-        let top = self.y + 1.0 + ROW_PAD;
+        let top = self.y + 1.0 + m.row_pad;
         // The label is painted, not a node of its own: the switch already carries
         // it as its accessible name (the prototype's `<label>` wraps the input).
         let label_galley = galley(self.ui, label_job);
         self.ui
             .painter()
-            .galley(egui::pos2(self.left, top), label_galley, t.fg);
+            .galley(egui::pos2(self.left, top), label_galley, t.text);
         text_child(
             self.ui,
             Rect::from_min_size(
-                egui::pos2(self.left, top + LABEL_LINE + 2.0),
+                egui::pos2(self.left, top + LABEL_LINE + m.desc_gap),
                 Vec2::new(text_w, desc_h),
             ),
             salt,
@@ -728,9 +883,13 @@ impl<'a> Panel<'a> {
         switch.widget_info(|| {
             egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, *value, label)
         });
+        // `<input type="checkbox" role="switch">`.
+        self.ui.ctx().accesskit_node_builder(switch.id, |node| {
+            node.set_role(egui::accesskit::Role::Switch);
+        });
         let row_rect = Rect::from_min_size(
             egui::pos2(self.left, self.y),
-            Vec2::new(self.width, 1.0 + ROW_PAD + content_h + pad_bottom),
+            Vec2::new(self.width, 1.0 + m.row_pad + content_h + pad_bottom),
         );
         // Registered after the switch so the whole `label` row toggles, as in the prototype.
         let row = self
@@ -752,7 +911,7 @@ impl<'a> Panel<'a> {
             t,
             progress,
         );
-        if switch.has_focus() {
+        if keyboard_focus(self.ui, &switch) {
             ring(&self.overlay, switch_rect, 14, RING_OFFSET, t);
         }
         self.advance(row_rect);
@@ -760,28 +919,12 @@ impl<'a> Panel<'a> {
 
     /// `.about-row`: name over the app, version right-aligned in mono.
     fn version_row(&mut self) {
-        let t = self.look.t;
+        let (t, m) = (self.look.t, self.m);
         self.border();
-        let top = self.y + 1.0 + ROW_PAD;
-        let label_job = line_job(
-            self.ui.ctx(),
-            VERSION_LABEL,
-            LABEL_SIZE,
-            Weight::Bold,
-            t.fg,
-            0.0,
-            LABEL_LINE,
-        );
-        let small_job = line_job(
-            self.ui.ctx(),
-            APP_NAME,
-            DESC_SIZE,
-            Weight::Regular,
-            t.text,
-            0.01,
-            DESC_LINE,
-        );
-        let text_h = LABEL_LINE + 2.0 + DESC_LINE;
+        let top = self.y + 1.0 + m.row_pad;
+        let label_job = self.label_job(VERSION_LABEL);
+        let small_job = self.desc_job(APP_NAME);
+        let text_h = LABEL_LINE + m.desc_gap + m.desc_line();
         let text_rect = Rect::from_min_size(egui::pos2(self.left, top), Vec2::new(self.width, text_h));
         text_child(
             self.ui,
@@ -789,6 +932,7 @@ impl<'a> Panel<'a> {
             "version-text",
             Layout::top_down(Align::Min),
             |ui| {
+                ui.spacing_mut().item_spacing.y = m.desc_gap;
                 ui.add(Label::new(label_job).selectable(false));
                 ui.add(Label::new(small_job).selectable(false));
             },
@@ -806,7 +950,7 @@ impl<'a> Panel<'a> {
         );
         self.advance(Rect::from_min_size(
             egui::pos2(self.left, self.y),
-            Vec2::new(self.width, 1.0 + ROW_PAD + text_h),
+            Vec2::new(self.width, 1.0 + m.row_pad + text_h),
         ));
     }
 }
@@ -831,21 +975,31 @@ fn close_button(ui: &mut Ui, overlay: &egui::Painter, rect: Rect, look: Look) ->
         Icon::Close,
         color,
     );
-    if response.has_focus() {
-        ring(overlay, rect, R_SM, RING_OFFSET, t);
+    // `.settings-action { border-radius: var(--r) }`, the outline 2 px out of it.
+    if keyboard_focus(ui, &response) {
+        ring(overlay, rect, R + 2, RING_OFFSET, t);
     }
     response
 }
 
-/// `.segmented`: muted track, three equal segments, the selected one raised.
+/// `.segmented`: muted track, the selected segment raised. Equal thirds of the row
+/// when `stacked` (`.portrait .theme-row .segmented { grid: repeat(3, 1fr) }`),
+/// otherwise each segment as wide as its label. A `radiogroup` named "Appearance".
 fn segmented(
     ui: &mut Ui,
     overlay: &egui::Painter,
     rect: Rect,
     theme: &mut Appearance,
     look: Look,
+    stacked: bool,
 ) -> bool {
     let t = look.t;
+    let mut group = ui.new_child(UiBuilder::new().max_rect(rect).id_salt("theme-picker"));
+    let ui = &mut group;
+    ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
+        node.set_role(egui::accesskit::Role::RadioGroup);
+        node.set_label(APPEARANCE);
+    });
     let painter = ui.painter();
     painter.rect_filled(rect, R, t.muted);
     painter.rect_stroke(
@@ -855,16 +1009,20 @@ fn segmented(
         StrokeKind::Inside,
     );
     let inner = rect.shrink(SEGMENT_PAD + 1.0);
-    let width = (inner.width() - 2.0 * SEGMENT_PAD) / 3.0;
+    let third = (inner.width() - 2.0 * SEGMENT_PAD) / 3.0;
+    let mut left = inner.left();
     let mut changed = false;
     for (index, (value, label)) in THEMES.iter().enumerate() {
+        let width = if stacked {
+            third
+        } else {
+            segment_width(ui.ctx(), label)
+        };
         let segment = Rect::from_min_size(
-            egui::pos2(
-                inner.left() + index as f32 * (width + SEGMENT_PAD),
-                inner.top(),
-            ),
+            egui::pos2(left, inner.top()),
             Vec2::new(width, SEGMENT_HEIGHT),
         );
+        left += width + SEGMENT_PAD;
         let response = ui.interact(
             segment,
             Id::new(("theme-option", index)),
@@ -926,22 +1084,27 @@ fn segmented(
         let galley = galley(ui, job);
         ui.painter()
             .galley(segment.center() - galley.size() * 0.5, galley, color);
-        if response.has_focus() {
+        // `label:has(input:focus-visible) { outline-offset: 1px }`.
+        if keyboard_focus(ui, &response) {
             ring(overlay, segment, R_SM, 1.0, t);
         }
     }
     changed
 }
 
+/// `.switch` track: `--selected`, `--muted` under the row's hover; checked it is the
+/// accent, darkened to `--accent-hover` under the hover.
+fn switch_fill(value: bool, hovered: bool, t: Tokens) -> Color32 {
+    match (value, hovered) {
+        (true, false) => tokens::PRIMARY,
+        (true, true) => tokens::PRIMARY_HOVER,
+        (false, true) => t.muted,
+        (false, false) => t.selected,
+    }
+}
+
 fn paint_switch(ui: &Ui, rect: Rect, value: bool, hovered: bool, t: Tokens, progress: f32) {
-    let fill = if value {
-        tokens::PRIMARY
-    } else if hovered {
-        t.muted
-    } else {
-        t.selected
-    };
-    ui.painter().rect_filled(rect, 12, fill);
+    ui.painter().rect_filled(rect, 12, switch_fill(value, hovered, t));
     if !value {
         // `box-shadow: inset 0 0 0 1px var(--border)` on the off track.
         ui.painter().rect_stroke(
@@ -973,8 +1136,10 @@ pub fn custom_goal(ctx: &egui::Context, state: &mut AppState, t: Tokens) {
         dark,
         reduce_motion,
     };
-    let (progress, first) = begin(ctx, GOAL_OPEN_AT, reduce_motion);
+    // `#customGoal` pops in: the fade-rise (L596–611) belongs to `#settingsDialog`.
+    let (_, first) = begin(ctx, GOAL_OPEN_AT, true);
     let input_id = Id::new(GOAL_INPUT_ID);
+    let error_id = Id::new(GOAL_ERROR);
     let mut text = ctx
         .data(|data| data.get_temp::<String>(Id::new(GOAL_TEXT)))
         .unwrap_or_default();
@@ -986,8 +1151,13 @@ pub fn custom_goal(ctx: &egui::Context, state: &mut AppState, t: Tokens) {
             .map(|minutes| minutes.to_string())
             .unwrap_or_default();
         remember_opener(ctx, GOAL_OPENER);
-        ctx.data_mut(|data| data.insert_temp(Id::new(GOAL_SELECT), true));
+        ctx.data_mut(|data| {
+            data.insert_temp(Id::new(GOAL_SELECT), true);
+            data.remove_temp::<String>(error_id);
+        });
     }
+    let before = text.clone();
+    let error = ctx.data(|data| data.get_temp::<String>(error_id));
     // The field's state only exists once it has been laid out, so the selection
     // is applied on the first frame that can load it.
     if ctx.data(|data| {
@@ -1005,34 +1175,45 @@ pub fn custom_goal(ctx: &egui::Context, state: &mut AppState, t: Tokens) {
     let response = Modal::new(modal_id)
         .area(
             Modal::default_area(modal_id)
-                .anchor(Align2::CENTER_CENTER, Vec2::new(0.0, geometry.rise(progress)))
+                .fade_in(false)
+                .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
                 .default_size(geometry.outer_size(view_height)),
         )
-        .backdrop_color(t.scrim.gamma_multiply(progress))
-        .frame(geometry.frame(look, progress))
+        .backdrop_color(t.scrim)
+        .frame(geometry.frame(look, 1.0))
         .show(ctx, |ui| {
+            dialog_node(ui, GOAL_TITLE);
             ui.set_width(geometry.content_width);
             ui.set_height(view_height);
-            ui.set_opacity(progress);
             ui.spacing_mut().item_spacing = Vec2::ZERO;
             let mut panel = GoalPanel::new(ui, look, geometry.content_width);
-            let entered = panel.body(&mut text);
+            let entered = panel.body(&mut text, error.as_deref());
             let (cancel_clicked, submitted) = panel.buttons();
             cancel = cancel_clicked;
             submit = entered || submitted;
         });
     ctx.data_mut(|data| data.insert_temp(Id::new(GOAL_TEXT), text.clone()));
+    if text != before {
+        // Validation waits for the next submit rather than interrupting typing.
+        ctx.data_mut(|data| data.remove_temp::<String>(error_id));
+    }
+    // `showModal()` ignores clicks on the backdrop; Escape and the buttons close it.
+    let escaped = response.should_close() && !response.backdrop_response.clicked();
     if submit {
         match parse_minutes(&text) {
             Some(minutes) => {
                 state.set_selected_goal(Some(minutes));
                 defer_close(ctx, GOAL_CLOSE_NEXT);
             }
-            // The prototype blocks the submit with the browser's validation bubble;
-            // an invalid value keeps the dialog open with the field focused.
-            None => ctx.memory_mut(|memory| memory.request_focus(input_id)),
+            // `reportValidity()`: the browser's message, under the field; the value
+            // and the focus stay in the field.
+            None => {
+                let message = validation_message(&text).unwrap_or_default();
+                ctx.data_mut(|data| data.insert_temp(error_id, message));
+                ctx.memory_mut(|memory| memory.request_focus(input_id));
+            }
         }
-    } else if cancel || response.should_close() {
+    } else if cancel || escaped {
         defer_close(ctx, GOAL_CLOSE_NEXT);
     } else if first {
         take_focus(ctx, input_id);
@@ -1055,8 +1236,36 @@ fn select_all(ctx: &egui::Context, id: Id, text: &str) -> bool {
 
 /// `1..=10080` whole minutes, as the number input's `min`/`max`/`step` demand.
 fn parse_minutes(text: &str) -> Option<u16> {
-    let minutes: u32 = text.trim().parse().ok()?;
-    (1..=10080).contains(&minutes).then_some(minutes as u16)
+    if validation_message(text).is_some() {
+        return None;
+    }
+    text.trim().parse::<f64>().ok().map(|minutes| minutes as u16)
+}
+
+/// The browser's `reportValidity()` text for `<input type=number min=1 max=10080
+/// step=1 required>`, or `None` when the value is valid.
+fn validation_message(text: &str) -> Option<String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Some("Please fill out this field.".to_owned());
+    }
+    let value = match text.parse::<f64>() {
+        Ok(value) if value.is_finite() => value,
+        _ => return Some("Please enter a number.".to_owned()),
+    };
+    if value < 1.0 {
+        Some("Value must be greater than or equal to 1.".to_owned())
+    } else if value > 10080.0 {
+        Some("Value must be less than or equal to 10080.".to_owned())
+    } else if value.fract() != 0.0 {
+        let low = value.floor();
+        Some(format!(
+            "Please enter a whole number, like {low} or {}.",
+            low + 1.0
+        ))
+    } else {
+        None
+    }
 }
 
 /// `os_motion` for the goal dialog, which the caller does not pass: the app
@@ -1094,8 +1303,9 @@ impl<'a> GoalPanel<'a> {
         self.y = rect.bottom();
     }
 
-    /// Title, description, the minutes field. Returns whether Enter submitted.
-    fn body(&mut self, text: &mut String) -> bool {
+    /// Title, description, the minutes field and its message slot. Returns whether
+    /// Enter submitted.
+    fn body(&mut self, text: &mut String, error: Option<&str>) -> bool {
         let look = self.look;
         let t = look.t;
         let title_job = line_job(
@@ -1184,6 +1394,7 @@ impl<'a> GoalPanel<'a> {
             .font(tokens::font(self.ui.ctx(), LABEL_SIZE, Weight::Regular))
             .desired_width(f32::INFINITY);
         let mut entered = false;
+        let mut focused = false;
         text_child(
             self.ui,
             inner,
@@ -1191,12 +1402,58 @@ impl<'a> GoalPanel<'a> {
             Layout::left_to_right(Align::Center),
             |ui| {
                 let response = ui.add(edit);
+                // `<label>Minutes<input></label>`: the label names the field.
+                ui.ctx().accesskit_node_builder(response.id, |node| {
+                    node.set_label(MINUTES_LABEL);
+                });
+                focused = response.has_focus();
                 entered = response.lost_focus()
                     && ui.input(|input| input.key_pressed(egui::Key::Enter));
             },
         );
-        // `#customGoal input { margin: 8px 0 16px }`
-        self.advance(CONTROL_HEIGHT + S2);
+        // A text field matches `:focus-visible` whenever it has focus. The input's
+        // `border-radius: var(--r)` beats the `--r-sm` of `:focus-visible`.
+        if focused {
+            ring(self.ui.painter(), field, R + 2, RING_OFFSET, t);
+        }
+        self.advance(CONTROL_HEIGHT);
+
+        // The validation message sits in a slot reserved under the field, so it
+        // appears without moving the buttons.
+        if let Some(message) = error {
+            let slot = Rect::from_min_size(
+                egui::pos2(self.left, self.y + MESSAGE_GAP),
+                Vec2::new(self.width, MESSAGE_LINE),
+            );
+            paint_alert_icon(
+                self.ui.painter(),
+                egui::pos2(slot.left() + ALERT_SIZE / 2.0, slot.center().y),
+                t.fg,
+            );
+            let job = line_job(
+                self.ui.ctx(),
+                message,
+                12.0,
+                Weight::Regular,
+                t.fg,
+                0.0,
+                MESSAGE_LINE,
+            );
+            text_child(
+                self.ui,
+                Rect::from_min_max(
+                    egui::pos2(slot.left() + ALERT_SIZE + 6.0, slot.top()),
+                    slot.max,
+                ),
+                "goal-minutes-error",
+                Layout::left_to_right(Align::Center),
+                |ui| {
+                    ui.add(Label::new(job).truncate().selectable(false));
+                },
+            );
+        }
+        // `#customGoal input { margin: 8px 0 16px }`, after the message slot.
+        self.advance(MESSAGE_GAP + MESSAGE_LINE + S2);
         entered
     }
 
@@ -1239,19 +1496,30 @@ fn button_width(ui: &Ui, text: &str, look: Look) -> f32 {
     galley(ui, job).size().x + 2.0 * 16.0 + 2.0
 }
 
-/// `.btn`: 40 px tall, 8 px radius, surface fill, 1 px border.
+/// `.btn`: 8 px radius, surface fill, 1 px border; `transition: background .12s,
+/// transform .08s` and `:active { transform: translateY(1px) }`.
 fn button(ui: &mut Ui, rect: Rect, text: &str, look: Look) -> egui::Response {
     let t = look.t;
-    let response = ui.interact(rect, Id::new(("goal-button", text)), Sense::click());
+    let id = Id::new(("goal-button", text));
+    let response = ui.interact(rect, id, Sense::click());
     response.widget_info(|| {
         egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), text)
     });
     let hovered = response.hovered();
-    ui.painter()
-        .rect_filled(rect, R, if hovered { t.muted } else { t.surface });
-    ui.painter().rect_stroke(
+    let (fade, press) = if look.reduce_motion {
+        (0.0, 0.0)
+    } else {
+        (0.12, 0.08)
+    };
+    let lit = ui.ctx().animate_bool_with_time(id.with("fill"), hovered, fade);
+    let down = ui
+        .ctx()
+        .animate_bool_with_time(id.with("press"), response.is_pointer_button_down_on(), press);
+    let rect = rect.translate(Vec2::new(0.0, down));
+    ui.painter().rect(
         rect,
         R,
+        t.surface.lerp_to_gamma(t.muted, lit),
         Stroke::new(1.0, if hovered { t.text } else { t.border }),
         StrokeKind::Inside,
     );
@@ -1267,8 +1535,8 @@ fn button(ui: &mut Ui, rect: Rect, text: &str, look: Look) -> egui::Response {
     let galley = galley(ui, job);
     ui.painter()
         .galley(rect.center() - galley.size() * 0.5, galley, t.fg);
-    if response.has_focus() {
-        ring(ui.painter(), rect, R_SM, RING_OFFSET, t);
+    if keyboard_focus(ui, &response) {
+        ring(ui.painter(), rect, R + 2, RING_OFFSET, t);
     }
     response
 }
@@ -1288,7 +1556,7 @@ mod tests {
         state.settings_open = true;
         let mut harness = Harness::builder().with_size(size).build_ui_state(
             move |ui: &mut Ui, state: &mut AppState| {
-                show(ui.ctx(), state, Tokens::new(dark), dark, os_motion);
+                show(ui.ctx(), state, Tokens::new(dark), dark, os_motion, false);
             },
             state,
         );
@@ -1321,6 +1589,359 @@ mod tests {
         crate::theme::apply(&harness.ctx);
         harness.run_steps(2);
         harness
+    }
+
+    const WIDE: Vec2 = Vec2::new(1280.0, 800.0);
+
+    /// The settings dialog in the wide typesetting.
+    fn wide_harness(dark: bool) -> Harness<'static, AppState> {
+        let mut state = crate::ui::test_support::catalog_state();
+        state.settings_open = true;
+        let mut harness = Harness::builder().with_size(WIDE).build_ui_state(
+            move |ui: &mut Ui, state: &mut AppState| {
+                show(ui.ctx(), state, Tokens::new(dark), dark, false, true);
+            },
+            state,
+        );
+        crate::theme::apply(&harness.ctx);
+        harness.run_steps(2);
+        harness
+    }
+
+    fn flat_shapes<S>(harness: &Harness<'static, S>) -> Vec<egui::Shape> {
+        fn walk(shape: &egui::Shape, out: &mut Vec<egui::Shape>) {
+            match shape {
+                egui::Shape::Vec(list) => list.iter().for_each(|shape| walk(shape, out)),
+                other => out.push(other.clone()),
+            }
+        }
+        let mut out = Vec::new();
+        for clipped in &harness.output().shapes {
+            walk(&clipped.shape, &mut out);
+        }
+        out
+    }
+
+    fn rect_shapes<S>(harness: &Harness<'static, S>) -> Vec<egui::epaint::RectShape> {
+        flat_shapes(harness)
+            .into_iter()
+            .filter_map(|shape| match shape {
+                egui::Shape::Rect(rect) => Some(rect),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The colour of the painted text `text`.
+    fn text_colour<S>(harness: &Harness<'static, S>, text: &str) -> Color32 {
+        flat_shapes(harness)
+            .into_iter()
+            .find_map(|shape| match shape {
+                egui::Shape::Text(shape) if shape.galley.job.text == text => {
+                    Some(shape.galley.job.sections[0].format.color)
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("{text:?} is painted"))
+    }
+
+    /// A `:focus-visible` ring: 2 px of `fg` outside `rect` grown by `offset`.
+    fn ringed<S>(harness: &Harness<'static, S>, rect: Rect, offset: f32, fg: Color32) -> bool {
+        rect_shapes(harness).iter().any(|shape| {
+            shape.stroke.width == RING_WIDTH
+                && shape.stroke.color == fg
+                && shape.stroke_kind == StrokeKind::Outside
+                && (shape.rect.min - rect.expand(offset).min).length() < 0.5
+                && (shape.rect.max - rect.expand(offset).max).length() < 0.5
+        })
+    }
+
+    /// The minutes field's 44 px border box, centred on the text editor inside its
+    /// 12 px side padding.
+    fn minutes_field(harness: &Harness<'static, AppState>) -> Rect {
+        let inner = harness.get_by_role(Role::TextInput).rect();
+        Rect::from_center_size(
+            inner.center(),
+            Vec2::new(inner.width() + 24.0, CONTROL_HEIGHT),
+        )
+    }
+
+    fn press_at<S>(harness: &mut Harness<'static, S>, pos: egui::Pos2, pressed: bool) {
+        harness.event(egui::Event::PointerMoved(pos));
+        harness.event(egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+    }
+
+    // ---------- Audit 14: the custom-duration dialog ----------
+
+    #[test]
+    fn custom_goal_opens_without_animation() {
+        // The fade-rise CSS (L596-611) targets `#settingsDialog` only.
+        let mut state = crate::ui::test_support::catalog_state();
+        state.select_game(0);
+        let mut harness = Harness::builder().with_size(PORTRAIT).build_ui_state(
+            |ui: &mut Ui, state: &mut AppState| {
+                if state.custom_goal_open {
+                    custom_goal(ui.ctx(), state, Tokens::new(true));
+                }
+            },
+            state,
+        );
+        crate::theme::apply(&harness.ctx);
+        harness.ctx.all_styles_mut(|style| style.animation_time = 0.2);
+        harness.run_steps(2);
+        harness.state_mut().custom_goal_open = true;
+        // A new egui `Area` spends one invisible frame measuring itself.
+        harness.run_steps(2);
+        let first = harness.get_by_role_and_label(Role::Label, GOAL_TITLE).rect();
+        let scrim = Tokens::new(true).scrim;
+        assert!(
+            rect_shapes(&harness).iter().any(|shape| shape.fill == scrim),
+            "the backdrop is at full strength on the first painted frame"
+        );
+        harness.run_steps(20);
+        assert_eq!(harness.get_by_role_and_label(Role::Label, GOAL_TITLE).rect(), first, "no rise");
+    }
+
+    #[test]
+    fn custom_goal_ignores_scrim_click() {
+        // `showModal()` ignores the backdrop; Escape and the buttons close it.
+        let mut harness = goal_harness(PORTRAIT, None);
+        press_at(&mut harness, egui::pos2(6.0, 6.0), true);
+        press_at(&mut harness, egui::pos2(6.0, 6.0), false);
+        harness.run_steps(3);
+        assert!(harness.state().custom_goal_open, "a backdrop click is ignored");
+        harness.key_press(Key::Escape);
+        harness.run_steps(3);
+        assert!(!harness.state().custom_goal_open);
+    }
+
+    #[test]
+    fn minutes_field_shows_focus_ring() {
+        // A text field always matches `:focus-visible` while focused: 2 px, offset 2.
+        let harness = goal_harness(PORTRAIT, None);
+        assert!(harness.get_by_role(Role::TextInput).is_focused());
+        let field = minutes_field(&harness);
+        assert!(ringed(&harness, field, RING_OFFSET, Tokens::new(true).fg));
+    }
+
+    #[test]
+    fn invalid_minutes_show_message_below_field() {
+        for (text, message) in [
+            ("", Some("Please fill out this field.")),
+            ("0", Some("Value must be greater than or equal to 1.")),
+            ("-5", Some("Value must be greater than or equal to 1.")),
+            ("10081", Some("Value must be less than or equal to 10080.")),
+            (
+                "12.5",
+                Some("Please enter a whole number, like 12 or 13."),
+            ),
+            ("abc", Some("Please enter a number.")),
+            ("45", None),
+        ] {
+            assert_eq!(validation_message(text).as_deref(), message, "{text:?}");
+            assert_eq!(parse_minutes(text).is_some(), message.is_none(), "{text:?}");
+        }
+
+        let mut harness = goal_harness(PORTRAIT, None);
+        let button = harness.get_by_label(SET_DURATION).rect();
+        harness.get_by_label(SET_DURATION).click();
+        harness.run_steps(2);
+        let field = minutes_field(&harness);
+        let message = harness.get_by_label("Please fill out this field.").rect();
+        assert!((message.top() - (field.bottom() + 4.0)).abs() < 1.0, "{message:?}");
+        assert!(message.left() > field.left() + 12.0, "after its icon: {message:?}");
+        assert_eq!(
+            harness.get_by_label(SET_DURATION).rect(),
+            button,
+            "no layout jump"
+        );
+        assert!(harness.state().custom_goal_open);
+
+        // Typing again clears it; the value is kept after a failed submit.
+        harness.get_by_role(Role::TextInput).type_text("0");
+        harness.run_steps(2);
+        assert!(harness.query_by_label("Please fill out this field.").is_none());
+        harness.get_by_label(SET_DURATION).click();
+        harness.run_steps(2);
+        harness.get_by_label("Value must be greater than or equal to 1.");
+        assert_eq!(
+            harness.get_by_role(Role::TextInput).value().as_deref(),
+            Some("0")
+        );
+    }
+
+    #[test]
+    fn custom_goal_is_a_named_dialog_with_labelled_input() {
+        let harness = goal_harness(PORTRAIT, None);
+        harness.get_by_role_and_label(Role::Dialog, GOAL_TITLE);
+        harness.get_by_role_and_label(Role::TextInput, MINUTES_LABEL);
+    }
+
+    #[test]
+    fn buttons_ease_fill_and_press_1px() {
+        // `.btn { transition: background .12s }`, `:active { translateY(1px) }`.
+        let mut state = crate::ui::test_support::catalog_state();
+        state.select_game(0);
+        state.custom_goal_open = true;
+        let mut harness = Harness::builder()
+            .with_size(PORTRAIT)
+            .with_step_dt(1.0 / 60.0)
+            .build_ui_state(
+                |ui: &mut Ui, state: &mut AppState| {
+                    custom_goal(ui.ctx(), state, Tokens::new(true));
+                },
+                state,
+            );
+        crate::theme::apply(&harness.ctx);
+        harness.run_steps(2);
+        let t = Tokens::new(true);
+        let cancel = harness.get_by_label(CANCEL).rect();
+        let fill_of = |harness: &Harness<'static, AppState>, rect: Rect| {
+            rect_shapes(harness)
+                .into_iter()
+                .find(|shape| shape.rect == rect && shape.stroke.width == 1.0)
+                .map(|shape| shape.fill)
+        };
+        harness.hover_at(cancel.center());
+        harness.step();
+        let early = fill_of(&harness, cancel).expect("the Cancel button");
+        assert!(early != t.surface && early != t.muted, "mid-fade: {early:?}");
+        harness.run_steps(12);
+        assert_eq!(fill_of(&harness, cancel), Some(t.muted));
+
+        press_at(&mut harness, cancel.center(), true);
+        harness.run_steps(12);
+        assert!(
+            fill_of(&harness, cancel.translate(Vec2::new(0.0, 1.0))).is_some(),
+            "pressed 1 px down"
+        );
+    }
+
+    // ---------- Audit 17 and A03#2: the settings dialog ----------
+
+    #[test]
+    fn setting_row_titles_inherit_text_colour() {
+        // `#settingsDialog { color: var(--text) }`; `.setting-row strong` sets none.
+        for (dark, rgb) in [(true, [172, 177, 185]), (false, [71, 85, 105])] {
+            let harness = dialog_harness(PORTRAIT, dark, false);
+            let t = Tokens::new(dark);
+            assert_eq!([t.text.r(), t.text.g(), t.text.b()], rgb);
+            for title in [APPEARANCE, AUTO_RUNNING, AUTO_UPDATE, REDUCE_MOTION, VERSION_LABEL] {
+                assert_eq!(text_colour(&harness, title), t.text, "{title}");
+            }
+            assert_eq!(text_colour(&harness, TITLE), t.fg, "the h2 keeps --fg");
+        }
+    }
+
+    #[test]
+    fn wide_settings_dialog_geometry() {
+        // Without `.portrait`: 440 px, 24 px padding, 16 px rows, 24/1.2 title with no
+        // tracking, 13 px descriptions 4 px under their label, the picker beside its label.
+        let harness = wide_harness(true);
+        let geometry = Geometry::settings(WIDE, true);
+        assert_eq!(geometry.pad, WIDE_PAD);
+        assert!((geometry.content_width - (440.0 - 50.0)).abs() < 0.01);
+
+        let title = harness.get_by_role_and_label(Role::Label, TITLE).rect();
+        assert!((title.height() - 28.8).abs() < 0.6, "{title:?}");
+        let close = harness.get_by_label(CLOSE_LABEL).rect();
+        let content_left = (WIDE.x - 440.0) / 2.0 + 25.0;
+        let content_right = content_left + 390.0;
+        assert!((close.right() - content_right).abs() < 1.0, "no pull-out: {close:?}");
+        assert!((title.left() - content_left).abs() < 1.0, "{title:?}");
+
+        let appearance = harness.get_by_role_and_label(Role::Label, APPEARANCE).rect();
+        let desc = harness.get_by_label(APPEARANCE_DESC).rect();
+        assert!((desc.top() - appearance.bottom() - 4.0).abs() < 0.6);
+        let format = flat_shapes(&harness)
+            .into_iter()
+            .find_map(|shape| match shape {
+                egui::Shape::Text(shape) if shape.galley.job.text == APPEARANCE_DESC => {
+                    Some(shape.galley.job.sections[0].format.clone())
+                }
+                _ => None,
+            })
+            .expect("the description");
+        assert_eq!(format.font_id.size, 13.0);
+        assert_eq!(format.extra_letter_spacing, 0.0, "no tracking");
+        // The picker is `flex: none`, so the description wraps beside it, as in CSS.
+        // Each 19.5 px row is snapped to whole pixels.
+        assert!((desc.height() - 2.0 * 19.5).abs() <= 1.0, "two 19.5 px lines: {desc:?}");
+
+        let dark = harness.get_by_label("Dark").rect();
+        let system = harness.get_by_label("System").rect();
+        assert!((dark.right() + 3.0 - content_right).abs() < 1.0, "picker at the right");
+        assert!(system.left() > desc.right() + 15.0, "picker beside the text");
+        assert!(
+            (system.center().y - (appearance.top() + desc.bottom()) / 2.0).abs() < 2.0,
+            "centred on the row"
+        );
+
+        // 16 px rows: description, 16, border, 16, label, 4, next description.
+        let auto = harness.get_by_label(AUTO_RUNNING_DESC).rect();
+        let updates = harness.get_by_label(AUTO_UPDATE_DESC).rect();
+        let gap = updates.top() - auto.bottom();
+        assert!((gap - (16.0 + 1.0 + 16.0 + LABEL_LINE + 4.0)).abs() < 1.0, "{gap}");
+    }
+
+    #[test]
+    fn close_button_ring_and_caption_only_on_keyboard_focus() {
+        let mut harness = crate::ui::test_support::harness_with_catalog(PORTRAIT);
+        harness.run_steps(2);
+        harness.get_by_role_and_label(Role::Button, "Settings").click();
+        harness.run_steps(4);
+        let close = harness.get_by_label(CLOSE_LABEL).rect();
+        let any_ring = |harness: &Harness<'static, crate::ui::test_support::App>| {
+            rect_shapes(harness).iter().any(|shape| {
+                shape.stroke.width == RING_WIDTH
+                    && close.expand(RING_OFFSET).contains_rect(shape.rect)
+                    && shape.rect.contains_rect(close)
+            })
+        };
+        assert!(harness.get_by_label(CLOSE_LABEL).is_focused());
+        assert!(!any_ring(&harness), "a mouse-opened dialog shows no ring");
+        assert!(
+            harness.query_by_role_and_label(Role::Label, CLOSE_CAPTION).is_none(),
+            "nor a caption"
+        );
+
+        harness.key_press(Key::Escape);
+        harness.run_steps(3);
+        harness.get_by_role_and_label(Role::Button, "Settings").focus();
+        harness.key_press(Key::Enter);
+        harness.run_steps(4);
+        assert!(harness.state().state.settings_open);
+        assert!(any_ring(&harness), "a keyboard-opened dialog rings the close button");
+        harness.get_by_role_and_label(Role::Label, CLOSE_CAPTION);
+    }
+
+    #[test]
+    fn checked_switch_darkens_on_row_hover() {
+        // `.setting-row:hover .switch:checked { background-color: var(--accent-hover) }`.
+        let t = Tokens::new(true);
+        assert_eq!(switch_fill(true, false, t), tokens::PRIMARY);
+        assert_eq!(switch_fill(true, true, t), tokens::PRIMARY_HOVER);
+        assert_eq!(switch_fill(false, true, t), t.muted);
+        assert_eq!(switch_fill(false, false, t), t.selected);
+    }
+
+    #[test]
+    fn settings_dialog_radiogroup_and_switch_roles() {
+        let harness = dialog_harness(PORTRAIT, true, false);
+        harness.get_by_role_and_label(Role::Dialog, TITLE);
+        let group = harness.get_by_role_and_label(Role::RadioGroup, APPEARANCE);
+        assert!(
+            group.query_by_label("Dark").is_some(),
+            "the three options sit inside the group"
+        );
+        for label in [AUTO_RUNNING, AUTO_UPDATE, REDUCE_MOTION] {
+            harness.get_by_role_and_label(Role::Switch, label);
+        }
     }
 
     #[test]
@@ -1366,12 +1987,12 @@ mod tests {
             VERSION_LABEL,
             APP_NAME,
         ] {
-            assert!(harness.query_by_label(text).is_some(), "missing {text:?}");
+            assert!(harness.query_all_by_label(text).next().is_some(), "missing {text:?}");
         }
 
         let goal = goal_harness(PORTRAIT, None);
         for text in [GOAL_TITLE, GOAL_DESC, MINUTES_LABEL, CANCEL, SET_DURATION] {
-            assert!(goal.query_by_label(text).is_some(), "missing {text:?}");
+            assert!(goal.query_all_by_label(text).next().is_some(), "missing {text:?}");
         }
     }
 
@@ -1519,11 +2140,6 @@ mod tests {
             "the close button hangs 8 px past the content box: {}",
             close.right()
         );
-        assert!(
-            harness.query_by_label(CLOSE_CAPTION).is_none(),
-            "the autofocused close button shows its ring, not its caption"
-        );
-
         // Reach it with the keyboard: Tab away, Shift+Tab back.
         harness.key_press(Key::Tab);
         harness.run_steps(1);
@@ -1556,22 +2172,22 @@ mod tests {
 
     #[test]
     fn portrait_dialog_is_compact() {
-        let geometry = Geometry::settings(PORTRAIT);
+        let geometry = Geometry::settings(PORTRAIT, false);
         assert_eq!(geometry.pad, PORTRAIT_PAD);
         // 352 px border-box: 1 px border and 16 px padding on each side.
         assert!((geometry.content_width - 318.0).abs() < 0.5);
         assert!((geometry.max_content_height - (560.0 - 34.0)).abs() < 0.5);
-        let narrow = Geometry::settings(Vec2::new(360.0, 480.0));
+        let narrow = Geometry::settings(Vec2::new(360.0, 480.0), false);
         assert!((narrow.content_width - (328.0 - 34.0)).abs() < 0.5);
         assert!((narrow.max_content_height - (400.0 - 34.0)).abs() < 0.5);
 
         let harness = dialog_harness(PORTRAIT, true, false);
-        let title = harness.get_by_label(TITLE).rect();
+        let title = harness.get_by_role_and_label(Role::Label, TITLE).rect();
         assert!(
-            (title.height() - TITLE_LINE).abs() < 0.6,
+            (title.height() - PORTRAIT_METRICS.title_line()).abs() < 0.6,
             "the title is 18 px on a 21.6 px line: {title:?}"
         );
-        let appearance = harness.get_by_label(APPEARANCE).rect();
+        let appearance = harness.get_by_role_and_label(Role::Label, APPEARANCE).rect();
         assert!(
             (appearance.left() - 41.0).abs() < 1.0,
             "1 border + 16 padding inside a 352 px dialog centred in 400: {}",

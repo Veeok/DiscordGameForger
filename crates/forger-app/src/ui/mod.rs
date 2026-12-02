@@ -22,6 +22,9 @@ use tokens::Tokens;
 
 pub fn draw(ui: &mut egui::Ui, state: &mut AppState, logs: &mut LogView, scroll_to: Option<usize>) {
     thumbnails::begin_frame(ui.ctx());
+    // `:focus-visible` follows every key and pointer press, including the ones on
+    // frames where no ring is painted (the click that opens a dialog).
+    widgets::focus_visible(ui.ctx());
     resize_edges(ui.ctx());
     let wanted = match state.prefs.theme {
         Appearance::System => ui
@@ -98,7 +101,7 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState, logs: &mut LogView, scroll_
         drawer::show(ui.ctx(), state, t);
     }
     if state.settings_open {
-        settings::show(ui.ctx(), state, t, dark, os_motion);
+        settings::show(ui.ctx(), state, t, dark, os_motion, wide);
     }
     if state.custom_goal_open {
         settings::custom_goal(ui.ctx(), state, t);
