@@ -5,8 +5,9 @@
 //! message loop. Any further arguments are ignored but stay on the command line,
 //! which is what Discord inspects for `>` executable entries.
 //!
-//! The window appears with `SW_SHOWNOACTIVATE`, so starting a spoof while the
-//! user works elsewhere never pulls focus away from the foreground application.
+//! The window is shown off every monitor as a tool window, with
+//! `SW_SHOWNOACTIVATE`: Discord still detects it, while the user never sees it,
+//! finds no taskbar or Alt+Tab entry, and never loses focus to it.
 
 #![windows_subsystem = "windows"]
 
@@ -23,11 +24,15 @@ use windows_sys::Win32::Graphics::Gdi::{
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CW_USEDEFAULT, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetClientRect,
-    GetMessageW, MSG, PostQuitMessage, RegisterClassW, SW_SHOWNOACTIVATE, ShowWindow,
-    TranslateMessage, UnregisterClassW, WM_CLOSE, WM_DESTROY, WM_PAINT, WNDCLASSW, WS_CAPTION,
-    WS_MINIMIZEBOX, WS_OVERLAPPED, WS_SYSMENU,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetClientRect, GetMessageW,
+    MSG, PostQuitMessage, RegisterClassW, SW_SHOWNOACTIVATE, ShowWindow, TranslateMessage,
+    UnregisterClassW, WM_CLOSE, WM_DESTROY, WM_PAINT, WNDCLASSW, WS_CAPTION, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW, WS_MINIMIZEBOX, WS_OVERLAPPED, WS_SYSMENU,
 };
+
+/// Window position far outside any monitor layout (the coordinate Windows itself
+/// uses for minimised windows).
+const OFF_SCREEN: i32 = -32000;
 
 /// Window background, Discord's own dark grey (`rgb(17, 24, 39)`).
 const BACKGROUND: COLORREF = rgb(17, 24, 39);
@@ -173,13 +178,16 @@ fn main() {
         };
         RegisterClassW(&wc);
 
+        // Discord only counts a shown, non-layered window, but it does not need to be
+        // on a monitor or on the taskbar: a tool window parked off every screen is
+        // detected and never seen. The app's Stop button is the only control.
         let hwnd = CreateWindowExW(
-            0,
+            WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
             class_name.as_ptr(),
             title.as_ptr(),
             WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
-            CW_USEDEFAULT,
-            CW_USEDEFAULT,
+            OFF_SCREEN,
+            OFF_SCREEN,
             376,
             132,
             std::ptr::null_mut(),
