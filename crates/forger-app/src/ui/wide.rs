@@ -2,7 +2,6 @@
 
 use std::time::Instant;
 
-use crate::app::LogView;
 use crate::state::{AppState, Level, Notice};
 use eframe::egui::text::LayoutJob;
 use eframe::egui::{
@@ -195,6 +194,7 @@ struct Panels {
     library_open: bool,
     running_open: bool,
     had_running: bool,
+    focus_search: bool,
     /// The last frame the wide layout ran, to notice the window crossing 880 px.
     seen_frame: u64,
 }
@@ -205,6 +205,7 @@ impl Default for Panels {
             library_open: true,
             running_open: false,
             had_running: false,
+            focus_search: false,
             seen_frame: u64::MAX,
         }
     }
@@ -213,7 +214,12 @@ impl Default for Panels {
 impl Panels {
     fn open(&mut self, panel: Panel, open: bool) {
         match panel {
-            Panel::Library => self.library_open = open,
+            Panel::Library => {
+                self.library_open = open;
+                if !open {
+                    self.focus_search = false;
+                }
+            }
             Panel::Running => self.running_open = open,
         }
     }
@@ -322,8 +328,8 @@ fn library_control_rects(pane: Rect) -> (Rect, Rect) {
 pub(crate) fn show(
     ui: &mut egui::Ui,
     state: &mut AppState,
-    _logs: &mut LogView,
     scroll_to: Option<usize>,
+    focus_search: bool,
     t: Tokens,
 ) {
     let id = Id::new("wide-panel-state");
@@ -339,6 +345,7 @@ pub(crate) fn show(
         panels.library_open = true;
         panels.running_open = has_running && state.prefs.auto_open_running;
         panels.had_running = has_running;
+        panels.focus_search = false;
         state.running_open = false;
         ui.ctx().data_mut(|data| {
             data.remove::<PaneTrack>(pane_track_id(Panel::Library));
@@ -346,18 +353,23 @@ pub(crate) fn show(
         });
     }
     panels.seen_frame = frame;
+    if focus_search {
+        panels.library_open = true;
+        panels.focus_search = true;
+    }
     let emptied = super::drawer::running_emptied(ui.ctx(), state);
     if has_running != panels.had_running {
         panels.had_running = has_running;
         panels.running_open = has_running && state.prefs.auto_open_running;
     }
     if emptied {
-        let target = if panels.library_open {
-            Id::new(crate::app::SEARCH_ID)
+        if panels.library_open {
+            panels.focus_search = true;
         } else {
-            Id::new(("wide-rail", Panel::Library as u8))
-        };
-        ui.ctx().memory_mut(|memory| memory.request_focus(target));
+            ui.ctx().memory_mut(|memory| {
+                memory.request_focus(Id::new(("wide-rail", Panel::Library as u8)));
+            });
+        }
     }
     take_running_request(state, &mut panels);
     // Last frame's drag; this frame's gutters set it again while they are held.
@@ -416,6 +428,13 @@ pub(crate) fn show(
                 running_rail(ui, running, state, t, &mut panels, run.rail);
             }
             if lib.body > 0.0 {
+                // AccessKit requires the requested focus target to be present this pass.
+                if panels.library_open
+                    && lib.width >= MIN_PANE
+                    && std::mem::take(&mut panels.focus_search)
+                {
+                    crate::app::focus_search(&ctx, state);
+                }
                 let follow = super::drawer::take_follow(&ctx)
                     .then(|| {
                         state.filtered.iter().position(|&index| {
@@ -1718,6 +1737,37 @@ mod tests {
                 .is_focused(),
             "`/` still reaches the search"
         );
+    }
+
+    #[test]
+    fn wide_search_shortcuts_reopen_games_and_focus_the_field() {
+        for (modifiers, key) in [
+            (egui::Modifiers::NONE, Key::Slash),
+            (egui::Modifiers::CTRL, Key::K),
+            (egui::Modifiers::COMMAND, Key::F),
+        ] {
+            let mut state = tf2_state();
+            state.rows.push(running_row(&state, 0));
+            state.rows.push(running_row(&state, 1));
+            state.prefs.auto_open_running = false;
+            let mut harness = test_support::harness_for(state, WIDE);
+            harness.run_steps(3);
+            harness.get_by_label("Collapse games").click();
+            harness.run_steps(4);
+            assert!(!panels_of(&harness).library_open);
+            harness.get_by_label("2 running").click();
+            harness.run_steps(4);
+            assert!(panels_of(&harness).running_open);
+
+            harness.key_press_modifiers(modifiers, key);
+            harness.run_steps(4);
+            assert!(panels_of(&harness).library_open, "{key:?} must open Games");
+            let search = harness.query_all_by_role(Role::TextInput).next().unwrap();
+            assert!(search.is_focused(), "{key:?} must focus search");
+            search.type_text("rounds");
+            harness.run_steps(2);
+            assert_eq!(harness.state().state.query, "rounds");
+        }
     }
 
     #[test]

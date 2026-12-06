@@ -237,11 +237,12 @@ struct Keys {
 
 /// Draws the whole window. Separate from `ForgerApp` so UI tests can drive it.
 pub fn draw(ui: &mut egui::Ui, state: &mut AppState, logs: &mut LogView) {
-    let keys = handle_keys(ui.ctx(), state, crate::ui::is_wide_content(ui.available_width()));
-    if keys.focus_search {
+    let wide = crate::ui::is_wide_content(ui.available_width());
+    let keys = handle_keys(ui.ctx(), state, wide);
+    if keys.focus_search && !wide {
         focus_search(ui.ctx(), state);
     }
-    crate::ui::draw(ui, state, logs, keys.scroll_to);
+    crate::ui::draw(ui, state, logs, keys.scroll_to, keys.focus_search);
     dialog(ui.ctx(), state);
 }
 
@@ -326,7 +327,7 @@ fn handle_keys(ctx: &egui::Context, state: &mut AppState, wide: bool) -> Keys {
 }
 
 /// Focuses the search box and selects its text (C19).
-fn focus_search(ctx: &egui::Context, state: &AppState) {
+pub(crate) fn focus_search(ctx: &egui::Context, state: &AppState) {
     let id = Id::new(SEARCH_ID);
     ctx.memory_mut(|memory| memory.request_focus(id));
     if let Some(mut edit) = TextEdit::load_state(ctx, id) {

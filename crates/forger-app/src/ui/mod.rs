@@ -23,7 +23,13 @@ use crate::{app::LogView, prefs::Appearance, state::AppState};
 use eframe::egui::{self, Frame, Id};
 use tokens::Tokens;
 
-pub fn draw(ui: &mut egui::Ui, state: &mut AppState, logs: &mut LogView, scroll_to: Option<usize>) {
+pub fn draw(
+    ui: &mut egui::Ui,
+    state: &mut AppState,
+    logs: &mut LogView,
+    scroll_to: Option<usize>,
+    focus_search: bool,
+) {
     thumbnails::begin_frame(ui.ctx());
     // `:focus-visible` follows every key and pointer press, including the ones on
     // frames where no ring is painted (the click that opens a dialog).
@@ -65,7 +71,7 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState, logs: &mut LogView, scroll_
     // Called every frame: the panel collapses over 200 ms after it is closed.
     statusbar::activity(ui, state.activity_open, logs, t, wide);
     if wide {
-        wide::show(ui, state, logs, scroll_to, t);
+        wide::show(ui, state, scroll_to, focus_search, t);
     } else {
         // The rail owns its column, so it also paints the strip out when the last
         // game stops; called every frame, it reserves nothing once it is gone.
