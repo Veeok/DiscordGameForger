@@ -61,18 +61,25 @@ pub fn spawn_version_check(ctx: egui::Context, tx: Sender<StartupMsg>) {
 }
 
 /// Loads the catalog through the on-disk cache (C03).
-pub fn spawn_catalog(ctx: egui::Context, tx: Sender<StartupMsg>, cache_dir: std::path::PathBuf) {
+fn spawn_catalog(
+    ctx: egui::Context,
+    tx: Sender<StartupMsg>,
+    cache_dir: std::path::PathBuf,
+    refresh: bool,
+) {
     let thread_tx = tx.clone();
     let thread_ctx = ctx.clone();
     let spawned = std::thread::Builder::new()
         .name("catalog-load".into())
         .spawn(move || {
             info!("Loading Discord detectable games...");
-            let loaded = cache::load_catalog(
-                &HttpFetcher::new(),
-                config::DISCORD_DETECTABLE_URL,
-                &cache_dir,
-            )
+            let fetcher = HttpFetcher::new();
+            let url = config::DISCORD_DETECTABLE_URL;
+            let loaded = if refresh {
+                cache::refresh_catalog(&fetcher, url, &cache_dir)
+            } else {
+                cache::load_catalog(&fetcher, url, &cache_dir)
+            }
             .map_err(|e| e.to_string());
             let _ = thread_tx.send(StartupMsg::Catalog(loaded));
             thread_ctx.request_repaint();
@@ -154,7 +161,12 @@ impl ForgerApp {
         if state.prefs.auto_update_check {
             spawn_version_check(ctx.clone(), tx.clone());
         }
-        spawn_catalog(ctx.clone(), tx.clone(), state.cache_dir().to_path_buf());
+        spawn_catalog(
+            ctx.clone(),
+            tx.clone(),
+            state.cache_dir().to_path_buf(),
+            false,
+        );
         Self {
             icon_context: ctx.clone(),
             prefs_changed_at: None,
@@ -177,6 +189,7 @@ impl eframe::App for ForgerApp {
                 ctx.clone(),
                 self.tx.clone(),
                 self.state.cache_dir().to_path_buf(),
+                true,
             );
         }
         self.state.tick(Instant::now());

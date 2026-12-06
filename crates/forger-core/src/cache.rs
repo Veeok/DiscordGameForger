@@ -83,12 +83,31 @@ pub fn load_catalog(
     url: &str,
     cache_dir: &Path,
 ) -> Result<LoadedCatalog, LoadError> {
+    load(fetcher, url, cache_dir, false)
+}
+
+/// Revalidate an explicitly requested catalog refresh, even when the cache is fresh.
+pub fn refresh_catalog(
+    fetcher: &dyn Fetcher,
+    url: &str,
+    cache_dir: &Path,
+) -> Result<LoadedCatalog, LoadError> {
+    load(fetcher, url, cache_dir, true)
+}
+
+fn load(
+    fetcher: &dyn Fetcher,
+    url: &str,
+    cache_dir: &Path,
+    refresh: bool,
+) -> Result<LoadedCatalog, LoadError> {
     let cache_path = cache_dir.join(CACHE_FILE);
     let etag_path = cache_dir.join(ETAG_FILE);
 
     let cached = read_cache(&cache_path);
 
-    if let Some(entry) = &cached
+    if !refresh
+        && let Some(entry) = &cached
         && entry.age < MAX_AGE
     {
         match Catalog::from_json(&entry.bytes) {
@@ -522,6 +541,28 @@ mod tests {
         // serving the cache without one for good.
         assert_eq!(loaded.source, CatalogSource::NotModified);
         assert_eq!(fake.etags_sent(), [Some("\"v1\"".to_owned())]);
+    }
+
+    #[test]
+    fn explicit_refresh_checks_a_fresh_cache_and_keeps_it_offline() {
+        let temp = tempdir().unwrap();
+        write_cache(temp.path(), BODY, Duration::from_secs(60));
+        write_etag(temp.path(), "\"v1\"");
+        let fake = Fake::new(vec![
+            Fake::body(OTHER_BODY, Some("\"v2\"")),
+            Fake::offline(),
+        ]);
+
+        let refreshed = refresh_catalog(&fake, URL, temp.path()).unwrap();
+        assert_eq!(refreshed.source, CatalogSource::Downloaded);
+        assert_eq!(refreshed.catalog.len(), 2);
+        let offline = refresh_catalog(&fake, URL, temp.path()).unwrap();
+        assert!(matches!(offline.source, CatalogSource::Offline { .. }));
+        assert_eq!(offline.catalog.len(), 2);
+        assert_eq!(
+            fake.etags_sent(),
+            [Some("\"v1\"".to_owned()), Some("\"v2\"".to_owned())]
+        );
     }
 
     #[test]
