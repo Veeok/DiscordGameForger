@@ -1,6 +1,17 @@
 # Native UI parity: results
 
-Branch `feature/native-ui`. The egui app is now a copy of the OpenDesign prototype `game-spoofer-desktop.html` in the portrait window (400 x 640) and in the wide window (880 px and up), in light and dark.
+Branch `feature/native-ui`. The audit aligns the portrait and wide egui surfaces with `game-spoofer-desktop.html`; the fixtures below show which states were checked and where they still differ.
+
+## After the parity audit
+
+- [Dark comparison](parity/after-audit/compare-dark.png) and [light comparison](parity/after-audit/compare-light.png): eight states per theme. Left is the current HTML rendered in Chromium; right is the egui UI at `58d95bf` rendered offscreen. Both used the local sample catalog and synthetic running state. No live game or Discord session was driven. Raw captures are in `parity/after-audit/{prototype,native}/{dark,light}/`.
+- Portrait: selected game, Settings, playing toast, Running drawer, collapsed rail/Activity, and goal menu. Wide: populated detail and Running panel, plus a loading list/detail. The HTML loading capture has no selection; the native fixture supplies a selected game ID to exercise the detail skeleton. The list skeletons show the thumbnail slots; asynchronous thumbnail loading was not visually rechecked.
+- The egui harness adds an 8 px outer inset and uses fixture timers and logs. Scroll position, mock update availability, and the native version label differ. Chromium's light panels render warmer than the native panels in these captures, even with both using the bundled Inter faces. The fixture checks do not establish pixel-for-pixel or live-window parity.
+- One fresh whole-branch review found three issues, all addressed: keyboard shortcuts reopen collapsed Games (`8f40b44`), the long-goal island keeps Stop in bounds at 320 and 360 px (`677a0ec`), and explicit catalog refresh revalidates a fresh cache (`e709a32`, fake fetcher only). The wide close-on-last-row test also verifies focus and typing (`6bf1989`). A combined mid-animation theme-flip check for the drawer, goal menu and toast remains unverified.
+- Release at `6bf1989`: **9,972,224 B** (9.97 MB), down **90,624 B** from the previous 10,062,848 B build. The removed `Inter-Bold.ttf` was 214,248 B; the net executable delta includes all other audit changes.
+- Full workspace suite at `58d95bf`: 431 passed, 0 failed, 5 ignored. At `6bf1989`: 415 passed, 0 failed, 5 ignored, with 19 process-launch tests excluded. Clippy with warnings denied, foundation, palette, artifacts and release build passed. No fresh startup, memory or CPU measurements: the live capture path was not run.
+
+The remaining sections describe the pre-audit port and its historical measurements.
 
 ## Visual evidence
 
