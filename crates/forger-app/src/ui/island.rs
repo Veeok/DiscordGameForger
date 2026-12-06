@@ -686,11 +686,13 @@ fn island_body(
             } else {
                 0.0
             };
-            let goal_width = goal_picker_width(ui.ctx(), model.minutes);
             let visible_controls = if model.running_count >= 2 { 3.0 } else { 2.0 };
-            let name_width =
-                (content.width() - count_width - goal_width - 48.0 - gap * visible_controls)
-                    .max(32.0);
+            let available = content.width() - count_width - 48.0 - gap * visible_controls;
+            let full_goal_width = goal_picker_width(ui.ctx(), model.minutes);
+            // Preserve the Stop target and keep the goal in the label and caption.
+            let compact_goal = available - full_goal_width < 32.0;
+            let goal_width = if compact_goal { 44.0 } else { full_goal_width };
+            let name_width = (available - goal_width).max(0.0);
 
             show_now(ui, name_width, &model.name, &status, t);
 
@@ -698,7 +700,7 @@ fn island_body(
                 state.running_open = true;
             }
 
-            let goal = goal_button(ui, model.minutes, goal_width, t, ghost);
+            let goal = goal_button(ui, model.minutes, goal_width, compact_goal, t, ghost);
             if !ghost {
                 show_goal_menu(ui, state, &goal, model.minutes, t);
             }
@@ -832,6 +834,7 @@ fn goal_button(
     ui: &mut egui::Ui,
     minutes: Option<u16>,
     width: f32,
+    compact: bool,
     t: Tokens,
     ghost: bool,
 ) -> egui::Response {
@@ -865,6 +868,26 @@ fn goal_button(
         );
     }
     let (label_ink, icon_ink) = picker_ink(t, response.hovered(), open);
+
+    if compact {
+        widgets::icon(
+            ui,
+            egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(PICKER_CLOCK)),
+            Icon::Goal,
+            icon_ink,
+        );
+        if !ghost {
+            if let Some(value) = minutes {
+                caption::attach(&response, &format!("Session goal: {value} min"));
+            } else {
+                caption::attach(
+                    &response,
+                    "Set a time goal; the game stops when it's reached",
+                );
+            }
+        }
+        return response;
+    }
 
     let chevron_rect = egui::Rect::from_min_size(
         egui::pos2(
@@ -1504,6 +1527,43 @@ mod tests {
         let mut state = test_support::catalog_state();
         state.select_game(0);
         state
+    }
+
+    #[test]
+    fn narrow_island_keeps_running_count_goal_and_stop_inside() {
+        for width in [320.0, 360.0] {
+            let mut state = selected_state();
+            let data = serde_json::json!([
+                {"id":"1", "name":"A".repeat(120), "executables":[{"name":"a.exe","os":"win32"}]},
+                {"id":"2", "name":"Other", "executables":[{"name":"b.exe","os":"win32"}]}
+            ]);
+            state.set_catalog(
+                forger_core::catalog::Catalog::from_json(data.to_string().as_bytes()).unwrap(),
+            );
+            state.select_game(0);
+            let id = state.selected_game.clone().unwrap();
+            state.prefs.goals.insert(id, 10080);
+            state.rows.push(running(&state, 0, 37));
+            state.rows.push(running(&state, 1, 18));
+            let mut harness = test_support::harness_for(state, egui::vec2(width, 640.0));
+            harness.run_steps(4);
+            let island = harness
+                .ctx
+                .data(|data| data.get_temp::<IslandModel>(IslandModel::key()))
+                .unwrap()
+                .rect;
+            let count = harness.get_by_label("2 running").rect();
+            let goal = harness.get_by_label("Session goal: 10080 minutes").rect();
+            let stop = harness.get_by_label("Stop").rect();
+            for control in [count, goal, stop] {
+                assert!(
+                    island.expand(0.5).contains_rect(control),
+                    "{width}px: {control:?} outside {island:?}"
+                );
+            }
+            assert!(count.right() < goal.left() && goal.right() < stop.left());
+            assert_eq!(stop.size(), egui::vec2(48.0, 48.0));
+        }
     }
 
     fn running(state: &AppState, index: usize, seconds: u64) -> Row {
