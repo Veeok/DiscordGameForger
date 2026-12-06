@@ -1772,14 +1772,38 @@ mod tests {
 
     #[test]
     fn wide_pane_closes_when_last_game_stops() {
-        let mut state = tf2_state();
-        state.rows.push(running_row(&state, 0));
-        let mut harness = test_support::harness_for(state, WIDE);
-        harness.run_steps(3);
-        assert!(panels_of(&harness).running_open, "autoRunning opens it");
-        harness.state_mut().state.rows.clear();
-        harness.run_steps(2);
-        assert!(!panels_of(&harness).running_open);
+        for collapse_games in [false, true] {
+            let mut state = tf2_state();
+            state.rows.push(running_row(&state, 0));
+            let mut harness = test_support::harness_for(state, WIDE);
+            harness.run_steps(3);
+            assert!(panels_of(&harness).running_open, "autoRunning opens it");
+            if collapse_games {
+                harness.get_by_label("Collapse games").click();
+                harness.run_steps(4);
+            }
+            harness.state_mut().state.rows.clear();
+            harness.run_steps(4);
+            assert!(!panels_of(&harness).running_open);
+            if collapse_games {
+                assert!(harness.get_by_label("Expand games").is_focused());
+            } else {
+                assert!(
+                    harness
+                        .query_all_by_role(Role::TextInput)
+                        .next()
+                        .unwrap()
+                        .is_focused()
+                );
+            }
+            harness.key_press_modifiers(egui::Modifiers::CTRL, Key::K);
+            harness.run_steps(4);
+            let search = harness.query_all_by_role(Role::TextInput).next().unwrap();
+            assert!(search.is_focused());
+            search.type_text("rounds");
+            harness.run_steps(2);
+            assert_eq!(harness.state().state.query, "rounds");
+        }
     }
 
     #[test]
