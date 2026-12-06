@@ -566,7 +566,7 @@ fn update_id() -> Id {
     Id::new("native-update-trigger")
 }
 
-fn card_open(ctx: &egui::Context) -> bool {
+pub(crate) fn card_open(ctx: &egui::Context) -> bool {
     ctx.data(|d| d.get_temp::<bool>(Id::new("native-update-open")))
         .unwrap_or(false)
 }
@@ -736,7 +736,8 @@ pub fn activity(ui: &mut egui::Ui, open: bool, logs: &mut LogView, t: Tokens, wi
                 0.0,
                 t.border,
             );
-            egui::ScrollArea::vertical()
+            let bar = super::list::AutoScrollbar::begin(ui, t, Id::new("native-log-scrollbar"));
+            let scroll = egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
                 .stick_to_bottom(true)
                 .show(ui, |ui| {
@@ -753,6 +754,12 @@ pub fn activity(ui: &mut egui::Ui, open: bool, logs: &mut LogView, t: Tokens, wi
                         }
                     }
                 });
+            bar.end(
+                ui,
+                scroll.state.offset.y,
+                row,
+                scroll.content_size.y > scroll.inner_rect.height(),
+            );
         });
 }
 

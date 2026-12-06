@@ -290,7 +290,7 @@ fn typing_in_search_filters_the_games_list() {
 fn clicking_a_game_shows_its_details() {
     let mut harness = harness(loaded_state());
     harness.run_steps(2);
-    harness.get_by_label("Pick a game from your quest");
+    harness.get_by_label("Pick the game from your quest");
 
     harness.state_mut().state.query = "team fortress 2".to_owned();
     harness.state_mut().state.apply_query();
@@ -526,6 +526,7 @@ fn start_and_stop_a_real_spoof() {
     let dir = temp_dir("start-stop");
     let mut state = runnable_state(&dir);
     state.select_game(index_of(&state, "Team Fortress 2"));
+    state.prefs.reduce_motion = true;
 
     let mut harness = harness(state);
     harness.run_steps(2);

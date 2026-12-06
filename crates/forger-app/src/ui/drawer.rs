@@ -438,7 +438,8 @@ fn start_close_flights(ctx: &egui::Context, state: &AppState, now: f64) {
             store
                 .rows
                 .get(&row.game_id)
-                .filter(|track| track.frame + 1 == frame)
+                // Painted on this frame (the collapse button) or the last (Escape, scrim).
+                .filter(|track| track.frame + 1 >= frame)
                 .map(|track| track.art)
         }) else {
             continue;
@@ -567,6 +568,11 @@ fn leaving_views(ctx: &egui::Context, now: f64) -> Vec<Leaving> {
     })
 }
 
+#[cfg(test)]
+pub(super) fn leaving_count(ctx: &egui::Context) -> usize {
+    store(ctx, |store| store.leaving.len())
+}
+
 /// `@keyframes pop` for a rail icon: (scale, opacity).
 fn icon_style(ctx: &egui::Context, id: &str, now: f64, animated: bool) -> (f32, f32) {
     store_mut(ctx, |store| {
@@ -661,121 +667,134 @@ pub fn rail(ui: &mut egui::Ui, state: &mut AppState, t: Tokens) {
                 [strip.left_top(), strip.left_bottom()],
                 Stroke::new(1.0, t.border),
             );
-
-            let button_rect = egui::Rect::from_min_size(
-                egui::pos2(strip.left() + 2.0, strip.top() + 12.0),
-                egui::vec2(44.0, 44.0),
-            );
-            let button = strip_ui.interact(button_rect, rail_button_id(), Sense::click());
-            let label = rail_label(state.rows.len());
-            button
-                .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &label));
-            paint_icon_button(&strip_ui, button_rect, &button, Icon::Running, t);
-            caption::attach(&button, &rail_caption(state.rows.len()));
-            if button.clicked() {
+            if rail_strip(&mut strip_ui, strip, state, t) {
                 state.running_open = true;
-            }
-
-            // `.rail-runs { border-top }` spans the 44 px icons; `:empty` hides it.
-            let divider_y = button_rect.bottom() + 8.0;
-            if !state.rows.is_empty() {
-                strip_ui.painter().line_segment(
-                    [
-                        egui::pos2(button_rect.left(), divider_y),
-                        egui::pos2(button_rect.right(), divider_y),
-                    ],
-                    Stroke::new(1.0, t.border),
-                );
-            }
-
-            let mut select = None;
-            let mut rects = BTreeMap::new();
-            // The icon flying back from the drawer is the one you follow; the
-            // rail's own copy waits hidden until the ghost lands.
-            let landing: Vec<String> = store(&ctx, |store| {
-                store
-                    .flights
-                    .iter()
-                    .filter(|flight| flight.target == FlightTarget::Rail)
-                    .map(|flight| flight.game_id.clone())
-                    .collect()
-            });
-            let scroll_rect = rail_scroll_rect(strip, divider_y);
-            let mut child = strip_ui.new_child(
-                UiBuilder::new()
-                    .max_rect(scroll_rect)
-                    .layout(Layout::top_down(Align::Center)),
-            );
-            ScrollArea::vertical()
-                .id_salt("rail-icons")
-                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-                .auto_shrink([false, false])
-                .show(&mut child, |ui| {
-                    ui.add_space(8.0);
-                    ui.spacing_mut().item_spacing.y = 4.0;
-                    for row in &state.rows {
-                        let (rect, response) =
-                            ui.allocate_exact_size(egui::vec2(44.0, 44.0), Sense::click());
-                        let (scale, icon_alpha) = icon_style(&ctx, &row.game_id, now, animated);
-                        let art = egui::Rect::from_center_size(
-                            rect.center(),
-                            egui::vec2(28.0, 28.0) * scale,
-                        );
-                        let mut icon_ui = ui.new_child(
-                            UiBuilder::new()
-                                .max_rect(rect)
-                                .layout(Layout::top_down(Align::Min)),
-                        );
-                        icon_ui.set_clip_rect(ui.clip_rect());
-                        icon_ui.set_opacity(icon_alpha);
-                        let selected = state.selected_game.as_deref() == Some(&row.game_id);
-                        response.widget_info(|| {
-                            egui::WidgetInfo::selected(
-                                egui::WidgetType::Button,
-                                true,
-                                selected,
-                                format!("Show {}", row.name),
-                            )
-                        });
-                        ctx.accesskit_node_builder(response.id, |node| {
-                            node.set_selected(selected);
-                        });
-                        // `.rail button { border-radius: var(--r) }` reaches these too.
-                        if response.hovered() {
-                            icon_ui.painter().rect_filled(rect, R, t.hover);
-                        }
-                        if response.has_focus() && widgets::focus_visible(&ctx) {
-                            paint_focus_ring(&icon_ui, rect, R, t);
-                        }
-                        if selected {
-                            icon_ui.painter().rect_filled(art.expand(4.0), R, t.fg);
-                            icon_ui
-                                .painter()
-                                .rect_filled(art.expand(2.0), R_SM + 2, t.surface);
-                        }
-                        if !landing.iter().any(|waiting| waiting == &row.game_id) {
-                            game_art(&icon_ui, state, art, &row.game_id, &row.name, t);
-                        }
-                        if response.clicked() {
-                            select = Some(row.game_id.clone());
-                        }
-                        caption::attach(&response, &row.name);
-                        if animated && scale < 1.0 {
-                            ctx.request_repaint();
-                        }
-                        rects.insert(row.game_id.clone(), art);
-                    }
-                });
-            store_mut(&ctx, |store| store.rail_rects = rects);
-            if let Some(id) = select {
-                select_id(state, &id);
-                store_mut(&ctx, |store| store.follow = true);
             }
             if !state.running_open {
                 // The drawer is gone; its flying icons still need painting.
                 paint_flights(&ctx, state, t);
             }
         });
+}
+
+/// The strip's content: the expand button, the divider and the running games' icons.
+/// Shared by the portrait rail and the wide Running pane while it is collapsed (both are
+/// `.running .rail`). True when the expand button was clicked.
+pub(super) fn rail_strip(
+    strip_ui: &mut egui::Ui,
+    strip: Rect,
+    state: &mut AppState,
+    t: Tokens,
+) -> bool {
+    let ctx = strip_ui.ctx().clone();
+    let now = ctx.input(|input| input.time);
+    let animated = motion(&ctx);
+
+    let button_rect = egui::Rect::from_min_size(
+        egui::pos2(strip.left() + 2.0, strip.top() + 12.0),
+        egui::vec2(44.0, 44.0),
+    );
+    let button = strip_ui.interact(button_rect, rail_button_id(), Sense::click());
+    let label = rail_label(state.rows.len());
+    button.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &label));
+    paint_icon_button(strip_ui, button_rect, &button, Icon::Running, t);
+    caption::attach(&button, &rail_caption(state.rows.len()));
+    let expand = button.clicked();
+
+    // `.rail-runs { border-top }` spans the 44 px icons; `:empty` hides it.
+    let divider_y = button_rect.bottom() + 8.0;
+    if !state.rows.is_empty() {
+        strip_ui.painter().line_segment(
+            [
+                egui::pos2(button_rect.left(), divider_y),
+                egui::pos2(button_rect.right(), divider_y),
+            ],
+            Stroke::new(1.0, t.border),
+        );
+    }
+
+    let mut select = None;
+    let mut rects = BTreeMap::new();
+    // The icon flying back from the drawer is the one you follow; the
+    // rail's own copy waits hidden until the ghost lands.
+    let landing: Vec<String> = store(&ctx, |store| {
+        store
+            .flights
+            .iter()
+            .filter(|flight| flight.target == FlightTarget::Rail)
+            .map(|flight| flight.game_id.clone())
+            .collect()
+    });
+    let scroll_rect = rail_scroll_rect(strip, divider_y);
+    let mut child = strip_ui.new_child(
+        UiBuilder::new()
+            .max_rect(scroll_rect)
+            .layout(Layout::top_down(Align::Center)),
+    );
+    ScrollArea::vertical()
+        .id_salt("rail-icons")
+        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+        .auto_shrink([false, false])
+        .show(&mut child, |ui| {
+            ui.add_space(8.0);
+            ui.spacing_mut().item_spacing.y = 4.0;
+            for row in &state.rows {
+                let (rect, response) =
+                    ui.allocate_exact_size(egui::vec2(44.0, 44.0), Sense::click());
+                let (scale, icon_alpha) = icon_style(&ctx, &row.game_id, now, animated);
+                let art =
+                    egui::Rect::from_center_size(rect.center(), egui::vec2(28.0, 28.0) * scale);
+                let mut icon_ui = ui.new_child(
+                    UiBuilder::new()
+                        .max_rect(rect)
+                        .layout(Layout::top_down(Align::Min)),
+                );
+                icon_ui.set_clip_rect(ui.clip_rect());
+                icon_ui.set_opacity(icon_alpha);
+                let selected = state.selected_game.as_deref() == Some(&row.game_id);
+                response.widget_info(|| {
+                    egui::WidgetInfo::selected(
+                        egui::WidgetType::Button,
+                        true,
+                        selected,
+                        format!("Show {}", row.name),
+                    )
+                });
+                ctx.accesskit_node_builder(response.id, |node| {
+                    node.set_selected(selected);
+                });
+                // `.rail button { border-radius: var(--r) }` reaches these too.
+                if response.hovered() {
+                    icon_ui.painter().rect_filled(rect, R, t.hover);
+                }
+                if response.has_focus() && widgets::focus_visible(&ctx) {
+                    paint_focus_ring(&icon_ui, rect, R, t);
+                }
+                if selected {
+                    icon_ui.painter().rect_filled(art.expand(4.0), R, t.fg);
+                    icon_ui
+                        .painter()
+                        .rect_filled(art.expand(2.0), R_SM + 2, t.surface);
+                }
+                if !landing.iter().any(|waiting| waiting == &row.game_id) {
+                    game_art(&icon_ui, state, art, &row.game_id, &row.name, t);
+                }
+                if response.clicked() {
+                    select = Some(row.game_id.clone());
+                }
+                caption::attach(&response, &row.name);
+                if animated && scale < 1.0 {
+                    ctx.request_repaint();
+                }
+                rects.insert(row.game_id.clone(), art);
+            }
+        });
+    store_mut(&ctx, |store| store.rail_rects = rects);
+    if let Some(id) = select {
+        select_id(state, &id);
+        store_mut(&ctx, |store| store.follow = true);
+    }
+    expand
 }
 
 /// The drawer listing every running game, opened from the rail.
@@ -818,7 +837,7 @@ pub fn show(ctx: &egui::Context, state: &mut AppState, t: Tokens) {
     // The drawer's resting place, where a flying icon has to land while the
     // panel is still sliding (the prototype measures it with the transform off).
     let rest_dx = (main.right() - width) - x;
-    egui::Area::new(Id::new("running-drawer"))
+    let collapsed = egui::Area::new(Id::new("running-drawer"))
         .fixed_pos(egui::pos2(x, main.top()))
         .order(egui::Order::Foreground)
         // The slide starts outside the window on purpose; egui's default
@@ -842,18 +861,25 @@ pub fn show(ctx: &egui::Context, state: &mut AppState, t: Tokens) {
                 [drawer.left_top(), drawer.left_bottom()],
                 Stroke::new(1.0, t.border),
             );
-            drawer_contents(ui, drawer, rest_dx, state, t);
-        });
+            running_body(ui, drawer, rest_dx, state, t)
+        })
+        .inner;
+    if collapsed {
+        begin_close(ctx, state, 0.0);
+    }
     paint_flights(ctx, state, t);
 }
 
-fn drawer_contents(
+/// `#runBody`: the header, then the running games as rows (or the empty state).
+/// Shared by the portrait drawer and the wide Running pane. True when the collapse
+/// button was clicked.
+pub(super) fn running_body(
     ui: &mut egui::Ui,
     drawer: egui::Rect,
     rest_dx: f32,
     state: &mut AppState,
     t: Tokens,
-) {
+) -> bool {
     let ctx = ui.ctx().clone();
     let now = ctx.input(|input| input.time);
     let frame = ctx.cumulative_frame_nr();
@@ -891,9 +917,7 @@ fn drawer_contents(
         ink,
     );
     caption::attach(&collapse, "Collapse running games");
-    if collapse.clicked() {
-        begin_close(&ctx, state, 0.0);
-    }
+    let collapsed = collapse.clicked();
 
     // `.count` sits a `gap: var(--s1)` before the toggle, as wide as its digits.
     let count = state.rows.len();
@@ -1004,7 +1028,9 @@ fn drawer_contents(
         let mut painted: Vec<(String, Rect, Rect)> = Vec::new();
         let mut select = None;
         let mut stop = None;
-        ScrollArea::vertical()
+        let bar =
+            super::list::AutoScrollbar::begin(&mut list_ui, t, Id::new("running-list-scrollbar"));
+        let scroll = ScrollArea::vertical()
             .id_salt("running-list")
             .auto_shrink([false, false])
             .show(&mut list_ui, |ui| {
@@ -1035,7 +1061,11 @@ fn drawer_contents(
                         egui::WidgetInfo::selected(
                             egui::WidgetType::Button,
                             true,
-                            state.selected_game.as_deref() == Some(&row.game_id),
+                            state
+                                .selected_running
+                                .as_ref()
+                                .or(state.selected_game.as_ref())
+                                == Some(&row.game_id),
                             &row.name,
                         )
                     });
@@ -1156,6 +1186,12 @@ fn drawer_contents(
                     }
                 }
             });
+        bar.end(
+            &list_ui,
+            scroll.state.offset.y,
+            list_rect,
+            scroll.content_size.y > scroll.inner_rect.height(),
+        );
         if !started.is_empty() {
             store_mut(&ctx, |store| store.flights.extend(started));
         }
@@ -1170,6 +1206,7 @@ fn drawer_contents(
         });
         if let Some(id) = select {
             select_id(state, &id);
+            state.selected_running = Some(id);
             store_mut(&ctx, |store| store.follow = true);
         }
         if let Some(id) = stop {
@@ -1188,6 +1225,7 @@ fn drawer_contents(
             paint_leaving(&mut list_ui, state, ghost, dx, alpha, t);
         }
     }
+    collapsed
 }
 
 fn place_left_label(ui: &mut egui::Ui, rect: egui::Rect, label: Label) -> egui::Response {

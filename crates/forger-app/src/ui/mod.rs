@@ -16,6 +16,9 @@ pub mod tokens;
 mod wide;
 mod widgets;
 
+pub(crate) use statusbar::card_open as update_card_open;
+pub(crate) use wide::is_wide_content;
+
 use crate::{app::LogView, prefs::Appearance, state::AppState};
 use eframe::egui::{self, Frame, Id};
 use tokens::Tokens;
@@ -57,7 +60,7 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState, logs: &mut LogView, scroll_
         ui.ctx().data_mut(|d| d.insert_temp(theme_key, mode));
     }
     titlebar::show(ui, state, t);
-    let wide = wide::is_wide(ui.available_width());
+    let wide = is_wide_content(ui.available_width());
     statusbar::show(ui, state, t, wide);
     // Called every frame: the panel collapses over 200 ms after it is closed.
     statusbar::activity(ui, state.activity_open, logs, t, wide);

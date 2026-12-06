@@ -237,7 +237,7 @@ struct Keys {
 
 /// Draws the whole window. Separate from `ForgerApp` so UI tests can drive it.
 pub fn draw(ui: &mut egui::Ui, state: &mut AppState, logs: &mut LogView) {
-    let keys = handle_keys(ui.ctx(), state);
+    let keys = handle_keys(ui.ctx(), state, crate::ui::is_wide_content(ui.available_width()));
     if keys.focus_search {
         focus_search(ui.ctx(), state);
     }
@@ -256,14 +256,15 @@ fn consume_unmodified(ctx: &egui::Context, key: egui::Key) -> bool {
     })
 }
 
-fn handle_keys(ctx: &egui::Context, state: &mut AppState) -> Keys {
+fn handle_keys(ctx: &egui::Context, state: &mut AppState, wide: bool) -> Keys {
     let mut keys = Keys::default();
     // A dialog owns the keyboard: Esc closes it through
     // `ModalResponse::should_close` (C24), so nothing is consumed here.
     if state.no_valid_path_dialog
         || state.settings_open
-        || state.running_open
+        || (state.running_open && !wide)
         || state.custom_goal_open
+        || crate::ui::update_card_open(ctx)
         || egui::Popup::is_any_open(ctx)
     {
         return keys;
