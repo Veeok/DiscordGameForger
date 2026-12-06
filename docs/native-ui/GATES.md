@@ -14,10 +14,10 @@ Scope: native UI parity audit follow-up. Evidence is for `feature/native-ui` at 
   EXPECT: PARITY-PALETTE-OK
   EVIDENCE: PARITY-PALETTE-OK
 
-- [ ] G3: Whole workspace test suite passes on the final code
+- [x] G3: Whole workspace test suite passes on the final code
   CHECK: cargo test --workspace
   EXPECT: test result: ok
-  EVIDENCE: Full suite at `58d95bf`: 431 passed, 0 failed, 5 ignored. Final workspace run at `6bf1989`: 415 passed, 0 failed, 5 ignored, 19 process-launch cases excluded.
+  EVIDENCE: Full suite at `58d95bf`: 431 passed, 0 failed, 5 ignored. Full suite at `779749e` (2026-12-07): 434 passed, 0 failed, 5 ignored, nothing excluded.
 
 - [x] G4: Clippy is clean with warnings denied
   CHECK: cargo clippy --workspace --all-targets -- -D warnings
