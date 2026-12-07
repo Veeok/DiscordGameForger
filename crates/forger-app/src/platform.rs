@@ -1,5 +1,7 @@
 //! Native integration lives here; the shared UI does not call Win32.
+use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 pub fn font_directories() -> Vec<PathBuf> {
     #[cfg(windows)]
@@ -24,6 +26,21 @@ pub fn read_font(file: &str) -> Option<Vec<u8>> {
     font_directories()
         .iter()
         .find_map(|dir| std::fs::read(dir.join(file)).ok())
+}
+
+/// A system font's bytes, read once and kept for the life of the process.
+/// Fonts are never unloaded, and epaint shares static bytes where it would copy
+/// owned ones, so each file is held in memory once.
+pub fn read_font_static(file: &str) -> Option<&'static [u8]> {
+    type Loaded = HashMap<String, Option<&'static [u8]>>;
+    static FONTS: OnceLock<Mutex<Loaded>> = OnceLock::new();
+    let mut fonts = FONTS
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    *fonts
+        .entry(file.to_owned())
+        .or_insert_with(|| read_font(file).map(|bytes| &*Box::leak(bytes.into_boxed_slice())))
 }
 
 pub fn reduced_motion() -> bool {

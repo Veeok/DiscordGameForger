@@ -12,10 +12,11 @@ publish = false
 forger-core = { path = "crates/forger-core" }
 
 # egui/eframe 0.36+ require rustc 1.95; this toolchain is pinned to 1.93.1 (plan D4-A).
+# No "default_fonts": Inter is embedded and the rest comes from Windows
+# (crates/forger-app/src/theme.rs), saving 1.4 MB of bundled faces.
 eframe = { version = "=0.35.0", default-features = false, features = [
     "accesskit",
     "glow",
-    "default_fonts",
 ] }
 egui_kittest = "=0.35.0"
 

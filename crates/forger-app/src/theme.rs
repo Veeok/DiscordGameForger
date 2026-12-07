@@ -150,18 +150,18 @@ pub fn apply(ctx: &egui::Context) {
 /// (which carry the emoji faces). Inter itself is embedded, see
 /// [`INTER_FACES`].
 fn fonts() -> FontDefinitions {
-    let mut fonts = FontDefinitions::default();
+    let mut fonts = FontDefinitions::empty();
     for (key, bytes) in INTER_FACES {
         fonts
             .font_data
             .insert(key.to_owned(), Arc::new(FontData::from_static(bytes)));
     }
     let load = |fonts: &mut FontDefinitions, key: &str, file: &str| -> bool {
-        match crate::platform::read_font(file) {
+        match crate::platform::read_font_static(file) {
             Some(bytes) => {
                 fonts
                     .font_data
-                    .insert(key.to_owned(), Arc::new(FontData::from_owned(bytes)));
+                    .insert(key.to_owned(), Arc::new(FontData::from_static(bytes)));
                 true
             }
             None => {
@@ -173,18 +173,16 @@ fn fonts() -> FontDefinitions {
     let ui = load(&mut fonts, "segoe-ui", "segoeui.ttf");
     let semibold = load(&mut fonts, "segoe-ui-semibold", "seguisb.ttf");
     let cascadia = load(&mut fonts, "cascadia-mono", "CascadiaMono.ttf");
-    let consolas = load(&mut fonts, "consolas", "consola.ttf");
+    // Behind Cascadia Mono, Consolas would never draw a glyph.
+    let consolas = !cascadia && load(&mut fonts, "consolas", "consola.ttf");
 
-    // What sits behind Inter: Segoe UI, then the bundled proportional chain that
-    // egui already registered (emoji and any glyph outside the Latin subset).
-    let mut behind = fonts
-        .families
-        .get(&FontFamily::Proportional)
-        .cloned()
-        .unwrap_or_default();
-    if ui {
-        behind.insert(0, "segoe-ui".to_owned());
-    }
+    // What sits behind Inter: Segoe UI. Emoji, symbols and CJK/Hangul load from
+    // Windows the first time a name needs them (`ensure_cjk`).
+    let behind: Vec<String> = if ui {
+        vec!["segoe-ui".to_owned()]
+    } else {
+        Vec::new()
+    };
 
     // One family per weight: egui cannot synthesise weights, so the CSS weights
     // become families named exactly what `tokens::Weight::family` asks for.
@@ -208,18 +206,15 @@ fn fonts() -> FontDefinitions {
         fonts.families.insert(FontFamily::Name(name.into()), chain);
     }
 
-    // `--font-mono: Cascadia Mono, Consolas, monospace`.
-    let mut mono = fonts
-        .families
-        .get(&FontFamily::Monospace)
-        .cloned()
-        .unwrap_or_default();
-    if consolas {
-        mono.insert(0, "consolas".to_owned());
-    }
+    // `--font-mono: Cascadia Mono, Consolas, monospace`, then the body chain so
+    // the family is never empty.
+    let mut mono = Vec::new();
     if cascadia {
-        mono.insert(0, "cascadia-mono".to_owned());
+        mono.push("cascadia-mono".to_owned());
+    } else if consolas {
+        mono.push("consolas".to_owned());
     }
+    mono.extend(fonts.families[&FontFamily::Proportional].iter().cloned());
     fonts.families.insert(FontFamily::Monospace, mono);
     fonts
 }
@@ -230,6 +225,8 @@ fn fonts() -> FontDefinitions {
 enum Script {
     Hangul,
     Cjk,
+    /// Symbols and emoji, which egui's bundled emoji faces used to cover.
+    Symbol,
 }
 
 /// The Windows font files that cover `script`, most preferred first.
@@ -237,6 +234,7 @@ fn fallback_files(script: Script) -> &'static [&'static str] {
     match script {
         Script::Hangul => &["malgunsl.ttf", "malgun.ttf"],
         Script::Cjk => &["msyhl.ttc", "msyh.ttc"],
+        Script::Symbol => &["seguisym.ttf", "seguiemj.ttf"],
     }
 }
 
@@ -248,6 +246,11 @@ fn script_of(ch: char) -> Option<Script> {
         }
         // Kana, CJK unified ideographs (+ extensions A), compatibility ideographs.
         0x3040..=0x30FF | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF => Some(Script::Cjk),
+        // Misc technical, misc symbols, dingbats, misc symbols and arrows, and the
+        // supplementary emoji/pictograph planes.
+        0x2300..=0x23FF | 0x2600..=0x27BF | 0x2B00..=0x2BFF | 0x1F000..=0x1FAFF => {
+            Some(Script::Symbol)
+        }
         _ => None,
     }
 }
@@ -280,12 +283,21 @@ fn cjk_families() -> Vec<InsertFontFamily> {
         .collect()
 }
 
-/// Loads the CJK/Hangul fallback the first time a name that needs it is about
-/// to be drawn (C41). Never runs at startup, and only once per script.
+/// Loads the CJK/Hangul/symbol fallbacks the first time a name that needs one is
+/// about to be drawn (C41). Never runs at startup, and only once per script.
 pub fn ensure_cjk(ctx: &egui::Context, text: &str) {
-    let Some(script) = needed_script(text) else {
+    if needed_script(text).is_none() {
         return;
-    };
+    }
+    let mut seen = [false; 3];
+    for script in text.chars().filter_map(script_of) {
+        if !std::mem::replace(&mut seen[script as usize], true) {
+            ensure_script(ctx, script);
+        }
+    }
+}
+
+fn ensure_script(ctx: &egui::Context, script: Script) {
     let key = egui::Id::new(("cjk-fallback", script as u8));
     if ctx.data(|data| data.get_temp::<bool>(key)).unwrap_or(false) {
         return;
@@ -295,7 +307,7 @@ pub fn ensure_cjk(ctx: &egui::Context, text: &str) {
 
     let Some((file, bytes)) = fallback_files(script)
         .iter()
-        .find_map(|file| crate::platform::read_font(file).map(|bytes| (*file, bytes)))
+        .find_map(|file| crate::platform::read_font_static(file).map(|bytes| (*file, bytes)))
     else {
         log::warn!("No system fallback font for {script:?} found");
         return;
@@ -303,7 +315,7 @@ pub fn ensure_cjk(ctx: &egui::Context, text: &str) {
     let name = format!("cjk-{file}");
     ctx.add_font(FontInsert::new(
         &name,
-        FontData::from_owned(bytes),
+        FontData::from_static(bytes),
         cjk_families(),
     ));
     log::info!("Loaded the {file} fallback font for {script:?} game names.");
@@ -529,10 +541,103 @@ mod tests {
         {
             assert!(cascadia < consolas, "Consolas comes before Cascadia Mono");
         }
-        if let Some(bundled) = position("Hack") {
+        // Inter is the last resort, so the family is never empty.
+        assert!(mono.iter().any(|face| face == "inter-400"), "{mono:?}");
+        let inter = position("inter-400").unwrap();
+        for face in ["cascadia-mono", "consolas"] {
+            assert!(position(face).is_none_or(|at| at < inter), "{mono:?}");
+        }
+    }
+
+    #[test]
+    fn consolas_loads_only_without_cascadia() {
+        let fonts = fonts();
+        assert!(
+            !(fonts.font_data.contains_key("cascadia-mono")
+                && fonts.font_data.contains_key("consolas")),
+            "Consolas is unreachable behind Cascadia Mono"
+        );
+    }
+
+    #[test]
+    fn no_bundled_egui_faces() {
+        let fonts = fonts();
+        for bundled in [
+            "Hack",
+            "Ubuntu-Light",
+            "NotoEmoji-Regular",
+            "emoji-icon-font",
+        ] {
             assert!(
-                position("consolas").is_none_or(|consolas| consolas < bundled),
-                "the bundled mono face must come last"
+                !fonts.font_data.contains_key(bundled),
+                "{bundled} is embedded"
+            );
+        }
+    }
+
+    #[test]
+    fn every_family_is_non_empty_and_resolvable() {
+        let fonts = fonts();
+        for (family, chain) in &fonts.families {
+            assert!(!chain.is_empty(), "{family} has no fonts");
+            for face in chain {
+                assert!(fonts.font_data.contains_key(face), "{family}: {face}");
+            }
+        }
+    }
+
+    #[test]
+    fn system_fonts_are_borrowed_not_copied() {
+        // epaint copies owned font bytes; static ones are shared.
+        let fonts = fonts();
+        for key in ["segoe-ui", "segoe-ui-semibold", "cascadia-mono", "consolas"] {
+            if let Some(data) = fonts.font_data.get(key) {
+                assert!(
+                    matches!(data.font, std::borrow::Cow::Borrowed(_)),
+                    "{key} is an owned copy"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn symbol_and_emoji_names_get_a_windows_symbol_face() {
+        assert_eq!(script_of('\u{2605}'), Some(Script::Symbol));
+        assert_eq!(script_of('\u{2713}'), Some(Script::Symbol));
+        assert_eq!(script_of('\u{1F3AE}'), Some(Script::Symbol));
+        assert_eq!(script_of('\u{00E9}'), None);
+        assert_eq!(
+            fallback_files(Script::Symbol),
+            ["seguisym.ttf", "seguiemj.ttf"]
+        );
+        let name = "Pok\u{00E9}mon \u{2605} \u{2713} \u{1F3AE}";
+        if crate::platform::read_font("seguisym.ttf").is_none() {
+            return;
+        }
+        let ctx = egui::Context::default();
+        apply(&ctx);
+        for _ in 0..3 {
+            let _ = ctx.run_ui(egui::RawInput::default(), |ui| ensure_cjk(ui.ctx(), name));
+        }
+        // `Fonts::has_glyphs` is no oracle here: it reports every glyph of the face
+        // egui picked for its replacement box as missing. Check the face's cmap.
+        let (chain, data) = ctx.fonts(|fonts| {
+            let definitions = fonts.definitions();
+            (
+                definitions.families[&FontFamily::Proportional].clone(),
+                definitions.font_data.get("cjk-seguisym.ttf").cloned(),
+            )
+        });
+        assert!(
+            chain.iter().any(|face| face == "cjk-seguisym.ttf"),
+            "{chain:?}"
+        );
+        let data = data.expect("the symbol face is registered");
+        for ch in ['\u{2605}', '\u{2713}', '\u{1F3AE}'] {
+            assert!(
+                has_codepoint(data.font.as_ref(), ch as u32),
+                "U+{:04X} is not in Segoe UI Symbol",
+                ch as u32
             );
         }
     }
@@ -678,31 +783,11 @@ mod tests {
                 );
             }
         }
-        // The whole family can shape the sample end to end.
-        let ctx = egui::Context::default();
-        apply(&ctx);
-        let sample = FontId::new(13.0, FontFamily::Name("inter-400".into()));
-        let mut drawn = false;
-        let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
-            drawn = ui
-                .ctx()
-                .fonts_mut(|fonts| fonts.has_glyphs(&sample, "Łódź Ștefan Đức"));
-        });
-        assert!(drawn, "inter-400 cannot draw Łódź Ștefan Đức");
     }
 
     #[test]
     fn cjk_fallback_still_present() {
-        // The bundled proportional chain stays behind Inter, so emoji and any
-        // glyph the Latin subset lacks still draw.
-        let fonts = fonts();
-        let chain = &fonts.families[&FontFamily::Proportional];
-        assert!(chain.len() > 1, "Inter has nothing behind it");
-        assert!(
-            chain.iter().skip(1).any(|face| face == "NotoEmoji-Regular"),
-            "the bundled emoji fallback was dropped"
-        );
-        // And the lazy system CJK/Hangul face is appended to every text family.
+        // The lazy system CJK/Hangul/symbol face is appended to every text family.
         let families = cjk_families()
             .into_iter()
             .map(|insert| insert.family)
