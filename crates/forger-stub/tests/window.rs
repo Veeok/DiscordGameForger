@@ -72,6 +72,12 @@ fn the_window_is_shown_to_discord_but_off_screen_and_off_the_taskbar() {
             .expect("start stub"),
     );
     let hwnd = window_of(stub.0.id()).expect("the stub opens a top-level window");
+    // The window exists from CreateWindowExW; ShowWindow follows a moment later.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    // SAFETY: hwnd is a live top-level window of the stub process.
+    while unsafe { IsWindowVisible(hwnd) } == 0 && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(10));
+    }
 
     // SAFETY: hwnd is a live top-level window of the stub process.
     let (visible, ex_style) = unsafe {
