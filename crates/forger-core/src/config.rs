@@ -8,12 +8,11 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const DATA_DIR_NAME: &str = "DiscordGameForger";
 
 pub const DISCORD_DETECTABLE_URL: &str = "https://discord.com/api/v10/applications/detectable";
-/// Upstream releases until the fork has its own repository (plan D6).
 pub const VERSION_CHECK_URL: &str =
-    "https://api.github.com/repos/devAxri/Discord-Game-Spoofer/releases/latest";
-pub const GITHUB_URL: &str = "https://github.com/devAxri/Discord-Game-Spoofer";
-pub const GITHUB_ISSUES_URL: &str = "https://github.com/devAxri/Discord-Game-Spoofer/issues";
-pub const RELEASES_URL: &str = "https://github.com/devAxri/Discord-Game-Spoofer/releases";
+    "https://api.github.com/repos/Veeok/DiscordGameForger/releases/latest";
+pub const GITHUB_URL: &str = "https://github.com/Veeok/DiscordGameForger";
+pub const GITHUB_ISSUES_URL: &str = "https://github.com/Veeok/DiscordGameForger/issues";
+pub const RELEASES_URL: &str = "https://github.com/Veeok/DiscordGameForger/releases";
 
 /// The version as people read it. A snapshot build is stored as semver build
 /// metadata (`0.1.0+3`, which Cargo accepts and update checks ignore) and shown as
@@ -38,6 +37,18 @@ pub const AUTO_STOP_AFTER: Duration = Duration::from_secs(20 * 60);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn links_point_at_the_fork() {
+        for url in [
+            VERSION_CHECK_URL,
+            GITHUB_URL,
+            GITHUB_ISSUES_URL,
+            RELEASES_URL,
+        ] {
+            assert!(url.contains("Veeok/DiscordGameForger"), "{url}");
+        }
+    }
 
     #[test]
     fn snapshot_builds_read_as_a_fourth_version_part() {

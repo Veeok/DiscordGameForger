@@ -51,15 +51,30 @@ pub fn check(fetcher: &dyn Fetcher, url: &str, local: &str) -> Result<UpdateStat
     }
 }
 
-/// One leading `v`/`V` is stripped; anything semver cannot parse returns `None`
-/// so the caller falls back to a plain string comparison.
-fn parse_version(raw: &str) -> Option<Version> {
+/// A release's ordering key: its semver precedence, then its snapshot number. A
+/// snapshot is tagged with a fourth part (`v0.1.0.1`) and built with numeric
+/// build metadata (`0.1.0+1`); both read as snapshot 1 of 0.1.0.
+///
+/// One leading `v`/`V` is stripped; anything else semver cannot parse returns
+/// `None` so the caller falls back to a plain string comparison.
+fn parse_version(raw: &str) -> Option<(Version, u64)> {
     let trimmed = raw.trim();
     let without_prefix = trimmed
         .strip_prefix('v')
         .or_else(|| trimmed.strip_prefix('V'))
         .unwrap_or(trimmed);
-    Version::parse(without_prefix).ok()
+    if let Some((base, snapshot)) = without_prefix.rsplit_once('.')
+        && base.matches('.').count() == 2
+        && !snapshot.is_empty()
+        && snapshot.bytes().all(|b| b.is_ascii_digit())
+        && let Ok(version) = Version::parse(base)
+    {
+        return Some((version, snapshot.parse().ok()?));
+    }
+    let mut version = Version::parse(without_prefix).ok()?;
+    let snapshot = version.build.as_str().parse().unwrap_or(0);
+    version.build = semver::BuildMetadata::EMPTY;
+    Some((version, snapshot))
 }
 
 #[cfg(test)]
@@ -109,6 +124,17 @@ mod tests {
         assert!(!is_newer("v1.2.3", "1.2.3"));
         assert!(!is_newer("1.0.0-rc.1", "1.0.0"));
         assert!(!is_newer("0.0.1", "0.2.0"));
+    }
+
+    #[test]
+    fn snapshot_tags_compare_with_the_cargo_build_number() {
+        // Snapshots are tagged `v0.1.0.1` and built as `0.1.0+1`.
+        assert!(!is_newer("v0.1.0.1", "0.1.0+1"));
+        assert!(is_newer("v0.1.0.2", "0.1.0+1"));
+        assert!(is_newer("v0.2.0", "0.1.0+1"));
+        assert!(!is_newer("0.1.0", "0.1.0+1"));
+        assert!(!is_newer("0.0.1", "0.1.0+1"));
+        assert!(is_newer("v0.1.0.1", "0.1.0"));
     }
 
     #[test]
