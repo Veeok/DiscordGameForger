@@ -937,7 +937,7 @@ impl<'a> Panel<'a> {
                 ui.add(Label::new(small_job).selectable(false));
             },
         );
-        let version = format!("v{}", forger_core::config::VERSION);
+        let version = format!("v{}", forger_core::config::display_version(forger_core::config::VERSION));
         let job = mono_job(&version, VERSION_SIZE, t.text, VERSION_SIZE);
         text_child(
             self.ui,
@@ -2078,7 +2078,7 @@ mod tests {
     #[test]
     fn version_row_layout() {
         let harness = dialog_harness(PORTRAIT, true, false);
-        let version = format!("v{}", forger_core::config::VERSION);
+        let version = format!("v{}", forger_core::config::display_version(forger_core::config::VERSION));
         let value = harness.get_by_label(&version).rect();
         let label = harness.get_by_label(VERSION_LABEL).rect();
         let name = harness.get_by_label(APP_NAME).rect();

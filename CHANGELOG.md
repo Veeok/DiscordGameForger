@@ -5,6 +5,14 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+Every update gets a version, chosen by how much it changes:
+
+- Small change: a snapshot, a fourth number on the current version (`0.1.0.1`,
+  `0.1.0.2`, ...). Cargo stores it as build metadata (`0.1.0+1`).
+- Fix or minor behaviour change: patch (`0.1.1`), which resets the snapshot number.
+- New feature: minor (`0.2.0`).
+- Major or breaking change: major (`1.0.0`).
+
 ## [Unreleased]
 
 ### Added
@@ -81,6 +89,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - If the application folder cannot be resolved the app no longer falls back to
   empty paths: Start stays disabled and the reason is shown in the status bar.
 - The search box is named "Search games" for screen readers.
+
+## [0.1.0.1] - 2026-12-07 (snapshot)
+
+### Changed
+
+- The Play/Stop button is a 44 px rounded square (DESIGN.md's standard control
+  size and 8 px corners) instead of a 48 px circle; its focus ring (2 px, 2 px out,
+  concentric) and shadow follow the shape.
 
 ## [0.1.0] - 2026-11-27
 

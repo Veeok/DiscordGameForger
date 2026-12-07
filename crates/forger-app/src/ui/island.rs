@@ -14,6 +14,8 @@ use crate::state::AppState;
 
 /// `.player` border box: 1 + 8 + the 48 px Play button + 8 + 1.
 const ISLAND_HEIGHT: f32 = 66.0;
+/// The Play/Stop button: DESIGN.md's standard 44 px interactive size, 8 px corners.
+const PLAY_SIZE: f32 = 44.0;
 const GOAL_MENU_WIDTH: f32 = 176.0;
 const GOAL_PRESETS: [u16; 5] = [5, 10, 15, 30, 60];
 
@@ -360,14 +362,17 @@ fn move_goal_focus(current: usize, key: Key, len: usize) -> usize {
 
 #[derive(Clone, Copy)]
 struct FocusRing {
-    radius: f32,
+    rect: egui::Rect,
+    corner: f32,
     stroke: Stroke,
 }
 
 fn play_focus_ring(rect: egui::Rect, focused: bool) -> Option<FocusRing> {
     focused.then_some(FocusRing {
-        // `outline: 2px; outline-offset: 3px`: the ring is centred 4 px out.
-        radius: rect.width() * 0.5 + 3.0 + 1.0,
+        // DESIGN.md: a 2 px ring about 2 px out, concentric with the button (outer
+        // radius = inner radius + gap), so its centre line sits 3 px out.
+        rect: rect.expand(2.0 + 1.0),
+        corner: f32::from(tokens::R) + 3.0,
         stroke: Stroke::new(2.0, tokens::PRIMARY),
     })
 }
@@ -687,7 +692,7 @@ fn island_body(
                 0.0
             };
             let visible_controls = if model.running_count >= 2 { 3.0 } else { 2.0 };
-            let available = content.width() - count_width - 48.0 - gap * visible_controls;
+            let available = content.width() - count_width - PLAY_SIZE - gap * visible_controls;
             let full_goal_width = goal_picker_width(ui.ctx(), model.minutes);
             // Preserve the Stop target and keep the goal in the label and caption.
             let compact_goal = available - full_goal_width < 32.0;
@@ -1326,7 +1331,8 @@ fn play_button(
     let label = if running { "Stop" } else { "Play" };
     let response = ui
         .add_enabled_ui(enabled, |ui| {
-            let (_, response) = ui.allocate_exact_size(egui::vec2(48.0, 48.0), Sense::click());
+            let (_, response) =
+                ui.allocate_exact_size(egui::vec2(PLAY_SIZE, PLAY_SIZE), Sense::click());
             response.widget_info(|| {
                 egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, label)
             });
@@ -1382,16 +1388,15 @@ fn play_button(
 
     // `:hover` scales to 1.04, `:active` down to .94 and wins when both apply.
     let scale = 1.0 + 0.04 * hover * (1.0 - press) - 0.06 * press;
-    let radius = 24.0 * scale;
+    // The app's main action: a rounded square in the same 8 px corners as every other control.
+    let button = egui::Rect::from_center_size(rect.center(), rect.size() * scale);
     if enabled {
-        let caster =
-            egui::Rect::from_center_size(rect.center(), egui::vec2(radius * 2.0, radius * 2.0));
         ui.painter()
-            .add(play_shadow_at(tint, press).as_shape(caster, 24));
+            .add(play_shadow_at(tint, press).as_shape(button, tokens::R));
     }
-    ui.painter().circle_filled(
-        rect.center(),
-        radius,
+    ui.painter().rect_filled(
+        button,
+        tokens::R,
         if !enabled {
             tokens::PRIMARY.linear_multiply(0.45)
         } else {
@@ -1402,8 +1407,12 @@ fn play_button(
         rect,
         response.has_focus() && widgets::focus_visible(ui.ctx()),
     ) {
-        ui.painter()
-            .circle_stroke(rect.center(), ring.radius, ring.stroke);
+        ui.painter().rect_stroke(
+            ring.rect,
+            ring.corner,
+            ring.stroke,
+            egui::StrokeKind::Middle,
+        );
     }
 
     let glyph_color = tokens::ON_PRIMARY.linear_multiply(if enabled { 1.0 } else { 0.45 });
@@ -1562,7 +1571,7 @@ mod tests {
                 );
             }
             assert!(count.right() < goal.left() && goal.right() < stop.left());
-            assert_eq!(stop.size(), egui::vec2(48.0, 48.0));
+            assert_eq!(stop.size(), egui::vec2(44.0, 44.0));
         }
     }
 
@@ -2064,14 +2073,51 @@ mod tests {
     #[test]
     fn play_focus_ring_when_focused() {
         let ring = play_focus_ring(
-            egui::Rect::from_center_size(egui::pos2(100.0, 100.0), egui::vec2(48.0, 48.0)),
+            egui::Rect::from_center_size(egui::pos2(100.0, 100.0), egui::vec2(44.0, 44.0)),
             true,
         )
         .expect("focused play has a ring");
-        // `outline: 2px; outline-offset: 3px` round the 24 px circle: centred at 28.
-        assert_eq!(ring.radius, 28.0);
+        // A 2 px ring 2 px out round the 44 px square: centred 3 px out, concentric.
+        assert_eq!(ring.rect.size(), egui::vec2(50.0, 50.0));
+        assert_eq!(ring.rect.center(), egui::pos2(100.0, 100.0));
+        assert_eq!(ring.corner, f32::from(tokens::R) + 3.0);
         assert_eq!(ring.stroke.width, 2.0);
         assert_eq!(ring.stroke.color, tokens::PRIMARY);
+    }
+
+    #[test]
+    fn play_is_a_rounded_square_like_the_other_controls() {
+        fn flatten(shape: &egui::Shape, out: &mut Vec<egui::Shape>) {
+            match shape {
+                egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| flatten(s, out)),
+                other => out.push(other.clone()),
+            }
+        }
+        let mut harness = app_harness(selected_state());
+        harness.run_steps(4);
+        let play = harness.get_by_label("Play").rect();
+        let mut shapes = Vec::new();
+        for clipped in &harness.output().shapes {
+            flatten(&clipped.shape, &mut shapes);
+        }
+        let primary = |fill: egui::Color32| fill == tokens::PRIMARY;
+        assert!(
+            !shapes
+                .iter()
+                .any(|s| matches!(s, egui::Shape::Circle(c) if primary(c.fill))),
+            "the Play button is no longer a circle"
+        );
+        let button = shapes
+            .iter()
+            .find_map(|s| match s {
+                egui::Shape::Rect(r) if primary(r.fill) && r.rect.center() == play.center() => {
+                    Some(r.clone())
+                }
+                _ => None,
+            })
+            .expect("a primary rounded square centred on Play");
+        assert_eq!(button.rect.size(), egui::vec2(44.0, 44.0));
+        assert_eq!(button.corner_radius, egui::CornerRadius::same(tokens::R));
     }
 
     #[test]

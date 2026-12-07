@@ -88,21 +88,37 @@ fn embed_resources() {
     let identity = format!(r#"name="DiscordGameForger" version="{version}""#);
     let manifest = manifest.replace(placeholder, &identity);
 
+    // Explorer's Details tab shows the same four-part version as the app (`0.1.0.1`).
+    let packed = version
+        .split('.')
+        .map(|part| part.parse::<u64>().expect("numeric version part"))
+        .fold(0u64, |acc, part| (acc << 16) | (part & 0xffff));
     let mut res = winresource::WindowsResource::new();
     res.set_icon("assets/app.ico")
         .set("ProductName", "Discord Game Forger")
         .set("FileDescription", "Discord Game Forger")
         .set("OriginalFilename", "DiscordGameForger.exe")
+        .set("FileVersion", &version)
+        .set("ProductVersion", &version)
+        .set_version_info(winresource::VersionInfo::FILEVERSION, packed)
+        .set_version_info(winresource::VersionInfo::PRODUCTVERSION, packed)
         .set_manifest(&manifest);
     res.compile().expect("embedding Windows resources failed");
 }
 
-/// The crate version as a four-part Windows version (`0.1.0` -> `0.1.0.0`).
+/// The crate version as a four-part Windows version (`0.1.0` -> `0.1.0.0`); a
+/// snapshot build (`0.1.0+3`) supplies the fourth part (`0.1.0.3`).
 fn manifest_version() -> String {
     let version = env::var("CARGO_PKG_VERSION").expect("CARGO_PKG_VERSION");
     let base = version.split(['-', '+']).next().unwrap_or(version.as_str());
+    let snapshot = version
+        .split_once('+')
+        .map(|(_, build)| build)
+        .filter(|build| !build.is_empty() && build.bytes().all(|b| b.is_ascii_digit()))
+        .unwrap_or("0");
     let mut parts: Vec<String> = base.split('.').map(str::to_owned).collect();
-    parts.resize(4, "0".to_owned());
+    parts.resize(3, "0".to_owned());
+    parts.push(snapshot.to_owned());
     parts.truncate(4);
     parts.join(".")
 }
