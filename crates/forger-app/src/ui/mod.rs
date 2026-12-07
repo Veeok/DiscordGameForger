@@ -114,6 +114,9 @@ pub fn draw(
     if state.custom_goal_open {
         settings::custom_goal(ui.ctx(), state, t);
     }
+    if state.close_confirm_open {
+        settings::close_confirm(ui.ctx(), state, t);
+    }
     // Above every other layer, the outgoing theme covers the window outside the circle.
     motion::paint_theme_reveal(ui.ctx());
 }

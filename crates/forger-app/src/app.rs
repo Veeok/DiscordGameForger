@@ -249,7 +249,35 @@ struct Keys {
 }
 
 /// Draws the whole window. Separate from `ForgerApp` so UI tests can drive it.
+/// What a close request does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloseDecision {
+    Quit,
+    /// "Stop running games?" first: closing stops every game showing on Discord.
+    Ask,
+}
+
+pub fn close_decision(confirm: bool, running: usize) -> CloseDecision {
+    if confirm && running > 0 {
+        CloseDecision::Ask
+    } else {
+        CloseDecision::Quit
+    }
+}
+
+/// Holds a close request (title bar X, Alt+F4) for the confirmation while games run.
+fn intercept_close(ctx: &egui::Context, state: &mut AppState) {
+    if state.quitting || !ctx.input(|input| input.viewport().close_requested()) {
+        return;
+    }
+    if close_decision(state.prefs.confirm_close, state.rows.len()) == CloseDecision::Ask {
+        ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+        state.close_confirm_open = true;
+    }
+}
+
 pub fn draw(ui: &mut egui::Ui, state: &mut AppState, logs: &mut LogView) {
+    intercept_close(ui.ctx(), state);
     let wide = crate::ui::is_wide_content(ui.available_width());
     let keys = handle_keys(ui.ctx(), state, wide);
     if keys.focus_search && !wide {
@@ -278,6 +306,7 @@ fn handle_keys(ctx: &egui::Context, state: &mut AppState, wide: bool) -> Keys {
         || state.settings_open
         || (state.running_open && !wide)
         || state.custom_goal_open
+        || state.close_confirm_open
         || crate::ui::update_card_open(ctx)
         || egui::Popup::is_any_open(ctx)
     {
@@ -392,6 +421,82 @@ fn dialog(ctx: &egui::Context, state: &mut AppState) {
 mod tests {
     use super::*;
     use crate::state::{AppDirs, Level};
+
+    #[test]
+    fn close_decision_asks_only_with_running_games() {
+        assert_eq!(close_decision(true, 0), CloseDecision::Quit);
+        assert_eq!(close_decision(true, 2), CloseDecision::Ask);
+        assert_eq!(
+            close_decision(false, 2),
+            CloseDecision::Quit,
+            "the setting is off"
+        );
+    }
+
+    /// One frame with a close request (the title bar X or Alt+F4).
+    fn request_close(harness: &mut egui_kittest::Harness<'static, crate::ui::test_support::App>) {
+        harness
+            .input_mut()
+            .viewports
+            .entry(egui::ViewportId::ROOT)
+            .or_default()
+            .events
+            .push(egui::ViewportEvent::Close);
+        harness.step();
+    }
+
+    fn cancelled(harness: &egui_kittest::Harness<'static, crate::ui::test_support::App>) -> bool {
+        harness.output().viewport_output[&egui::ViewportId::ROOT]
+            .commands
+            .contains(&egui::ViewportCommand::CancelClose)
+    }
+
+    #[test]
+    fn closing_with_a_running_game_asks_first() {
+        let mut state = crate::ui::test_support::catalog_state();
+        state.rows.push(forger_core::supervisor::Row {
+            game_id: state.game_id(0).unwrap().to_owned(),
+            name: state.game_name(0).to_owned(),
+            pid: 0,
+            elapsed: Duration::from_secs(5),
+        });
+        let mut harness = crate::ui::test_support::harness_for(state, Vec2::new(400.0, 640.0));
+        harness.run_steps(2);
+        request_close(&mut harness);
+        assert!(cancelled(&harness), "the window stays open");
+        harness.run_steps(2);
+        assert!(harness.state().state.close_confirm_open);
+
+        // Once confirmed, the next request goes through.
+        harness.state_mut().state.close_confirm_open = false;
+        harness.state_mut().state.quitting = true;
+        request_close(&mut harness);
+        assert!(!cancelled(&harness), "a confirmed close is not cancelled");
+        assert!(!harness.state().state.close_confirm_open);
+    }
+
+    #[test]
+    fn closing_without_running_games_or_with_the_setting_off_quits() {
+        let mut harness = crate::ui::test_support::harness_with_catalog(Vec2::new(400.0, 640.0));
+        harness.run_steps(2);
+        request_close(&mut harness);
+        assert!(!cancelled(&harness));
+        assert!(!harness.state().state.close_confirm_open);
+
+        let mut state = crate::ui::test_support::catalog_state();
+        state.prefs.confirm_close = false;
+        state.rows.push(forger_core::supervisor::Row {
+            game_id: state.game_id(0).unwrap().to_owned(),
+            name: state.game_name(0).to_owned(),
+            pid: 0,
+            elapsed: Duration::from_secs(5),
+        });
+        let mut harness = crate::ui::test_support::harness_for(state, Vec2::new(400.0, 640.0));
+        harness.run_steps(2);
+        request_close(&mut harness);
+        assert!(!cancelled(&harness));
+        assert!(!harness.state().state.close_confirm_open);
+    }
 
     #[test]
     fn a_thread_spawn_failure_becomes_a_retryable_error() {

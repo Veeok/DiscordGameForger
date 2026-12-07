@@ -86,6 +86,10 @@ pub struct AppState {
     pub running_open: bool,
     pub activity_open: bool,
     pub custom_goal_open: bool,
+    /// "Stop running games?" is showing: a close was asked for while games run.
+    pub close_confirm_open: bool,
+    /// The user confirmed closing, so the next close request goes through.
+    pub quitting: bool,
     goal_starts: std::collections::BTreeMap<String, Instant>,
     pub catalog: Option<Catalog>,
     pub loading: bool,
@@ -141,6 +145,8 @@ impl AppState {
             running_open: false,
             activity_open: false,
             custom_goal_open: false,
+            close_confirm_open: false,
+            quitting: false,
             goal_starts: std::collections::BTreeMap::new(),
             catalog: None,
             loading: true,
@@ -190,6 +196,11 @@ impl AppState {
 
     pub fn cache_dir(&self) -> &Path {
         &self.dirs.cache
+    }
+
+    /// The folder that holds the settings, logs, cache and game copies.
+    pub fn data_root(&self) -> &Path {
+        self.dirs.cache.parent().unwrap_or(&self.dirs.cache)
     }
 
     pub fn handle(&mut self, msg: StartupMsg) {

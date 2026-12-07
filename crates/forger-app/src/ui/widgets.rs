@@ -1,6 +1,6 @@
-use super::tokens::{self, ON_PRIMARY, PRIMARY, Tokens, Weight};
+use super::tokens::{self, Tokens, Weight};
 use eframe::egui::epaint::RectShape;
-use eframe::egui::{self, Color32, Pos2, Response, Sense, Shape, Stroke, Ui};
+use eframe::egui::{self, Color32, Pos2, Shape, Stroke, Ui};
 
 #[derive(Clone, Copy)]
 pub enum Icon {
@@ -8,6 +8,8 @@ pub enum Icon {
     Minimize,
     Maximize,
     Close,
+    /// The dialog close X: `m6 6 12 12M18 6 6 18` on the 24 grid.
+    CloseDialog,
     Running,
     Activity,
     Goal,
@@ -74,6 +76,13 @@ pub fn icon_shapes(rect: egui::Rect, icon: Icon, color: Color32) -> Vec<Shape> {
             for (a, b) in [((0.0, 0.0), (10.0, 10.0)), ((10.0, 0.0), (0.0, 10.0))] {
                 stroke_line(&mut out, at(a), at(b), unit, color, false);
             }
+        }
+        Icon::CloseDialog => {
+            caps(
+                &mut out,
+                &[((6.0, 6.0), (18.0, 18.0)), ((18.0, 6.0), (6.0, 18.0))],
+                1.7,
+            );
         }
         Icon::Minimize => stroke_line(
             &mut out,
@@ -185,31 +194,6 @@ pub fn app_mark(ui: &Ui, rect: egui::Rect, t: Tokens) {
         .circle_filled(at(188.0, 188.0), 28.0 * scale, t.surface);
 }
 
-// The settings dialog owns its animated switch (hover shade, 150 ms slide);
-// this plain one stays for any other surface that needs a switch.
-#[allow(dead_code)]
-pub fn switch(ui: &mut Ui, value: &mut bool, label: &str, t: Tokens) -> Response {
-    let (rect, mut response) = ui.allocate_exact_size(egui::vec2(40.0, 24.0), Sense::click());
-    if response.clicked() {
-        *value = !*value;
-        response.mark_changed();
-    }
-    response.widget_info(|| {
-        egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, *value, label)
-    });
-    ui.painter()
-        .rect_filled(rect, 12, if *value { PRIMARY } else { t.selected });
-    ui.painter().circle_filled(
-        egui::pos2(
-            rect.left() + if *value { 28.0 } else { 12.0 },
-            rect.center().y,
-        ),
-        8.0,
-        if *value { ON_PRIMARY } else { t.text },
-    );
-    response.on_hover_text(label)
-}
-
 /// `:focus-visible`, the way a browser decides it: a key press arms the focus rings,
 /// a pointer press disarms them, and the last of the two is remembered.
 pub fn focus_visible(ctx: &egui::Context) -> bool {
@@ -271,6 +255,32 @@ mod tests {
             }
             _ => false,
         })
+    }
+
+    #[test]
+    fn dialog_close_uses_the_24_grid_x() {
+        // `.settings-action svg { 18px; stroke-width: 1.7; stroke-linecap: round }`
+        // with `<path d="m6 6 12 12M18 6 6 18"/>` on a 24 grid.
+        let r = square(18.0);
+        let unit = 18.0 / 24.0;
+        let close = icon_shapes(r, Icon::CloseDialog, INK);
+        let at = |x: f32, y: f32| pos2(x * unit, y * unit);
+        assert_eq!(segments(&close).len(), 2, "{close:?}");
+        assert!(has_segment(
+            &close,
+            at(6.0, 6.0),
+            at(18.0, 18.0),
+            1.7 * unit
+        ));
+        assert!(has_segment(
+            &close,
+            at(18.0, 6.0),
+            at(6.0, 18.0),
+            1.7 * unit
+        ));
+        for end in [at(6.0, 6.0), at(18.0, 18.0), at(18.0, 6.0), at(6.0, 18.0)] {
+            assert!(has_round_cap(&close, end, 1.7 * unit), "{end:?}");
+        }
     }
 
     #[test]

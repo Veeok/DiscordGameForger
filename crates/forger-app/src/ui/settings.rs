@@ -44,12 +44,20 @@ const VERSION_LABEL: &str = "Version";
 const APP_NAME: &str = "Game Spoofer";
 const CLOSE_LABEL: &str = "Close settings";
 const CLOSE_CAPTION: &str = "Close";
+// The two settings this app adds, in the prototype's row styles.
+const CONFIRM_CLOSE: &str = "Confirm before closing";
+const CONFIRM_CLOSE_DESC: &str = "Ask first while a game is still showing on Discord.";
+const DATA_FOLDER: &str = "Data folder";
 
 const GOAL_TITLE: &str = "Custom duration";
 const GOAL_DESC: &str = "Set a local time goal for this game.";
 const MINUTES_LABEL: &str = "Minutes";
 const CANCEL: &str = "Cancel";
 const SET_DURATION: &str = "Set duration";
+
+// The close confirmation, in the custom-duration dialog's style.
+const CLOSE_CONFIRM_TITLE: &str = "Stop running games?";
+const CLOSE_AND_STOP: &str = "Close and stop";
 
 // ---------- Geometry (CSS L119, L472–476, L579–626) ----------
 
@@ -191,6 +199,11 @@ const GOAL_TEXT: &str = "custom-goal-text";
 const GOAL_SELECT: &str = "custom-goal-select-all";
 const GOAL_INPUT_ID: &str = "custom-goal-minutes";
 const GOAL_ERROR: &str = "custom-goal-error";
+/// When the settings close fade started, and the progress it started from.
+const CLOSING_AT: &str = "settings-closing-at";
+const QUIT_CLOSE_NEXT: &str = "close-confirm-close-next";
+const QUIT_OPEN_AT: &str = "close-confirm-open-at";
+const QUIT_OPENER: &str = "close-confirm-opener";
 
 /// The tokens and policy a dialog paints with.
 #[derive(Clone, Copy)]
@@ -398,12 +411,6 @@ fn finish(ctx: &egui::Context, open_key: &str, opener_key: &str) {
     }
 }
 
-fn key_activated(ui: &Ui, response: &egui::Response) -> bool {
-    response.has_focus()
-        && ui.input(|input| {
-            input.key_pressed(egui::Key::Space) || input.key_pressed(egui::Key::Enter)
-        })
-}
 
 /// A child `Ui` over an exact rect: it paints and registers accessibility nodes,
 /// but never moves the parent's cursor, so the hand layout above stays exact.
@@ -491,17 +498,20 @@ fn body_height(ctx: &egui::Context, width: f32, m: Metrics) -> f32 {
     let theme = 1.0 + m.row_pad + theme_layout(ctx, width, m).content_h + m.row_pad;
     let mut total = HEAD_HEIGHT - m.lift + theme;
     let switch_width = width - SWITCH_SIZE.x - m.row_gap;
-    // `.setting-row:last-of-type { padding-bottom: 0 }`: the last `label` row.
+    // `.setting-row:last-of-type { padding-bottom: 0 }`: the last `label` row and
+    // the last `div` row (Data folder).
     for (text, pad_bottom) in [
         (AUTO_RUNNING_DESC, m.row_pad),
         (AUTO_UPDATE_DESC, m.row_pad),
-        (REDUCE_MOTION_DESC, 0.0),
+        (REDUCE_MOTION_DESC, m.row_pad),
+        (CONFIRM_CLOSE_DESC, 0.0),
     ] {
         let text_height =
             (LABEL_LINE + m.desc_gap + description(text, switch_width)).max(SWITCH_SIZE.y);
         total += 1.0 + m.row_pad + text_height + pad_bottom;
     }
-    total + 1.0 + m.row_pad + LABEL_LINE + m.desc_gap + m.desc_line()
+    total += 1.0 + m.row_pad + LABEL_LINE + m.desc_gap + m.desc_line() + m.row_pad;
+    total + 1.0 + m.row_pad + LABEL_LINE
 }
 
 /// `.segmented` with its padding and border.
@@ -582,6 +592,7 @@ pub fn show(
 ) {
     if take_deferred_close(ctx, CLOSE_NEXT) {
         state.settings_open = false;
+        ctx.data_mut(|data| data.remove_temp::<(f64, f32)>(Id::new(CLOSING_AT)));
         finish(ctx, OPEN_AT, OPENER);
         return;
     }
@@ -591,7 +602,22 @@ pub fn show(
         reduce_motion: state.prefs.reduce_motion || os_motion,
     };
     let metrics = if wide { WIDE_METRICS } else { PORTRAIT_METRICS };
-    let (progress, first) = begin(ctx, OPEN_AT, look.reduce_motion);
+    let (opening, first) = begin(ctx, OPEN_AT, look.reduce_motion);
+    // Closing runs the same transition back to `opacity: 0; translateY(6px)`,
+    // from wherever the open got to; the dialog is inert meanwhile.
+    let closing = ctx.data(|data| data.get_temp::<(f64, f32)>(Id::new(CLOSING_AT)));
+    let progress = match closing {
+        Some((at, from)) => {
+            let k = ((ctx.input(|input| input.time) - at) as f32 / DUR).clamp(0.0, 1.0);
+            if k >= 1.0 {
+                defer_close(ctx, CLOSE_NEXT);
+                return;
+            }
+            ctx.request_repaint();
+            from * (1.0 - tokens::ease_out(k))
+        }
+        None => opening,
+    };
     if first {
         remember_opener(ctx, OPENER);
     }
@@ -619,6 +645,10 @@ pub fn show(
             dialog_node(ui, TITLE);
             ui.set_width(geometry.content_width);
             ui.set_height(view_height);
+            if closing.is_some() {
+                ui.disable();
+            }
+            // Replaces the disabled dimming: the fade is the only change.
             ui.set_opacity(progress);
             ui.spacing_mut().item_spacing = Vec2::ZERO;
             let overlay = ui.painter().with_clip_rect(dialog_rect.shrink(1.0));
@@ -652,13 +682,31 @@ pub fn show(
                         REDUCE_MOTION,
                         REDUCE_MOTION_DESC,
                         &mut state.prefs.reduce_motion,
+                        metrics.row_pad,
+                    );
+                    panel.switch_row(
+                        "confirm-close",
+                        CONFIRM_CLOSE,
+                        CONFIRM_CLOSE_DESC,
+                        &mut state.prefs.confirm_close,
                         0.0,
                     );
                     panel.version_row();
+                    panel.data_row(state.data_root());
                 });
         });
-    if close || response.should_close() {
-        defer_close(ctx, CLOSE_NEXT);
+    // `showModal()` ignores clicks on the backdrop; Escape and the X close it.
+    let escaped = response.should_close() && !response.backdrop_response.clicked();
+    if closing.is_some() {
+        // Already on its way out.
+    } else if close || escaped {
+        if look.reduce_motion {
+            defer_close(ctx, CLOSE_NEXT);
+        } else {
+            let now = ctx.input(|input| input.time);
+            ctx.data_mut(|data| data.insert_temp(Id::new(CLOSING_AT), (now, progress)));
+            ctx.request_repaint();
+        }
     } else if first {
         take_focus(ctx, Id::new(CLOSE_ID));
     }
@@ -767,7 +815,7 @@ impl<'a> Panel<'a> {
         );
         let response = close_button(self.ui, &self.overlay, close_rect, look);
         attach_caption(self.ui, &response, CLOSE_CAPTION);
-        let closed = response.clicked() || key_activated(self.ui, &response);
+        let closed = response.clicked();
         self.advance(Rect::from_min_size(
             egui::pos2(self.left, self.y),
             Vec2::new(self.width, HEAD_HEIGHT - m.lift),
@@ -895,22 +943,21 @@ impl<'a> Panel<'a> {
         let row = self
             .ui
             .interact(row_rect, Id::new(("row", salt)), Sense::CLICK);
-        let toggled = row.clicked() || key_activated(self.ui, &switch);
-        if toggled {
+        // Enter and Space reach the focused switch as a click.
+        if row.clicked() || switch.clicked() {
             *value = !*value;
         }
-        let progress = self
-            .ui
-            .ctx()
-            .animate_bool_with_time(Id::new(("switch-slide", salt)), *value, switch_seconds(look.reduce_motion));
-        paint_switch(
-            self.ui,
-            switch_rect,
+        let hovered = row.hovered() || switch.hovered();
+        if hovered {
+            self.ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+        let progress = self.ui.ctx().animate_bool_with_time_and_easing(
+            Id::new(("switch-slide", salt)),
             *value,
-            row.hovered() || switch.hovered(),
-            t,
-            progress,
+            switch_seconds(look.reduce_motion),
+            tokens::ease_out,
         );
+        paint_switch(self.ui, switch_rect, *value, hovered, t, progress);
         if keyboard_focus(self.ui, &switch) {
             ring(&self.overlay, switch_rect, 14, RING_OFFSET, t);
         }
@@ -948,10 +995,61 @@ impl<'a> Panel<'a> {
                 ui.add(Label::new(job).selectable(false));
             },
         );
-        self.advance(Rect::from_min_size(
+        // Data folder follows, so this `div` is no longer `:last-of-type`.
+        let row = Rect::from_min_size(
             egui::pos2(self.left, self.y),
-            Vec2::new(self.width, 1.0 + m.row_pad + text_h),
-        ));
+            Vec2::new(self.width, 1.0 + m.row_pad + text_h + m.row_pad),
+        );
+        self.pointer_over(row, "version-row");
+        self.advance(row);
+    }
+
+    /// The about row for where the app keeps its data: the label, and the folder
+    /// right aligned in mono, ellipsised to the room the label leaves.
+    fn data_row(&mut self, root: &std::path::Path) {
+        let (t, m) = (self.look.t, self.m);
+        self.border();
+        let top = self.y + 1.0 + m.row_pad;
+        let label_job = self.label_job(DATA_FOLDER);
+        let label_w = galley(self.ui, label_job.clone()).size().x;
+        text_child(
+            self.ui,
+            Rect::from_min_size(egui::pos2(self.left, top), Vec2::new(label_w, LABEL_LINE)),
+            "data-folder-label",
+            Layout::left_to_right(Align::Center),
+            |ui| {
+                ui.add(Label::new(label_job).selectable(false));
+            },
+        );
+        let path = root.display().to_string();
+        let job = mono_job(&path, VERSION_SIZE, t.text, VERSION_SIZE);
+        let value_left = self.left + label_w + m.row_gap;
+        text_child(
+            self.ui,
+            Rect::from_min_max(
+                egui::pos2(value_left, top),
+                egui::pos2(self.right(), top + LABEL_LINE),
+            ),
+            "data-folder-value",
+            Layout::right_to_left(Align::Center),
+            |ui| {
+                ui.add(Label::new(job).truncate().selectable(false));
+            },
+        );
+        // `.setting-row:last-of-type { padding-bottom: 0 }`.
+        let row = Rect::from_min_size(
+            egui::pos2(self.left, self.y),
+            Vec2::new(self.width, 1.0 + m.row_pad + LABEL_LINE),
+        );
+        self.pointer_over(row, "data-folder-row");
+        self.advance(row);
+    }
+
+    /// `.setting-row { cursor: pointer }` also covers the about rows.
+    fn pointer_over(&mut self, row: Rect, salt: &str) {
+        if self.ui.interact(row, Id::new(salt), Sense::hover()).hovered() {
+            self.ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
     }
 }
 
@@ -967,12 +1065,15 @@ fn close_button(ui: &mut Ui, overlay: &egui::Painter, rect: Rect, look: Look) ->
     } else {
         t.surface
     };
+    if response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
     ui.painter().rect_filled(rect, R, fill);
     let color = if response.hovered() { t.fg } else { t.text };
     widgets::icon(
         ui,
         Rect::from_center_size(rect.center(), Vec2::splat(18.0)),
-        Icon::Close,
+        Icon::CloseDialog,
         color,
     );
     // `.settings-action { border-radius: var(--r) }`, the outline 2 px out of it.
@@ -1011,8 +1112,7 @@ fn segmented(
     let inner = rect.shrink(SEGMENT_PAD + 1.0);
     let third = (inner.width() - 2.0 * SEGMENT_PAD) / 3.0;
     let mut left = inner.left();
-    let mut changed = false;
-    for (index, (value, label)) in THEMES.iter().enumerate() {
+    let segments = THEMES.map(|(_, label)| {
         let width = if stacked {
             third
         } else {
@@ -1023,6 +1123,11 @@ fn segmented(
             Vec2::new(width, SEGMENT_HEIGHT),
         );
         left += width + SEGMENT_PAD;
+        segment
+    });
+    let mut changed = false;
+    for (index, (value, label)) in THEMES.iter().enumerate() {
+        let segment = segments[index];
         let response = ui.interact(
             segment,
             Id::new(("theme-option", index)),
@@ -1037,17 +1142,21 @@ fn segmented(
                 *label,
             )
         });
-        if response.clicked() || key_activated(ui, &response) {
+        if response.hovered() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+        if response.clicked() {
             *theme = *value;
             // The reveal grows out of the control that asked for the change.
             super::motion::set_theme_origin(ui.ctx(), segment.center());
             changed = true;
         }
         if response.has_focus() {
-            let step = ui.input(|input| {
-                if input.key_pressed(egui::Key::ArrowRight) {
+            // Consumed, so the segment that takes focus does not step again.
+            let step = ui.input_mut(|input| {
+                if input.consume_key(egui::Modifiers::NONE, egui::Key::ArrowRight) {
                     1
-                } else if input.key_pressed(egui::Key::ArrowLeft) {
+                } else if input.consume_key(egui::Modifiers::NONE, egui::Key::ArrowLeft) {
                     -1
                 } else {
                     0
@@ -1056,6 +1165,8 @@ fn segmented(
             if step != 0 {
                 let next = (index as i32 + step).clamp(0, 2) as usize;
                 *theme = THEMES[next].0;
+                // The newly checked radio's label is the control that asked.
+                super::motion::set_theme_origin(ui.ctx(), segments[next].center());
                 ui.memory_mut(|memory| memory.request_focus(Id::new(("theme-option", next))));
                 changed = true;
             }
@@ -1084,9 +1195,10 @@ fn segmented(
         let galley = galley(ui, job);
         ui.painter()
             .galley(segment.center() - galley.size() * 0.5, galley, color);
-        // `label:has(input:focus-visible) { outline-offset: 1px }`.
+        // `label:has(input:focus-visible) { outline-offset: 1px }`; the outline's
+        // corners grow with the offset to stay parallel to the border.
         if keyboard_focus(ui, &response) {
-            ring(overlay, segment, R_SM, 1.0, t);
+            ring(overlay, segment, R_SM + 1, 1.0, t);
         }
     }
     changed
@@ -1103,8 +1215,20 @@ fn switch_fill(value: bool, hovered: bool, t: Tokens) -> Color32 {
     }
 }
 
+/// The track `progress` of the way from off to on: `transition: background-color
+/// var(--dur-fast) var(--ease-out)` alongside the thumb.
+fn switch_track(progress: f32, hovered: bool, t: Tokens) -> Color32 {
+    if progress <= 0.0 {
+        return switch_fill(false, hovered, t);
+    }
+    if progress >= 1.0 {
+        return switch_fill(true, hovered, t);
+    }
+    switch_fill(false, hovered, t).lerp_to_gamma(switch_fill(true, hovered, t), progress)
+}
+
 fn paint_switch(ui: &Ui, rect: Rect, value: bool, hovered: bool, t: Tokens, progress: f32) {
-    ui.painter().rect_filled(rect, 12, switch_fill(value, hovered, t));
+    ui.painter().rect_filled(rect, 12, switch_track(progress, hovered, t));
     if !value {
         // `box-shadow: inset 0 0 0 1px var(--border)` on the off track.
         ui.painter().rect_stroke(
@@ -1188,7 +1312,7 @@ pub fn custom_goal(ctx: &egui::Context, state: &mut AppState, t: Tokens) {
             ui.spacing_mut().item_spacing = Vec2::ZERO;
             let mut panel = GoalPanel::new(ui, look, geometry.content_width);
             let entered = panel.body(&mut text, error.as_deref());
-            let (cancel_clicked, submitted) = panel.buttons();
+            let (cancel_clicked, submitted) = panel.buttons(SET_DURATION);
             cancel = cancel_clicked;
             submit = entered || submitted;
         });
@@ -1218,6 +1342,69 @@ pub fn custom_goal(ctx: &egui::Context, state: &mut AppState, t: Tokens) {
     } else if first {
         take_focus(ctx, input_id);
         ctx.data_mut(|data| data.insert_temp(Id::new(GOAL_SELECT), true));
+    }
+}
+
+// ---------- The close confirmation ----------
+
+/// What closing the window would end.
+fn close_confirm_text(running: usize) -> String {
+    let games = if running == 1 { "game" } else { "games" };
+    format!("Closing stops {running} {games} showing on Discord.")
+}
+
+/// Asked when the window is closed while games run and "Confirm before closing"
+/// is on. Cancel (focused first) and Escape keep the window; "Close and stop"
+/// closes it, which stops the games.
+pub fn close_confirm(ctx: &egui::Context, state: &mut AppState, t: Tokens) {
+    if take_deferred_close(ctx, QUIT_CLOSE_NEXT) {
+        state.close_confirm_open = false;
+        finish(ctx, QUIT_OPEN_AT, QUIT_OPENER);
+        return;
+    }
+    let look = Look {
+        t,
+        dark: ctx.global_style().visuals.dark_mode,
+        reduce_motion: state.prefs.reduce_motion || os_reduced_motion(ctx),
+    };
+    let (_, first) = begin(ctx, QUIT_OPEN_AT, true);
+    if first {
+        remember_opener(ctx, QUIT_OPENER);
+    }
+    let geometry = Geometry::goal(ctx.content_rect().size());
+    let view_height = TITLE_SIZE * 1.3 + S1 + LABEL_LINE + WIDE_PAD + CONTROL_HEIGHT;
+    let text = close_confirm_text(state.rows.len());
+    let mut cancel = false;
+    let mut quit = false;
+    let modal_id = Id::new("close-confirm-dialog");
+    let response = Modal::new(modal_id)
+        .area(
+            Modal::default_area(modal_id)
+                .fade_in(false)
+                .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+                .default_size(geometry.outer_size(view_height)),
+        )
+        .backdrop_color(t.scrim)
+        .frame(geometry.frame(look, 1.0))
+        .show(ctx, |ui| {
+            dialog_node(ui, CLOSE_CONFIRM_TITLE);
+            ui.set_width(geometry.content_width);
+            ui.set_height(view_height);
+            ui.spacing_mut().item_spacing = Vec2::ZERO;
+            let mut panel = GoalPanel::new(ui, look, geometry.content_width);
+            panel.heading(CLOSE_CONFIRM_TITLE, &text);
+            (cancel, quit) = panel.buttons(CLOSE_AND_STOP);
+        });
+    let escaped = response.should_close() && !response.backdrop_response.clicked();
+    if quit {
+        state.quitting = true;
+        state.close_confirm_open = false;
+        finish(ctx, QUIT_OPEN_AT, QUIT_OPENER);
+        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+    } else if cancel || escaped {
+        defer_close(ctx, QUIT_CLOSE_NEXT);
+    } else if first {
+        take_focus(ctx, Id::new(("goal-button", CANCEL)));
     }
 }
 
@@ -1303,14 +1490,12 @@ impl<'a> GoalPanel<'a> {
         self.y = rect.bottom();
     }
 
-    /// Title, description, the minutes field and its message slot. Returns whether
-    /// Enter submitted.
-    fn body(&mut self, text: &mut String, error: Option<&str>) -> bool {
-        let look = self.look;
-        let t = look.t;
+    /// `.dialog h2` and `.dialog p`.
+    fn heading(&mut self, title: &str, description: &str) {
+        let t = self.look.t;
         let title_job = line_job(
             self.ui.ctx(),
-            GOAL_TITLE,
+            title,
             TITLE_SIZE,
             Weight::SemiBold,
             t.fg,
@@ -1331,7 +1516,7 @@ impl<'a> GoalPanel<'a> {
 
         let desc_job = line_job(
             self.ui.ctx(),
-            GOAL_DESC,
+            description,
             LABEL_SIZE,
             Weight::Regular,
             t.text,
@@ -1351,6 +1536,14 @@ impl<'a> GoalPanel<'a> {
             },
         );
         self.advance(LABEL_LINE + WIDE_PAD); // `.dialog p { margin-bottom: var(--s3) }`
+    }
+
+    /// Title, description, the minutes field and its message slot. Returns whether
+    /// Enter submitted.
+    fn body(&mut self, text: &mut String, error: Option<&str>) -> bool {
+        let look = self.look;
+        let t = look.t;
+        self.heading(GOAL_TITLE, GOAL_DESC);
 
         let label_job = line_job(
             self.ui.ctx(),
@@ -1457,14 +1650,14 @@ impl<'a> GoalPanel<'a> {
         entered
     }
 
-    /// `.dialog .btns`: right-aligned Cancel / Set duration, 8 px apart.
+    /// `.dialog .btns`: right-aligned Cancel and `primary`, 8 px apart.
     /// Returns `(cancelled, submitted)`.
-    fn buttons(&mut self) -> (bool, bool) {
+    fn buttons(&mut self, primary: &str) -> (bool, bool) {
         let look = self.look;
         let gap = S1;
         let height = CONTROL_HEIGHT;
         let cancel_width = button_width(self.ui, CANCEL, look);
-        let submit_width = button_width(self.ui, SET_DURATION, look);
+        let submit_width = button_width(self.ui, primary, look);
         let submit_rect = Rect::from_min_size(
             egui::pos2(self.left + self.width - submit_width, self.y),
             Vec2::new(submit_width, height),
@@ -1474,12 +1667,9 @@ impl<'a> GoalPanel<'a> {
             Vec2::new(cancel_width, height),
         );
         let cancel = button(self.ui, cancel_rect, CANCEL, look);
-        let submit = button(self.ui, submit_rect, SET_DURATION, look);
+        let submit = button(self.ui, submit_rect, primary, look);
         self.advance(height);
-        (
-            cancel.clicked() || key_activated(self.ui, &cancel),
-            submit.clicked() || key_activated(self.ui, &submit),
-        )
+        (cancel.clicked(), submit.clicked())
     }
 }
 
@@ -2221,20 +2411,22 @@ mod tests {
                 "rows keep their 12 / 1 / 12 rhythm: {gap}"
             );
         }
+        let confirm = harness.get_by_label(CONFIRM_CLOSE_DESC).rect();
         let version = harness.get_by_label(VERSION_LABEL).rect();
         assert!(
-            (version.top() - reduce.bottom() - 13.0).abs() < 1.0,
+            (confirm.top() - reduce.bottom() - (12.0 + 1.0 + 12.0 + LABEL_LINE + 2.0)).abs() < 1.0,
+            "Reduce motion is no longer the last switch row"
+        );
+        assert!(
+            (version.top() - confirm.bottom() - 13.0).abs() < 1.0,
             "the last switch row has no bottom padding"
         );
 
-        // The dialog is content sized and, with Inter's line breaking, exactly the
-        // 480 px p2 measures (three two-line descriptions).
-        let name = harness.get_by_label(APP_NAME).rect();
-        let height = (name.bottom() + PORTRAIT_PAD + 1.0) - dialog_top;
-        assert!(
-            (height - 480.0).abs() < 1.0,
-            "the dialog is 480 px tall at 400 × 640, as in p2: {height}"
-        );
+        // p2 measured 480 px without the two added rows; with them the body
+        // reaches the 560 px cap and scrolls.
+        let body = body_height(&harness.ctx, geometry.content_width, PORTRAIT_METRICS);
+        assert!(body > geometry.max_content_height, "{body}");
+        let _ = dialog_top;
 
         // At 360 × 480 the cap is 400 px, so the body scrolls internally.
         let short = dialog_harness(Vec2::new(360.0, 480.0), true, false);
@@ -2314,5 +2506,297 @@ mod tests {
             harness.get_by_role_and_label(Role::Button, "Settings").is_focused(),
             "the X returns focus to the opener"
         );
+    }
+
+    // ---------- Flash sweep: dialog parity and the two new settings ----------
+
+    #[test]
+    fn mouse_opened_settings_returns_focus_to_its_button() {
+        // `onclose = () => $('openSettings').focus()`, however the dialog was opened.
+        let mut harness = crate::ui::test_support::harness_with_catalog(PORTRAIT);
+        harness.run_steps(2);
+        let button = harness.get_by_role_and_label(Role::Button, "Settings").rect();
+        press_at(&mut harness, button.center(), true);
+        press_at(&mut harness, button.center(), false);
+        harness.run_steps(3);
+        assert!(harness.state().state.settings_open);
+        harness.key_press(Key::Escape);
+        harness.run_steps(4);
+        assert!(!harness.state().state.settings_open);
+        assert!(harness.get_by_role_and_label(Role::Button, "Settings").is_focused());
+    }
+
+    #[test]
+    fn dialog_close_paints_the_24_grid_x() {
+        let harness = dialog_harness(PORTRAIT, true, false);
+        let close = harness.get_by_label(CLOSE_LABEL).rect();
+        let width = 1.7 * 18.0 / 24.0;
+        let strokes: Vec<_> = flat_shapes(&harness)
+            .into_iter()
+            .filter_map(|shape| match shape {
+                egui::Shape::LineSegment { points, stroke } if close.contains(points[0]) => {
+                    Some(stroke.width)
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(strokes.len(), 2, "{strokes:?}");
+        assert!(strokes.iter().all(|w| (w - width).abs() < 0.01), "{strokes:?}");
+    }
+
+    #[test]
+    fn settings_ignores_scrim_click() {
+        // `showModal()`: a click on the backdrop does nothing.
+        let mut harness = dialog_harness(PORTRAIT, true, false);
+        press_at(&mut harness, egui::pos2(6.0, 6.0), true);
+        press_at(&mut harness, egui::pos2(6.0, 6.0), false);
+        harness.run_steps(3);
+        assert!(harness.state().settings_open, "a backdrop click is ignored");
+    }
+
+    /// The backdrop's opacity: the window-sized rect the modal paints under the dialog.
+    fn scrim_alpha(harness: &Harness<'static, AppState>) -> Option<u8> {
+        rect_shapes(harness)
+            .iter()
+            .filter(|shape| (shape.rect.size() - PORTRAIT).length() < 0.5)
+            .map(|shape| shape.fill.a())
+            .max()
+    }
+
+    #[test]
+    fn settings_fades_out_over_200ms() {
+        // `transition: opacity var(--dur)` on the dialog and its backdrop runs both ways.
+        let mut state = crate::ui::test_support::catalog_state();
+        state.settings_open = true;
+        let mut harness = Harness::builder()
+            .with_size(PORTRAIT)
+            .with_step_dt(1.0 / 60.0)
+            .build_ui_state(
+                |ui: &mut Ui, state: &mut AppState| {
+                    if state.settings_open {
+                        show(ui.ctx(), state, Tokens::new(true), true, false, false);
+                    }
+                },
+                state,
+            );
+        crate::theme::apply(&harness.ctx);
+        harness.run_steps(20);
+        let full = scrim_alpha(&harness).expect("the backdrop is painted");
+        assert_eq!(full, Tokens::new(true).scrim.a());
+
+        harness.key_press(Key::Escape);
+        let mut last = full;
+        let mut frames = 0;
+        while harness.state().settings_open && frames < 30 {
+            harness.step();
+            frames += 1;
+            if let Some(alpha) = scrim_alpha(&harness) {
+                assert!(alpha <= last, "frame {frames}: {alpha} after {last}");
+                last = alpha;
+            }
+        }
+        assert!(!harness.state().settings_open);
+        assert!((11..=15).contains(&frames), "closed after {frames} frames");
+
+        // Reduce motion closes at once.
+        let mut still = dialog_harness(PORTRAIT, true, true);
+        still.key_press(Key::Escape);
+        still.run_steps(2);
+        assert!(!still.state().settings_open);
+    }
+
+    #[test]
+    fn arrow_keys_reveal_from_the_new_segment() {
+        let mut harness = dialog_harness(PORTRAIT, true, false);
+        harness.get_by_label("System").focus();
+        harness.run_steps(1);
+        harness.key_press(Key::ArrowRight);
+        harness.run_steps(1);
+        assert_eq!(harness.state().prefs.theme, Appearance::Light);
+        let light = harness.get_by_label("Light").rect();
+        let origin = harness
+            .ctx
+            .data(|d| d.get_temp::<(egui::Pos2, f64)>(Id::new("native-theme-origin")))
+            .expect("the reveal has an origin")
+            .0;
+        assert!(light.contains(origin), "{origin:?} is not on {light:?}");
+    }
+
+    #[test]
+    fn switch_track_fades_with_ease_out() {
+        // `transition: background-position, background-color var(--dur-fast) var(--ease-out)`.
+        let t = Tokens::new(true);
+        assert_eq!(switch_track(0.0, false, t), switch_fill(false, false, t));
+        assert_eq!(switch_track(1.0, false, t), switch_fill(true, false, t));
+        let mid = switch_track(0.5, false, t);
+        assert!(mid != switch_fill(false, false, t) && mid != switch_fill(true, false, t));
+
+        let mut state = crate::ui::test_support::catalog_state();
+        state.settings_open = true;
+        let mut harness = Harness::builder()
+            .with_size(PORTRAIT)
+            .with_step_dt(DUR_FAST / 2.0)
+            .build_ui_state(
+                |ui: &mut Ui, state: &mut AppState| {
+                    show(ui.ctx(), state, Tokens::new(true), true, false, false);
+                },
+                state,
+            );
+        crate::theme::apply(&harness.ctx);
+        harness.run_steps(4);
+        let track = harness.get_by_label(REDUCE_MOTION).rect();
+        harness.get_by_label(REDUCE_MOTION).click();
+        harness.step();
+        harness.step();
+        let thumb = flat_shapes(&harness)
+            .into_iter()
+            .find_map(|shape| match shape {
+                egui::Shape::Circle(c) if c.radius == THUMB_RADIUS && track.contains(c.center) => {
+                    Some(c.center.x)
+                }
+                _ => None,
+            })
+            .expect("the thumb");
+        let middle = (thumb_x(track, 0.0) + thumb_x(track, 1.0)) / 2.0;
+        assert!(thumb > middle + 1.0, "eased out past the middle at half time: {thumb}");
+    }
+
+    #[test]
+    fn segment_ring_grows_with_its_offset() {
+        // An outline's corners stay parallel to the border: radius + offset.
+        let mut harness = dialog_harness(PORTRAIT, true, false);
+        harness.key_press(Key::Tab);
+        harness.run_steps(2);
+        harness.get_by_label("Light").focus();
+        harness.run_steps(2);
+        let light = harness.get_by_label("Light").rect();
+        let ring = rect_shapes(&harness)
+            .into_iter()
+            .find(|shape| shape.stroke.width == RING_WIDTH && shape.rect.contains_rect(light))
+            .expect("the segment ring");
+        assert_eq!(ring.corner_radius, CornerRadius::same(R_SM + 1));
+    }
+
+    #[test]
+    fn settings_controls_show_a_pointer() {
+        // `cursor: pointer` on `.settings-action`, `.segmented label`, `.setting-row` and `.switch`.
+        let mut harness = dialog_harness(PORTRAIT, true, false);
+        for label in [CLOSE_LABEL, "Light", REDUCE_MOTION, AUTO_UPDATE_DESC] {
+            harness.get_by_label(label).hover();
+            harness.run_steps(1);
+            assert_eq!(
+                harness.output().platform_output.cursor_icon,
+                egui::CursorIcon::PointingHand,
+                "{label}"
+            );
+        }
+    }
+
+    #[test]
+    fn confirm_close_switch_round_trips() {
+        assert_eq!(CONFIRM_CLOSE, "Confirm before closing");
+        assert_eq!(
+            CONFIRM_CLOSE_DESC,
+            "Ask first while a game is still showing on Discord."
+        );
+        let mut harness = dialog_harness(Vec2::new(400.0, 900.0), true, false);
+        assert!(harness.state().prefs.confirm_close);
+        harness.get_by_role_and_label(Role::Switch, CONFIRM_CLOSE).click();
+        harness.run_steps(2);
+        assert!(!harness.state().prefs.confirm_close);
+    }
+
+    #[test]
+    fn data_folder_row_shows_the_root() {
+        let mut harness = dialog_harness(PORTRAIT, true, false);
+        let root = harness.state().data_root().display().to_string();
+        assert!(!root.is_empty());
+        harness.get_by_label(DATA_FOLDER);
+        // The row is the last one, under the body's fold at 400 x 640.
+        harness.event(egui::Event::PointerMoved(egui::pos2(200.0, 320.0)));
+        harness.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: Vec2::new(0.0, -2000.0),
+            phase: egui::TouchPhase::Move,
+            modifiers: egui::Modifiers::NONE,
+        });
+        harness.run_steps(6);
+        let value = flat_shapes(&harness)
+            .into_iter()
+            .find_map(|shape| match shape {
+                egui::Shape::Text(text) if text.galley.job.text == root => Some(text),
+                _ => None,
+            })
+            .expect("the path is painted");
+        assert_eq!(value.galley.job.sections[0].format.font_id.size, VERSION_SIZE);
+        let content_right = harness.get_by_label("Dark").rect().right() + 3.0;
+        let label = harness.get_by_label(DATA_FOLDER).rect();
+        let bounds = value.visual_bounding_rect();
+        assert!(
+            (bounds.right() - content_right).abs() < 1.0 && bounds.left() > label.right(),
+            "the path is right aligned beside the label: {bounds:?}, {label:?}, {content_right}"
+        );
+        assert!(value.galley.elided, "a long path is ellipsised in portrait");
+    }
+
+    fn close_harness() -> Harness<'static, AppState> {
+        let mut state = crate::ui::test_support::catalog_state();
+        state.rows.push(forger_core::supervisor::Row {
+            game_id: state.game_id(0).unwrap().to_owned(),
+            name: state.game_name(0).to_owned(),
+            pid: 0,
+            elapsed: std::time::Duration::from_secs(5),
+        });
+        state.close_confirm_open = true;
+        let mut harness = Harness::builder().with_size(PORTRAIT).build_ui_state(
+            |ui: &mut Ui, state: &mut AppState| {
+                if state.close_confirm_open {
+                    close_confirm(ui.ctx(), state, Tokens::new(true));
+                }
+            },
+            state,
+        );
+        crate::theme::apply(&harness.ctx);
+        harness.run_steps(2);
+        harness
+    }
+
+    #[test]
+    fn close_confirm_names_what_closing_stops() {
+        let harness = close_harness();
+        harness.get_by_role_and_label(Role::Dialog, CLOSE_CONFIRM_TITLE);
+        harness.get_by_label("Closing stops 1 game showing on Discord.");
+        harness.get_by_label(CANCEL);
+        harness.get_by_label(CLOSE_AND_STOP);
+        assert_eq!(close_confirm_text(3), "Closing stops 3 games showing on Discord.");
+    }
+
+    #[test]
+    fn quit_in_the_confirm_closes() {
+        let mut harness = close_harness();
+        harness.get_by_label(CLOSE_AND_STOP).click();
+        harness.run_steps(2);
+        assert!(harness.state().quitting);
+        assert!(!harness.state().close_confirm_open);
+    }
+
+    #[test]
+    fn cancel_and_escape_keep_the_window() {
+        let mut harness = close_harness();
+        press_at(&mut harness, egui::pos2(6.0, 6.0), true);
+        press_at(&mut harness, egui::pos2(6.0, 6.0), false);
+        harness.run_steps(3);
+        assert!(harness.state().close_confirm_open, "a backdrop click is ignored");
+        harness.get_by_label(CANCEL).click();
+        harness.run_steps(3);
+        assert!(!harness.state().close_confirm_open);
+        assert!(!harness.state().quitting);
+
+        harness.state_mut().close_confirm_open = true;
+        harness.run_steps(2);
+        harness.key_press(Key::Escape);
+        harness.run_steps(3);
+        assert!(!harness.state().close_confirm_open);
+        assert!(!harness.state().quitting);
     }
 }

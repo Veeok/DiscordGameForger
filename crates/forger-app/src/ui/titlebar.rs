@@ -183,6 +183,10 @@ fn bar_button(
         Sense::CLICK
     };
     let response = ui.interact(rect, id, sense);
+    if tab_stop && response.clicked() {
+        // A clicked `<button>` takes focus, so a dialog it opens can hand focus back.
+        response.request_focus();
+    }
     response.widget_info(|| match pressed {
         Some(pressed) => WidgetInfo::selected(WidgetType::Button, true, pressed, label),
         None => WidgetInfo::labeled(WidgetType::Button, true, label),
@@ -201,8 +205,8 @@ fn bar_button(
         symbol,
         ink,
     );
-    if response.has_focus() {
-        // `outline: 2px solid var(--fg); outline-offset: -2px; border-radius: 0`.
+    if response.has_focus() && widgets::focus_visible(ui.ctx()) {
+        // `:focus-visible { outline: 2px solid var(--fg); outline-offset: -2px; border-radius: 0 }`.
         ui.painter()
             .rect_stroke(rect, 0, Stroke::new(2.0, t.fg), StrokeKind::Inside);
     }
@@ -286,6 +290,57 @@ mod tests {
             Some(egui::accesskit::Toggled::True)
         );
         assert!(h.query_by_label("Maximize").is_none());
+    }
+
+    /// A real pointer click: `:focus-visible` only stays off for a pointer press.
+    fn mouse_click<S>(harness: &mut Harness<'static, S>, pos: egui::Pos2) {
+        harness.event(egui::Event::PointerMoved(pos));
+        for pressed in [true, false] {
+            harness.event(egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            });
+        }
+        harness.run_steps(2);
+    }
+
+    fn ringed(harness: &Harness<'static, AppState>, rect: Rect) -> bool {
+        harness.output().shapes.iter().any(|clipped| {
+            matches!(&clipped.shape, egui::Shape::Rect(shape)
+                if shape.rect == rect && shape.stroke.width == 2.0)
+        })
+    }
+
+    #[test]
+    fn titlebar_ring_only_for_keyboard_focus() {
+        // A clicked button takes focus, as in the browser, but only the keyboard
+        // shows its `:focus-visible` ring.
+        // `ui::draw` records every key and pointer press for `:focus-visible`.
+        let mut harness = Harness::builder()
+            .with_size(vec2(400.0, 640.0))
+            .build_ui_state(
+                |ui, state: &mut AppState| {
+                    widgets::focus_visible(ui.ctx());
+                    show(ui, state, Tokens::new(true));
+                },
+                test_support::catalog_state(),
+            );
+        crate::theme::apply(&harness.ctx);
+        harness.run_steps(1);
+        let settings = harness.get_by_label("Settings").rect();
+        mouse_click(&mut harness, settings.center());
+        assert!(harness.state().settings_open);
+        assert!(harness.get_by_label("Settings").is_focused());
+        assert!(!ringed(&harness, settings), "no ring after a click");
+
+        harness.key_press(egui::Key::Tab);
+        harness.run_steps(1);
+        harness.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::Tab);
+        harness.run_steps(2);
+        assert!(harness.get_by_label("Settings").is_focused());
+        assert!(ringed(&harness, settings), "the keyboard shows the ring");
     }
 
     #[test]

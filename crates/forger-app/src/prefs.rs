@@ -19,6 +19,8 @@ pub struct Prefs {
     pub reduce_motion: bool,
     pub auto_open_running: bool,
     pub auto_update_check: bool,
+    /// Ask before closing while a game is still showing on Discord.
+    pub confirm_close: bool,
     pub panel_widths: [f32; 2],
     pub window_size: [f32; 2],
     pub goals: BTreeMap<String, u16>,
@@ -31,6 +33,7 @@ impl Default for Prefs {
             reduce_motion: false,
             auto_open_running: true,
             auto_update_check: true,
+            confirm_close: true,
             panel_widths: [300.0, 256.0],
             window_size: [400.0, 640.0],
             goals: BTreeMap::new(),
@@ -117,6 +120,20 @@ mod tests {
         assert_eq!(Prefs::load(&path), Prefs::default());
         std::fs::write(&path, b"{broken").unwrap();
         assert_eq!(Prefs::load(&path), Prefs::default());
+    }
+
+    #[test]
+    fn confirm_before_closing_defaults_on() {
+        assert!(Prefs::default().confirm_close);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("preferences.json");
+        fs::write(&path, br#"{"theme":"dark"}"#).unwrap();
+        assert!(
+            Prefs::load(&path).confirm_close,
+            "older files keep the default"
+        );
+        fs::write(&path, br#"{"confirm_close":false}"#).unwrap();
+        assert!(!Prefs::load(&path).confirm_close);
     }
 
     #[test]
