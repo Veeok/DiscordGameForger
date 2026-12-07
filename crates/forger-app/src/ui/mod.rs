@@ -184,7 +184,7 @@ fn art_in(
     t: Tokens,
     slot: egui::Color32,
 ) {
-    match thumbnails::paint(ui, rect, id, hash) {
+    match thumbnails::paint(ui, rect, id, hash, t.muted) {
         thumbnails::Art::Painted => {}
         // An off-screen slot is not painted, so its pulse never keeps the app awake.
         thumbnails::Art::Loading if ui.is_rect_visible(rect) => {

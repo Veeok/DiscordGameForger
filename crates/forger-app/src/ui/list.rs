@@ -12,7 +12,7 @@ use eframe::egui::{
 };
 
 use super::thumbnails;
-use super::tokens::{self, DUR_FAST, DUR_SLOW, R, R_SM, Tokens, Weight};
+use super::tokens::{self, DUR_FAST, R, R_SM, Tokens, Weight};
 use crate::app::{SEARCH_ID, SEARCH_LABEL};
 use crate::state::AppState;
 use forger_core::search;
@@ -130,7 +130,7 @@ pub fn show(
             list_meta(ui, state, t, false);
             // `.list-meta { padding: 0 12px var(--s1) 16px }`
             ui.add_space(8.0);
-            games_list(ui, state, t, scroll_to);
+            games_list(ui, state, t, scroll_to, false);
             field
         })
         .inner;
@@ -335,9 +335,11 @@ fn list_meta(ui: &mut Ui, state: &AppState, t: Tokens, wide: bool) {
             0.02,
         );
         let galley = ctx.fonts_mut(|fonts| fonts.layout_job(job));
+        // `.list-meta`'s 12 px right padding is from the pane edge, which is 16 px
+        // beyond this row (the search field's inset).
         painter.galley(
             Pos2::new(
-                rect.right() - 12.0 - galley.size().x,
+                rect.right() + 16.0 - 12.0 - galley.size().x,
                 rect.center().y - galley.size().y / 2.0,
             ),
             galley,
@@ -396,7 +398,7 @@ struct Shown {
 
 const SHOWN_KEY: &str = "native-list-shown";
 
-fn games_list(ui: &mut Ui, state: &mut AppState, t: Tokens, scroll_to: Option<usize>) {
+fn games_list(ui: &mut Ui, state: &mut AppState, t: Tokens, scroll_to: Option<usize>, wide: bool) {
     if state.loading {
         skeleton(ui, t);
         return;
@@ -414,7 +416,9 @@ fn games_list(ui: &mut Ui, state: &mut AppState, t: Tokens, scroll_to: Option<us
         Pos2::new(area.left() + PAD, area.top()),
         Pos2::new(area.right() - PAD, area.bottom()),
     );
-    let island = state.selected_game.is_some();
+    // Only the portrait island floats over the list (`.portrait .main:has(.player
+    // .visible) .list { padding-bottom: 96px }`).
+    let island = !wide && state.selected_game.is_some();
     let clearance = if island {
         ISLAND_CLEARANCE
     } else {
@@ -896,6 +900,8 @@ impl Scrollbar {
     pub(crate) const SCROLLING: f32 = 0.45;
     /// `--sb` at the edge.
     pub(crate) const EDGE: f32 = 1.0;
+    /// `transition: --sb 250ms` back to rest.
+    const FADE_BACK: f32 = 0.25;
 
     /// The strength the current interaction calls for. A list that does not
     /// overflow has no thumb at all.
@@ -918,10 +924,12 @@ impl Scrollbar {
         self.from = self.alpha;
         self.to = target;
         self.progress = 0.0;
-        self.duration = if target > self.from {
-            DUR_FAST
+        // A transition takes the duration of the state it enters: 250 ms back to
+        // rest, 150 ms into `.is-scrolling` or `.at-edge`.
+        self.duration = if target == Self::REST {
+            Self::FADE_BACK
         } else {
-            DUR_SLOW
+            DUR_FAST
         };
         if !animate {
             self.alpha = target;
@@ -1085,7 +1093,7 @@ pub(crate) fn show_with_field_width(
     list_meta(ui, state, t, wide);
     // `.list-meta { padding: 0 12px 8px 16px }`
     ui.add_space(8.0);
-    games_list(ui, state, t, scroll_to);
+    games_list(ui, state, t, scroll_to, wide);
 }
 
 #[cfg(test)]
@@ -1476,6 +1484,72 @@ mod tests {
         bar.animate_to(Scrollbar::SCROLLING, false);
         assert_eq!(bar.alpha, Scrollbar::SCROLLING);
         assert!(!bar.animating());
+    }
+
+    #[test]
+    fn scrollbar_fades_in_150_and_back_250() {
+        // `transition: --sb 250ms`, and 150 ms into `.is-scrolling`/`.at-edge`:
+        // the duration belongs to the state being entered.
+        let mut bar = Scrollbar::default();
+        bar.animate_to(Scrollbar::SCROLLING, true);
+        bar.step(0.15, true);
+        assert!((bar.alpha - Scrollbar::SCROLLING).abs() < 1e-6);
+
+        bar.animate_to(Scrollbar::REST, true);
+        bar.step(0.24, true);
+        assert!(bar.animating(), "still fading after 240 ms: {}", bar.alpha);
+        bar.step(0.01, true);
+        assert!((bar.alpha - Scrollbar::REST).abs() < 1e-6);
+
+        // Leaving the edge for `.is-scrolling` still takes 150 ms.
+        bar.animate_to(Scrollbar::EDGE, true);
+        bar.step(0.15, true);
+        bar.animate_to(Scrollbar::SCROLLING, true);
+        bar.step(0.15, true);
+        assert!(
+            (bar.alpha - Scrollbar::SCROLLING).abs() < 1e-6,
+            "{}",
+            bar.alpha
+        );
+    }
+
+    #[test]
+    fn portrait_hint_ends_12px_from_the_pane_edge() {
+        // `.list-meta { padding: 0 12px . 16px }` against the pane, whose content
+        // starts 16 px in (kittest's 8 px plus the panel's 8 px here).
+        let mut harness = list_harness(catalog_state(), false, true);
+        harness.run_steps(2);
+        let painted = painted_of(&harness);
+        let hint = painted
+            .lines
+            .iter()
+            .find(|line| line.text == "Pick the game from your quest")
+            .expect("the hint");
+        assert!(
+            (hint.pos.x + hint.size.x - (400.0 - 12.0)).abs() < 0.5,
+            "ends at {}",
+            hint.pos.x + hint.size.x
+        );
+    }
+
+    #[test]
+    fn wide_list_has_no_island_clearance() {
+        // `.portrait .main:has(.player.visible) .list { padding-bottom: 96px }`;
+        // the wide list keeps `.list`'s 8 px.
+        let bottom = |wide: bool| {
+            let mut state = catalog_state();
+            state.select_game(state.filtered[0]);
+            let mut harness = list_harness(state, wide, true);
+            harness.run_steps(2);
+            wheel(&mut harness, -1.0e6);
+            harness.run_steps(4);
+            list_offset(&harness)
+        };
+        let (portrait, wide) = (bottom(false), bottom(true));
+        assert!(
+            (portrait - wide - (ISLAND_CLEARANCE - LIST_PAD_BOTTOM)).abs() < 0.5,
+            "portrait {portrait}, wide {wide}"
+        );
     }
 
     // ---------- Count, hint, field, chip (audit 08) ----------

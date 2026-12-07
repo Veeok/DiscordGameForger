@@ -123,11 +123,7 @@ pub fn shutdown(ctx: &egui::Context) {
 pub fn begin_frame(ctx: &egui::Context) {
     let Some(cache) = cache(ctx) else { return };
     let Ok(mut cache) = cache.lock() else { return };
-    if ctx.input(|i| i.smooth_scroll_delta != egui::Vec2::ZERO) {
-        cache.scroll_at = Instant::now();
-        cache.epoch.fetch_add(1, Ordering::Relaxed);
-        ctx.request_repaint_after(IDLE);
-    }
+
     while let Ok(loaded) = cache.rx.try_recv() {
         cache.pending.remove(&loaded.id);
         if loaded.hash.is_empty() {
@@ -183,7 +179,15 @@ pub enum Art {
     Missing,
 }
 
-pub fn paint(ui: &egui::Ui, rect: egui::Rect, id: &str, hash: Option<&str>) -> Art {
+/// Paints the icon over `backdrop` (`.art { background: var(--muted) }`, which
+/// shows through transparent icons) once it is loaded.
+pub fn paint(
+    ui: &egui::Ui,
+    rect: egui::Rect,
+    id: &str,
+    hash: Option<&str>,
+    backdrop: egui::Color32,
+) -> Art {
     let Some(hash) = hash.filter(|hash| valid_key(id, hash)) else {
         return Art::Missing;
     };
@@ -206,6 +210,8 @@ pub fn paint(ui: &egui::Ui, rect: egui::Rect, id: &str, hash: Option<&str>) -> A
             if k < 1.0 {
                 ui.ctx().request_repaint();
             }
+            ui.painter()
+                .rect_filled(rect, 4, backdrop.gamma_multiply(k));
             egui::Image::new((texture.id(), rect.size()))
                 .corner_radius(4)
                 .tint(egui::Color32::WHITE.gamma_multiply(k))
@@ -399,7 +405,7 @@ mod tests {
             let mut art = Art::Missing;
             let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
                 begin_frame(ui.ctx());
-                art = paint(ui, rect, id, hash);
+                art = paint(ui, rect, id, hash, egui::Color32::GRAY);
             });
             art
         };
@@ -427,6 +433,99 @@ mod tests {
             })
             .unwrap();
         assert_eq!(frame("2", Some("abc")), Art::Painted);
+    }
+
+    fn test_cache(ctx: &egui::Context) -> mpsc::SyncSender<Loaded> {
+        let (tx, jobs) = mpsc::sync_channel(QUEUE);
+        std::mem::forget(jobs);
+        let (results, rx) = mpsc::sync_channel(QUEUE);
+        ctx.data_mut(|d| {
+            d.insert_temp(
+                Id::new(KEY),
+                Arc::new(Mutex::new(Cache {
+                    tx,
+                    rx,
+                    entries: HashMap::new(),
+                    pending: HashSet::new(),
+                    epoch: Arc::new(AtomicU64::new(0)),
+                    scroll_at: Instant::now() - Duration::from_secs(1),
+                    scroll_offset: 0.0,
+                    clock: 0,
+                })),
+            )
+        });
+        results
+    }
+
+    fn epoch(ctx: &egui::Context) -> u64 {
+        cache(ctx)
+            .unwrap()
+            .lock()
+            .unwrap()
+            .epoch
+            .load(Ordering::Relaxed)
+    }
+
+    #[test]
+    fn scrolling_another_pane_does_not_reset_icon_loading() {
+        // Only the games list pauses icon loading (`note_scroll`); a wheel over
+        // the activity log or the details must not drop queued icons.
+        let ctx = egui::Context::default();
+        let _results = test_cache(&ctx);
+        let wheel = egui::RawInput {
+            events: vec![egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(0.0, -120.0),
+                phase: egui::TouchPhase::Move,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            ..Default::default()
+        };
+        let mut scrolled = false;
+        for input in [wheel, egui::RawInput::default(), egui::RawInput::default()] {
+            let _ = ctx.run_ui(input, |ui| {
+                scrolled |= ui.input(|i| i.smooth_scroll_delta != egui::Vec2::ZERO);
+                begin_frame(ui.ctx());
+            });
+        }
+        assert!(scrolled, "the wheel reached the frame");
+        assert_eq!(epoch(&ctx), 0);
+
+        let _ = ctx.run_ui(egui::RawInput::default(), |ui| note_scroll(ui.ctx(), 48.0));
+        assert_eq!(epoch(&ctx), 1, "the list's own scrolling still does");
+    }
+
+    #[test]
+    fn painted_icons_sit_on_a_muted_square() {
+        // `.art { background: var(--muted) }` shows through transparent icons.
+        let ctx = egui::Context::default();
+        ctx.all_styles_mut(|style| style.animation_time = 0.0);
+        let results = test_cache(&ctx);
+        results
+            .send(Loaded {
+                id: "2".into(),
+                hash: "abc".into(),
+                image: Some(ColorImage::new([1, 1], vec![egui::Color32::TRANSPARENT])),
+            })
+            .unwrap();
+        let rect = egui::Rect::from_min_size(egui::pos2(8.0, 8.0), egui::vec2(32.0, 32.0));
+        let muted = crate::ui::tokens::Tokens::new(true).muted;
+        let mut art = Art::Missing;
+        let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            begin_frame(ui.ctx());
+            art = paint(ui, rect, "2", Some("abc"), muted);
+        });
+        assert_eq!(art, Art::Painted);
+        let fills: Vec<_> = output
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Rect(shape) if shape.rect == rect => Some(shape.fill),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(fills.len(), 2, "the backdrop, then the image: {fills:?}");
+        assert_eq!(fills[0], muted);
     }
 
     #[test]
