@@ -47,6 +47,7 @@ pub struct InstallReport {
 /// write never leaves a truncated stub under the real name.
 pub fn ensure_stub(bin_dir: &Path, stub_bytes: &[u8]) -> std::io::Result<PathBuf> {
     fs::create_dir_all(bin_dir)?;
+    sweep_stale_temps(bin_dir);
     let target = bin_dir.join(STUB_FILE_NAME);
     if file_matches(&target, stub_bytes) {
         return Ok(target);
@@ -142,6 +143,28 @@ fn copy_atomically(source: &Path, target: &Path) -> io::Result<()> {
     result
 }
 
+/// Removes `*.tmp` files a crash left in `dir` between a write and its rename.
+/// Recent ones may belong to a write still in progress, so only those older
+/// than five minutes go; any failure just leaves the file for the next start.
+fn sweep_stale_temps(dir: &Path) {
+    const STALE: std::time::Duration = std::time::Duration::from_secs(5 * 60);
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let stale = entry
+            .metadata()
+            .and_then(|meta| meta.modified())
+            .ok()
+            .and_then(|modified| modified.elapsed().ok())
+            .is_some_and(|age| age > STALE);
+        if stale && path.extension().is_some_and(|ext| ext == "tmp") && path.is_file() {
+            let _ = fs::remove_file(&path);
+        }
+    }
+}
+
 /// Path of a uniquely named temporary file next to `target`, on the same volume
 /// so that the final rename is atomic.
 fn temp_sibling(target: &Path) -> PathBuf {
@@ -188,6 +211,34 @@ mod tests {
             fs::read_dir(&bin).unwrap().filter_map(Result::ok).count(),
             1,
             "no temporary file may be left behind"
+        );
+    }
+
+    #[test]
+    fn ensure_stub_removes_stale_temp_copies() {
+        let dir = tempfile::tempdir().unwrap();
+        let bin = dir.path().join("bin");
+        fs::create_dir_all(&bin).unwrap();
+        let old = bin.join(format!("{STUB_FILE_NAME}.123.0.tmp"));
+        let fresh = bin.join(format!("{STUB_FILE_NAME}.456.0.tmp"));
+        fs::write(&old, b"left by a crash").unwrap();
+        fs::write(&fresh, b"another run's write in progress").unwrap();
+        fs::File::options()
+            .write(true)
+            .open(&old)
+            .unwrap()
+            .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(600))
+            .unwrap();
+
+        ensure_stub(&bin, b"fresh stub").unwrap();
+
+        assert!(
+            !old.exists(),
+            "a temp copy older than five minutes is swept"
+        );
+        assert!(
+            fresh.exists(),
+            "a recent temp copy may belong to another run"
         );
     }
 
