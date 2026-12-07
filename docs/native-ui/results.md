@@ -11,6 +11,19 @@ Branch `feature/native-ui`. The audit aligns the portrait and wide egui surfaces
 - Release at `6bf1989`: **9,972,224 B** (9.97 MB), down **90,624 B** from the previous 10,062,848 B build. The removed `Inter-Bold.ttf` was 214,248 B; the net executable delta includes all other audit changes.
 - Full workspace suite at `58d95bf`: 431 passed, 0 failed, 5 ignored. At `779749e` (re-verified 2026-12-07): 434 passed, 0 failed, 5 ignored, including the process-launch tests. Clippy with warnings denied, foundation, palette, artifacts and release build passed. No fresh startup, memory or CPU measurements: the live capture path was not run.
 
+## Flash sweep: before
+
+`pwsh tools/measure.ps1 -Exe target/release/DiscordGameForger.exe -Runs 3` on the release build of `0f5a4f0` (v0.1.0.1), warm data folder, no game started. `first_paint_ms` waits for the window to be *visible* (eframe creates it hidden until the first frame), so it is not comparable with the older `window_visible_ms`, which stopped at window creation.
+
+| Metric | Run 1 | Run 2 | Run 3 | Median |
+|---|---|---|---|---|
+| exe size | 9,973,248 B | | | 9,973,248 B |
+| First paint | 402 ms | 301 ms | 309 ms | 309 ms |
+| Game list loaded | 1,670 ms | 360 ms | 431 ms | 431 ms |
+| Idle private memory | 104.2 MB | 104.1 MB | 103.5 MB | 104.1 MB |
+| Idle CPU | 0.00 ms/s | 0.00 ms/s | 0.00 ms/s | 0.00 ms/s |
+| Threads | 17 | 17 | 17 | 17 |
+
 The remaining sections describe the pre-audit port and its historical measurements.
 
 ## Visual evidence
