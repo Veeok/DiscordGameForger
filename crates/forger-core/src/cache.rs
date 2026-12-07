@@ -147,7 +147,30 @@ fn load(
     let etag = read_etag(&etag_path);
     match fetcher.get_conditional(url, etag.as_deref()) {
         Ok(Fetched::Body { body, etag }) => {
-            let catalog = Catalog::from_json(&body)?;
+            let catalog = match Catalog::from_json(&body) {
+                Ok(catalog) => catalog,
+                // A proxy or captive portal can answer 200 with a page instead
+                // of the list; a usable cache still wins over that.
+                Err(invalid) => {
+                    return match usable_cached(&cached) {
+                        Some((good, age)) => {
+                            log::warn!(
+                                "The downloaded game catalog is not valid JSON ({invalid}); \
+                                 keeping the cached copy ({} s old).",
+                                age.as_secs()
+                            );
+                            Ok(LoadedCatalog {
+                                catalog: good,
+                                source: CatalogSource::Offline {
+                                    error: invalid.to_string(),
+                                },
+                                cache_age: Some(age),
+                            })
+                        }
+                        None => Err(LoadError::Invalid(invalid)),
+                    };
+                }
+            };
             // A proxy stub or an API change can answer with valid JSON that
             // contains no usable games. That must never be cached: as a
             // "fresh" cache it would hide the list for up to MAX_AGE, and as a
@@ -191,7 +214,7 @@ fn load(
         }
         Ok(Fetched::NotModified) => match cached {
             Some(entry) => match Catalog::from_json(&entry.bytes) {
-                Ok(catalog) => {
+                Ok(catalog) if !catalog.is_empty() => {
                     // The 304 validates the cache, so it can be served without a
                     // request for another MAX_AGE.
                     touch(&cache_path);
@@ -201,10 +224,14 @@ fn load(
                         cache_age: Some(entry.age),
                     })
                 }
-                Err(error) => {
+                // An empty list is never usable, even when the server vouches for it.
+                parsed => {
                     log::warn!(
-                        "Discarding the unreadable catalog cache at {}: {error}",
-                        cache_path.display()
+                        "Discarding the unusable catalog cache at {} ({}); downloading the list again.",
+                        cache_path.display(),
+                        parsed
+                            .err()
+                            .map_or_else(|| "no games".to_owned(), |e| e.to_string())
                     );
                     discard(&cache_path, &etag_path);
                     download(fetcher, url, &cache_path, &etag_path)
@@ -216,7 +243,7 @@ fn load(
         },
         Err(error) => match cached {
             Some(entry) => match Catalog::from_json(&entry.bytes) {
-                Ok(catalog) => {
+                Ok(catalog) if !catalog.is_empty() => {
                     log::warn!(
                         "Cannot refresh the game catalog ({error}); using the cached copy ({} s old).",
                         entry.age.as_secs()
@@ -229,10 +256,13 @@ fn load(
                         cache_age: Some(entry.age),
                     })
                 }
-                Err(corrupt) => {
+                parsed => {
                     log::warn!(
-                        "Discarding the unreadable catalog cache at {}: {corrupt}",
-                        cache_path.display()
+                        "Discarding the unusable catalog cache at {} ({})",
+                        cache_path.display(),
+                        parsed
+                            .err()
+                            .map_or_else(|| "no games".to_owned(), |e| e.to_string())
                     );
                     discard(&cache_path, &etag_path);
                     Err(LoadError::Network(error))
@@ -318,10 +348,12 @@ fn read_etag(path: &Path) -> Option<String> {
     (!etag.is_empty()).then(|| etag.to_owned())
 }
 
-/// Writes the body and then the ETag, so the two on-disk files can only be
-/// replaced as a pair. A cache write failure only costs a re-download on the
-/// next start, so it is logged instead of failing the load.
+/// Drops the old ETag, writes the body and then the new ETag, so a failure or a
+/// crash at any point leaves no ETag paired with the wrong body (the next load is
+/// then an unconditional request). A cache write failure only costs a re-download
+/// on the next start, so it is logged instead of failing the load.
 fn save(cache_path: &Path, etag_path: &Path, body: &[u8], etag: Option<&str>) {
+    discard_file(etag_path);
     if let Err(error) = write_atomically(cache_path, body) {
         log::warn!(
             "Cannot save the game catalog cache at {}: {error}",
@@ -681,14 +713,79 @@ mod tests {
         write_cache(temp.path(), BODY, MAX_AGE + Duration::from_secs(60));
         let fake = Fake::new(vec![Fake::body(b"{not json", Some("\"v2\""))]);
 
-        let error = load_catalog(&fake, URL, temp.path()).unwrap_err();
+        // Only a failure without a cache is an error (module docs): a proxy that
+        // answers with a page instead of the list leaves the saved list usable.
+        let loaded = load_catalog(&fake, URL, temp.path()).unwrap();
 
-        assert!(matches!(error, LoadError::Invalid(_)), "{error}");
-        assert!(error.to_string().contains("not valid JSON"), "{error}");
+        assert!(
+            matches!(loaded.source, CatalogSource::Offline { .. }),
+            "{:?}",
+            loaded.source
+        );
+        assert_eq!(loaded.catalog.len(), 1);
         assert_eq!(
             fs::read(temp.path().join(CACHE_FILE)).unwrap(),
             BODY,
             "a bad download must not destroy a usable cache"
+        );
+    }
+
+    #[test]
+    fn a_garbage_200_without_a_cache_is_invalid() {
+        let temp = tempdir().unwrap();
+        let fake = Fake::new(vec![Fake::body(b"<html>proxy</html>", None)]);
+
+        let error = load_catalog(&fake, URL, temp.path()).unwrap_err();
+
+        assert!(matches!(error, LoadError::Invalid(_)), "{error}");
+    }
+
+    #[test]
+    fn a_stale_empty_cache_with_304_is_refetched() {
+        let temp = tempdir().unwrap();
+        write_cache(temp.path(), b"[]", MAX_AGE + Duration::from_secs(60));
+        write_etag(temp.path(), "\"v1\"");
+        let fake = Fake::new(vec![
+            Ok(Fetched::NotModified),
+            Fake::body(BODY, Some("\"v2\"")),
+        ]);
+
+        let loaded = load_catalog(&fake, URL, temp.path()).unwrap();
+
+        assert_eq!(loaded.source, CatalogSource::Downloaded);
+        assert_eq!(loaded.catalog.len(), 1);
+        assert_eq!(
+            fake.etags_sent(),
+            [Some("\"v1\"".to_owned()), None],
+            "the refetch is unconditional"
+        );
+    }
+
+    #[test]
+    fn an_empty_cache_is_not_served_offline() {
+        let temp = tempdir().unwrap();
+        write_cache(temp.path(), b"[]", MAX_AGE + Duration::from_secs(60));
+        let fake = Fake::new(vec![Fake::offline()]);
+
+        assert!(load_catalog(&fake, URL, temp.path()).is_err());
+    }
+
+    #[test]
+    fn an_etag_write_failure_leaves_no_stale_etag() {
+        let temp = tempdir().unwrap();
+        write_cache(temp.path(), BODY, MAX_AGE + Duration::from_secs(60));
+        write_etag(temp.path(), "\"v1\"");
+        // A directory where the ETag temp file goes makes its write fail.
+        fs::create_dir(temp.path().join(format!("{ETAG_FILE}.tmp"))).unwrap();
+        let fake = Fake::new(vec![Fake::body(OTHER_BODY, Some("\"v2\""))]);
+
+        let loaded = load_catalog(&fake, URL, temp.path()).unwrap();
+
+        assert_eq!(loaded.source, CatalogSource::Downloaded);
+        assert_eq!(fs::read(temp.path().join(CACHE_FILE)).unwrap(), OTHER_BODY);
+        assert!(
+            !temp.path().join(ETAG_FILE).exists(),
+            "the old ETag must not stay paired with the new body"
         );
     }
 
