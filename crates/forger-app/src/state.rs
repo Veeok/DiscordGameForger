@@ -86,7 +86,6 @@ pub struct AppState {
     pub running_open: bool,
     pub activity_open: bool,
     pub custom_goal_open: bool,
-    pub custom_minutes: u16,
     goal_starts: std::collections::BTreeMap<String, Instant>,
     pub catalog: Option<Catalog>,
     pub loading: bool,
@@ -136,7 +135,6 @@ impl AppState {
             running_open: false,
             activity_open: false,
             custom_goal_open: false,
-            custom_minutes: 15,
             goal_starts: std::collections::BTreeMap::new(),
             catalog: None,
             loading: true,
@@ -230,6 +228,9 @@ impl AppState {
                     );
                     warn!("{text}");
                     self.set_notice(Level::Warn, text);
+                    // Like a load failure, this notice describes the list's source:
+                    // the next successful load clears it.
+                    self.catalog_error_notice = true;
                 }
             }
             StartupMsg::Catalog(Err(e)) => {
@@ -651,8 +652,7 @@ impl AppState {
                         );
                     }
                     Event::AutoStopped { name } => {
-                        let minutes = config::AUTO_STOP_AFTER.as_secs() / 60;
-                        info!("Auto-stopped {name} after {minutes} minutes.");
+                        info!("Auto-stopped {name}.");
                         self.set_notice(Level::Info, format!("Auto-stopped {name}."));
                     }
                 }
@@ -1017,6 +1017,28 @@ mod tests {
             "the row keeps the first two themes"
         );
         assert_eq!(state.row_subtitle(index_of(&state, "Zup! X")), "Game");
+    }
+
+    #[test]
+    fn a_successful_check_clears_the_offline_warning() {
+        let mut state = AppState::new(AppDirs::default(), None, None);
+        state.handle(StartupMsg::Catalog(Ok(LoadedCatalog {
+            catalog: catalog(),
+            source: CatalogSource::Offline {
+                error: "could not fetch".to_owned(),
+            },
+            cache_age: Some(Duration::from_secs(3 * 60)),
+        })));
+        assert_eq!(state.notice.as_ref().map(|n| n.level), Some(Level::Warn));
+
+        state.retry_catalog();
+        state.handle(StartupMsg::Catalog(Ok(LoadedCatalog {
+            catalog: catalog(),
+            source: CatalogSource::Downloaded,
+            cache_age: None,
+        })));
+
+        assert!(state.notice.is_none(), "{:?}", state.notice);
     }
 
     #[test]

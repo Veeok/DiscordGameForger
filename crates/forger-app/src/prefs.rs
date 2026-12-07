@@ -40,10 +40,19 @@ impl Default for Prefs {
 
 impl Prefs {
     pub fn load(path: &Path) -> Self {
-        let mut prefs: Self = fs::read(path)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default();
+        let mut prefs: Self = match fs::read(path) {
+            Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|error| {
+                // Defaults are saved over the file at exit; keep the unreadable copy
+                // (and its per-game goals) beside it instead of losing it.
+                log::warn!(
+                    "Settings in {} are unreadable ({error}); kept as .bak",
+                    path.display()
+                );
+                let _ = fs::rename(path, path.with_extension("json.bak"));
+                Self::default()
+            }),
+            Err(_) => Self::default(),
+        };
         prefs.normalize();
         prefs
     }
@@ -108,6 +117,29 @@ mod tests {
         assert_eq!(Prefs::load(&path), Prefs::default());
         std::fs::write(&path, b"{broken").unwrap();
         assert_eq!(Prefs::load(&path), Prefs::default());
+    }
+
+    #[test]
+    fn a_corrupt_file_is_kept_as_a_backup() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("preferences.json");
+        fs::write(&path, br#"{"theme":"oled"}"#).unwrap();
+
+        assert_eq!(Prefs::load(&path), Prefs::default());
+        assert_eq!(
+            fs::read(dir.path().join("preferences.json.bak")).unwrap(),
+            br#"{"theme":"oled"}"#,
+            "per-game goals in an unreadable file must not be lost"
+        );
+    }
+
+    #[test]
+    fn a_missing_file_makes_no_backup() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("preferences.json");
+
+        assert_eq!(Prefs::load(&path), Prefs::default());
+        assert!(!dir.path().join("preferences.json.bak").exists());
     }
 
     #[test]

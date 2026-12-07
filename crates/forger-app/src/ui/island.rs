@@ -1160,7 +1160,6 @@ fn show_goal_menu(
                 rows.push(row);
                 if response.clicked() {
                     if item.custom_action {
-                        state.custom_minutes = minutes.unwrap_or(15);
                         state.custom_goal_open = true;
                     } else {
                         state.set_selected_goal(item.value);

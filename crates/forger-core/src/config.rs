@@ -1,7 +1,5 @@
 //! Product identity and endpoints. Renaming the product is a one-line change here.
 
-use std::time::Duration;
-
 pub const PRODUCT_NAME: &str = "Discord Game Forger";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Folder name used under `%LOCALAPPDATA%` when the exe folder is not writable.
@@ -30,9 +28,6 @@ pub fn display_version(raw: &str) -> String {
 pub fn user_agent() -> String {
     format!("DiscordGameForger/{VERSION}")
 }
-
-/// Delay used by the "Auto Stop after 20min" checkbox.
-pub const AUTO_STOP_AFTER: Duration = Duration::from_secs(20 * 60);
 
 #[cfg(test)]
 mod tests {

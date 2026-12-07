@@ -48,9 +48,6 @@ selection and scrolling keys, and Delete edits the search text instead of
 stopping a spoof. Disabled Start/Stop buttons explain why in a tooltip, and an
 enabled Start/Stop tooltip names its key.
 
-**Auto-stop after 20 min** stops every spoofed process 20 minutes after the
-option was enabled (a spoof already older than 20 minutes is not killed the
-moment the option is switched on, but still stops 20 minutes later).
 
 ## Features
 
@@ -67,7 +64,6 @@ moment the option is switched on, but still stops 20 minutes later).
 - Elapsed time per spoofed process, hours beyond 24 included.
 - Details show the launch command line and flag every skipped or rejected
   executable entry; a selectable, copyable log panel.
-- Auto-stop after 20 minutes, counted from when it is enabled.
 - Status-bar notices for every refusal, failure and spoof event.
 - Non-modal update check against GitHub releases, shown as a status-bar link.
 - Log file on disk (the previous run is kept as `forger.prev.log`) plus the
@@ -104,7 +100,6 @@ If that folder is not writable, the same layout is created under
   to download, ship, or lose.
 - Spoofed processes are tied to a Windows job object, so they die with the app instead
   of being orphaned when it is closed or crashes.
-- **Auto Stop after 20min** actually works.
 - Elapsed time keeps counting past 24 hours instead of wrapping back to `00:00:00`.
 - The update check compares versions properly and shows a status-bar
   "Update available: <version>" link instead of a modal box.
@@ -138,8 +133,7 @@ If that folder is not writable, the same layout is created under
 - Discord launch arguments from the selected executable entry (for example
   `-game tf`) are passed to the placeholder for plain and `>` entries alike.
 - Search matches game names and Discord's aliases for them.
-- Auto-stop counts each spoof's 20 minutes from when the option is enabled, not
-  from when the spoof started, so enabling it never kills anything instantly.
+
 - Status-bar notices are static: only an informational notice (started, stopped)
   clears itself after a few seconds, and only then does the window wake up for
   periodic frames. Warnings and errors stay until the next event replaces them.
