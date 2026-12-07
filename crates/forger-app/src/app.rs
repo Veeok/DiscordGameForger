@@ -300,16 +300,17 @@ fn handle_keys(ctx: &egui::Context, state: &mut AppState, wide: bool) -> Keys {
 
     // Esc clears a non-empty search and keeps the caret in the box
     // (`if (e.key === 'Escape' && typing) { q.value = ''; renderList(); }`).
-    if !state.query.is_empty()
+    // egui drops focus on any Escape before the frame runs, so "typing" is the
+    // box having focus now or on the last frame.
+    let search = Id::new(SEARCH_ID);
+    let typing =
+        ctx.memory(|memory| memory.has_focus(search) || memory.had_focus_last_frame(search));
+    if typing
+        && !state.query.is_empty()
         && ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
     {
         state.clear_query();
-        // egui drops focus on any Escape before the frame runs; give it back when
-        // the box was the one being typed in.
-        let search = Id::new(SEARCH_ID);
-        if ctx.memory(|memory| memory.had_focus_last_frame(search)) {
-            ctx.memory_mut(|memory| memory.request_focus(search));
-        }
+        ctx.memory_mut(|memory| memory.request_focus(search));
     }
 
     let focused = ctx.memory(|memory| memory.focused());

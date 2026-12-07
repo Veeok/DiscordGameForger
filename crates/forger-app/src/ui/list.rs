@@ -2070,7 +2070,12 @@ mod tests {
 
         // Esc clears the query: the row keeps its selection but the catalog
         // comes back. It sits eighth in the catalog, which at 400x640 is inside
-        // the band the island floats over, so the list has to lift it out.
+        // the band the island floats over, so the list has to lift it out. Esc
+        // only clears while typing in the box (`e.key === 'Escape' && typing`).
+        harness
+            .ctx
+            .memory_mut(|memory| memory.request_focus(Id::new(SEARCH_ID)));
+        harness.run_steps(2);
         harness.key_press(egui::Key::Escape);
         harness.run_steps(2);
         let position = {

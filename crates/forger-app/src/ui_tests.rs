@@ -353,6 +353,8 @@ fn the_empty_state_explains_the_missing_match() {
 
     assert!(harness.state().state.filtered.is_empty());
     assert_eq!(harness.state().state.query, "zzzz-no-match");
+    search_box(&harness).focus();
+    harness.run_steps(2);
     harness.key_press(Key::Escape);
     harness.run_steps(2);
     assert!(harness.state().state.query.is_empty());
@@ -425,6 +427,8 @@ fn escape_clears_a_non_empty_search_before_closing_anything() {
     state.apply_query();
     let mut harness = harness(state);
     harness.run_steps(2);
+    search_box(&harness).focus();
+    harness.run_steps(2);
 
     harness.key_press(Key::Escape);
     harness.run_steps(2);
@@ -433,6 +437,22 @@ fn escape_clears_a_non_empty_search_before_closing_anything() {
         harness.state().state.filtered.len(),
         harness.state().state.catalog.as_ref().unwrap().len()
     );
+}
+
+#[test]
+fn escape_outside_the_search_keeps_the_query() {
+    // Prototype: `else if (e.key === 'Escape' && typing)` - only while typing.
+    let mut state = loaded_state();
+    state.query = "team".to_owned();
+    state.apply_query();
+    let mut harness = harness(state);
+    harness.run_steps(2);
+    harness.get_by_label("Team Fortress 2").click();
+    harness.run_steps(2);
+
+    harness.key_press(Key::Escape);
+    harness.run_steps(2);
+    assert_eq!(harness.state().state.query, "team");
 }
 
 #[test]
