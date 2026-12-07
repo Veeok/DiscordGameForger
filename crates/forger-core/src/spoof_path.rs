@@ -609,6 +609,14 @@ mod tests {
         fn safe_segment_lists_always_resolve(
             segments in proptest::collection::vec("[A-Za-z0-9][A-Za-z0-9_-]{0,23}", 1..6),
         ) {
+            // The generator can spell a device name (`coN`); those are rejected on purpose.
+            proptest::prop_assume!(!segments.iter().any(|s| {
+                let s = s.to_ascii_lowercase();
+                matches!(s.as_str(), "con" | "prn" | "aux" | "nul")
+                    || ((s.starts_with("com") || s.starts_with("lpt"))
+                        && s.len() == 4
+                        && matches!(s.as_bytes()[3], b'1'..=b'9'))
+            }));
             let name = segments.join("/");
             let path = resolve_spoof_path(&root(), &name).expect("safe segments must resolve");
             proptest::prop_assert!(path.starts_with(root()));
