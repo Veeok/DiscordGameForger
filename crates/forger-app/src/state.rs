@@ -104,8 +104,14 @@ pub struct AppState {
     pub query: String,
     /// Catalog indices matching `query`, in catalog order.
     pub filtered: Vec<usize>,
+    /// The normalized query `filtered` holds the results of, so typing can
+    /// narrow them instead of scanning the whole catalog again.
+    filtered_needle: Option<String>,
     /// Id of the selected game, never an index (C01).
     pub selected_game: Option<String>,
+    /// Where `selected_game` was last found in the catalog; checked against the
+    /// id before use, so a stale value only costs a scan.
+    selected_hint: Option<usize>,
     pub details: String,
     pub rows: Vec<Row>,
     /// Id of the selected running row, never an index (C01).
@@ -147,7 +153,9 @@ impl AppState {
             list_note: None,
             query: String::new(),
             filtered: Vec::new(),
+            filtered_needle: None,
             selected_game: None,
+            selected_hint: None,
             details: DETAILS_PLACEHOLDER.to_owned(),
             rows: Vec::new(),
             selected_running: None,
@@ -257,6 +265,7 @@ impl AppState {
             info!("Loaded {} detectable games.", catalog.source_count());
         }
         self.catalog = Some(catalog);
+        self.filtered_needle = None;
         self.loading = false;
         self.catalog_error = None;
         // The failed load this notice described is over: a retry that succeeds
@@ -330,18 +339,49 @@ impl AppState {
 
     /// Re-filters the games list; call after `query` changes.
     pub fn apply_query(&mut self) {
-        self.filtered = match &self.catalog {
-            Some(catalog) => search::filter(catalog, &self.query),
-            None => Vec::new(),
-        };
+        self.refilter();
         // A selection the filter hides is cleared, like the C# app did (C02).
-        let hidden = self
-            .selected_game
-            .as_deref()
-            .is_some_and(|id| !self.filtered.iter().any(|&i| self.game_id(i) == Some(id)));
-        if hidden {
+        if self.selected_game.is_some() && self.selected_row().is_none() {
             self.clear_selection();
         }
+    }
+
+    /// Re-filters after the user typed in the search box. The prototype's `input`
+    /// handler moves a selection the results hide to the first match (an empty
+    /// result keeps it): `if (filtered.length && !filtered.includes(selected))
+    /// select(filtered[0], true)`.
+    pub fn apply_query_from_input(&mut self) {
+        self.refilter();
+        if let Some(&first) = self.filtered.first()
+            && self.selected_row().is_none()
+        {
+            self.select_game(first);
+        }
+    }
+
+    /// Updates `filtered` for `query`, narrowing the last results when the new
+    /// needle contains the old one (each keystroke while typing forward).
+    fn refilter(&mut self) {
+        let Some(catalog) = &self.catalog else {
+            self.filtered.clear();
+            self.filtered_needle = None;
+            return;
+        };
+        let needle = search::normalize_query(&self.query);
+        match &self.filtered_needle {
+            Some(old) if *old == needle => {}
+            Some(old) if needle.contains(old.as_str()) => {
+                self.filtered = search::filter_within(catalog, &self.filtered, &needle);
+            }
+            _ => self.filtered = search::filter(catalog, &needle),
+        }
+        self.filtered_needle = Some(needle);
+    }
+
+    /// The selected game's position in `filtered`, if the results show it.
+    pub fn selected_row(&self) -> Option<usize> {
+        let index = self.selected_index()?;
+        self.filtered.iter().position(|&i| i == index)
     }
 
     pub fn clear_query(&mut self) {
@@ -351,6 +391,7 @@ impl AppState {
 
     pub fn clear_selection(&mut self) {
         self.selected_game = None;
+        self.selected_hint = None;
         self.details = DETAILS_PLACEHOLDER.to_owned();
     }
 
@@ -390,6 +431,11 @@ impl AppState {
     pub fn selected_index(&self) -> Option<usize> {
         let id = self.selected_game.as_deref()?;
         let catalog = self.catalog.as_ref()?;
+        if let Some(hint) = self.selected_hint
+            && catalog.get(hint).is_some_and(|g| g.id == id)
+        {
+            return Some(hint);
+        }
         (0..catalog.len()).find(|&i| catalog.get(i).is_some_and(|g| g.id == id))
     }
 
@@ -397,6 +443,7 @@ impl AppState {
         let Some(game) = self.catalog.as_ref().and_then(|c| c.get(index)) else {
             return;
         };
+        self.selected_hint = Some(index);
         if self.selected_game.as_deref() == Some(game.id.as_str()) {
             return;
         }
@@ -420,11 +467,7 @@ impl AppState {
         if self.filtered.is_empty() {
             return None;
         }
-        let current = self.selected_game.as_deref().and_then(|id| {
-            self.filtered
-                .iter()
-                .position(|&index| self.game_id(index) == Some(id))
-        });
+        let current = self.selected_row();
         let last = self.filtered.len() as isize - 1;
         let next = match current {
             Some(position) => (position as isize + delta).clamp(0, last) as usize,
@@ -937,6 +980,146 @@ mod tests {
         state.query = "round".to_owned();
         state.apply_query();
         assert_eq!(state.selected_game.as_deref(), state.game_id(index));
+    }
+
+    #[test]
+    fn typing_selects_the_first_match() {
+        // Prototype `q` input handler: `if (filtered.length && !filtered.includes(selected))
+        // select(filtered[0], true)`.
+        let mut state = state();
+        state.query = "team".to_owned();
+        state.apply_query_from_input();
+
+        assert!(!state.filtered.is_empty());
+        assert_eq!(
+            state.selected_game.as_deref(),
+            state.game_id(state.filtered[0])
+        );
+        assert!(state.details.starts_with("Executable paths:\n"));
+    }
+
+    #[test]
+    fn a_query_with_no_results_selects_nothing() {
+        let mut state = state();
+        state.query = "zzzz-no-such-game".to_owned();
+        state.apply_query_from_input();
+        assert!(state.filtered.is_empty());
+        assert_eq!(state.selected_game, None);
+    }
+
+    #[test]
+    fn a_query_with_no_results_keeps_the_selection() {
+        // `filtered.length &&`: an empty result changes nothing.
+        let mut state = state();
+        let index = index_of(&state, "Rounds");
+        state.select_game(index);
+        state.query = "zzzz-no-such-game".to_owned();
+        state.apply_query_from_input();
+        assert!(state.filtered.is_empty());
+        assert_eq!(state.selected_index(), Some(index));
+    }
+
+    #[test]
+    fn a_visible_selection_is_kept() {
+        let mut state = state();
+        let index = index_of(&state, "Rounds");
+        state.select_game(index);
+        state.query = "n".to_owned();
+        state.apply_query_from_input();
+        assert_ne!(state.filtered[0], index, "the test needs an earlier match");
+        assert_eq!(state.selected_index(), Some(index));
+    }
+
+    #[test]
+    fn a_hidden_selection_moves_to_the_first_match() {
+        let mut state = state();
+        state.select_game(index_of(&state, "Rounds"));
+        state.query = "dokapon".to_owned();
+        state.apply_query_from_input();
+        assert!(!state.filtered.is_empty());
+        assert_eq!(state.selected_index(), Some(state.filtered[0]));
+    }
+
+    #[test]
+    fn narrowed_results_match_a_full_filter() {
+        let mut state = state();
+        for query in [
+            "t", "te", "tea", "team", "team ", " team", "Team F", "tea", "", "dok", "x", "",
+        ] {
+            state.query = query.to_owned();
+            state.apply_query_from_input();
+            assert_eq!(
+                state.filtered,
+                search::filter(state.catalog.as_ref().unwrap(), query),
+                "{query:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn cached_selection_index_matches_a_scan() {
+        let mut state = state();
+        let scan = |state: &AppState| {
+            let id = state.selected_game.as_deref()?;
+            let catalog = state.catalog.as_ref()?;
+            (0..catalog.len()).find(|&i| catalog.get(i).is_some_and(|g| g.id == id))
+        };
+        let check = |state: &mut AppState, step: &dyn Fn(&mut AppState)| {
+            step(state);
+            assert_eq!(state.selected_index(), scan(state));
+        };
+        check(&mut state, &|s| s.select_game(index_of(s, "Rounds")));
+        check(&mut state, &|s| {
+            s.query = "team".to_owned();
+            s.apply_query_from_input();
+        });
+        check(&mut state, &|s| {
+            s.move_selection(1);
+        });
+        check(&mut state, &|s| s.clear_query());
+        check(&mut state, &|s| s.clear_selection());
+        check(&mut state, &|s| {
+            s.move_selection(-1);
+        });
+        check(&mut state, &|s| {
+            // A selection set directly (tests and the running list do this).
+            s.selected_game = s.game_id(3).map(str::to_owned);
+        });
+        check(&mut state, &|s| s.set_catalog(catalog()));
+    }
+
+    /// `cargo test -p forger-app filter_25k_keystrokes -- --ignored --nocapture`
+    #[test]
+    #[ignore = "timing report"]
+    fn filter_25k_keystrokes() {
+        let sample = catalog();
+        let games: Vec<_> = (0..25_000)
+            .map(|n| {
+                let mut game = sample.games()[n % sample.len()].clone();
+                game.id = format!("{n}");
+                game
+            })
+            .collect();
+        let mut state = AppState::new(dirs(), None, None);
+        state.set_catalog(Catalog::from_games(games));
+        let keys = ["t", "te", "tea", "team", "team ", "team f"];
+        let start = Instant::now();
+        for query in keys {
+            state.query = query.to_owned();
+            state.apply_query_from_input();
+        }
+        let typed = start.elapsed();
+        let catalog = state.catalog.as_ref().unwrap();
+        let start = Instant::now();
+        for query in keys {
+            std::hint::black_box(search::filter(catalog, query));
+        }
+        let full = start.elapsed();
+        println!(
+            "25k games, per keystroke: typing {:.3} ms, full catalog scan {:.3} ms",
+            typed.as_secs_f64() * 1000.0 / keys.len() as f64,
+            full.as_secs_f64() * 1000.0 / keys.len() as f64
+        );
     }
 
     #[test]

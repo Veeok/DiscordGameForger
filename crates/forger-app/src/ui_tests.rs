@@ -12,7 +12,7 @@ use forger_core::catalog::Catalog;
 use forger_core::supervisor::Supervisor;
 
 use crate::app;
-use crate::state::{AppDirs, AppState, DETAILS_PLACEHOLDER, StartupMsg};
+use crate::state::{AppDirs, AppState, StartupMsg};
 use crate::ui::test_support::{self, App as Ui};
 
 #[test]
@@ -283,7 +283,9 @@ fn typing_in_search_filters_the_games_list() {
     let state = &harness.state().state;
     assert_eq!(state.query, "team fortress");
     assert!(!state.filtered.is_empty() && state.filtered.len() < all);
-    harness.get_by_label("Team Fortress 2");
+    // The first match is selected, so its name shows in the row and the island.
+    assert_eq!(state.selected_index(), Some(state.filtered[0]));
+    assert!(harness.query_all_by_label("Team Fortress 2").count() >= 1);
 }
 
 #[test]
@@ -315,7 +317,7 @@ fn clicking_a_game_shows_its_details() {
 }
 
 #[test]
-fn a_hidden_selection_is_cleared_by_the_filter() {
+fn typing_a_search_selects_its_first_match() {
     let mut state = loaded_state();
     let index = index_of(&state, "Rounds");
     state.select_game(index);
@@ -327,9 +329,34 @@ fn a_hidden_selection_is_cleared_by_the_filter() {
     search_box(&harness).type_text("dokapon");
     harness.run_steps(2);
 
+    // Prototype `q` input handler: a hidden selection moves to the first match.
     let state = &harness.state().state;
-    assert_eq!(state.selected_game, None);
-    assert_eq!(state.details, DETAILS_PLACEHOLDER);
+    assert!(!state.filtered.is_empty());
+    assert_eq!(state.selected_index(), Some(state.filtered[0]));
+    assert!(state.game_name(state.filtered[0]).to_lowercase().contains("dokapon"));
+}
+
+#[test]
+fn typing_then_enter_starts_the_first_match() {
+    let dir = temp_dir("type-enter");
+    let mut harness = harness(runnable_state(&dir));
+    harness.run_steps(2);
+    search_box(&harness).focus();
+    harness.run_steps(2);
+    search_box(&harness).type_text("eraser");
+    harness.run_steps(2);
+
+    harness.key_press(Key::Enter);
+    harness.run_steps(2);
+    assert_eq!(
+        harness.state().state.rows.len(),
+        1,
+        "notice: {:?}",
+        harness.state().state.notice
+    );
+    assert_eq!(harness.state().state.rows[0].name, "Eraser");
+    harness.state_mut().state.shutdown();
+    remove_dir(&dir);
 }
 
 #[test]

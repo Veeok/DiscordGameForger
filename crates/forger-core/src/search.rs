@@ -13,20 +13,30 @@ pub fn normalize_query(query: &str) -> String {
 /// `Contains("")`.
 pub fn filter(catalog: &Catalog, query: &str) -> Vec<usize> {
     let needle = normalize_query(query);
-    catalog
-        .games()
-        .iter()
-        .enumerate()
-        .filter(|(index, _)| {
-            needle.is_empty()
-                || catalog.lower_name(*index).contains(&needle)
-                || catalog
-                    .lower_aliases(*index)
-                    .iter()
-                    .any(|alias| alias.contains(&needle))
-        })
-        .map(|(index, _)| index)
+    (0..catalog.len())
+        .filter(|&index| matches(catalog, index, &needle))
         .collect()
+}
+
+/// [`filter`] restricted to `candidates`, keeping their order. Exact when the
+/// candidates are the results of a query whose normalized needle is contained
+/// in this one's: every game that matches the longer needle matches the shorter.
+pub fn filter_within(catalog: &Catalog, candidates: &[usize], query: &str) -> Vec<usize> {
+    let needle = normalize_query(query);
+    candidates
+        .iter()
+        .copied()
+        .filter(|&index| matches(catalog, index, &needle))
+        .collect()
+}
+
+fn matches(catalog: &Catalog, index: usize, needle: &str) -> bool {
+    needle.is_empty()
+        || catalog.lower_name(index).contains(needle)
+        || catalog
+            .lower_aliases(index)
+            .iter()
+            .any(|alias| alias.contains(needle))
 }
 
 /// The selection panel text, matching `gamesList_SelectedIndexChanged` exactly.
@@ -151,6 +161,47 @@ mod tests {
         let catalog = aliased_catalog(&[("1", "Minecraft", &["minecraft", "MC"])]);
         assert_eq!(filter(&catalog, "minecraft"), vec![0]);
         assert_eq!(filter(&catalog, "mc"), vec![0]);
+    }
+
+    #[test]
+    fn filter_within_keeps_candidate_order_and_skips_others() {
+        // Sorted by name: Mine, Minecraft, Terraria.
+        let catalog = catalog(&[("1", "Terraria"), ("2", "Minecraft"), ("3", "Mine")]);
+        assert_eq!(filter_within(&catalog, &[1, 2], "mine"), vec![1]);
+        assert_eq!(filter_within(&catalog, &[0, 1], "mine"), vec![0, 1]);
+        assert_eq!(filter_within(&catalog, &[0, 2], ""), vec![0, 2]);
+    }
+
+    proptest::proptest! {
+        /// Narrowing is exact whenever the new needle contains the old one, which
+        /// is the only case the app narrows in.
+        #[test]
+        fn filter_within_equals_filter(
+            names in proptest::collection::vec("[aAbB \u{3a3}]{0,6}", 0..12),
+            a in "[aAbB \u{3a3}]{0,3}",
+            b in "[aAbB \u{3a3}]{0,3}",
+        ) {
+            let catalog = Catalog::from_games(
+                names
+                    .iter()
+                    .enumerate()
+                    .map(|(n, name)| Game {
+                        id: n.to_string(),
+                        name: name.clone(),
+                        executables: vec![exe("game.exe", WIN32)],
+                        aliases: vec![format!("{name}b")],
+                        icon_hash: None,
+                        themes: Vec::new(),
+                    })
+                    .collect(),
+            );
+            let wider = format!("{a}{b}");
+            proptest::prop_assume!(normalize_query(&wider).contains(&normalize_query(&a)));
+            proptest::prop_assert_eq!(
+                filter_within(&catalog, &filter(&catalog, &a), &wider),
+                filter(&catalog, &wider)
+            );
+        }
     }
 
     #[test]

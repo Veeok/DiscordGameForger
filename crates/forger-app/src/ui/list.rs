@@ -15,6 +15,7 @@ use super::thumbnails;
 use super::tokens::{self, DUR_FAST, DUR_SLOW, R, R_SM, Tokens, Weight};
 use crate::app::{SEARCH_ID, SEARCH_LABEL};
 use crate::state::AppState;
+use forger_core::search;
 
 /// The input placeholder (markup L653).
 pub(crate) const PLACEHOLDER: &str = "Search games";
@@ -218,7 +219,16 @@ fn search_field(ui: &mut Ui, state: &mut AppState, t: Tokens, wide: bool) -> Rec
     // `weak_text_color`, so the alpha is opened up and the base is `--text`.
     child.style_mut().visuals.weak_text_alpha = 1.0;
     child.style_mut().visuals.override_text_color = Some(t.text);
+    // `<input id="q" . disabled>` until the list loads. The placeholder keeps its
+    // explicit colour there, so the box is not dimmed.
+    let loading = state.loading;
+    if loading {
+        let opacity = child.opacity();
+        child.disable();
+        child.set_opacity(opacity);
+    }
     let edit = TextEdit::singleline(&mut state.query)
+        .interactive(!loading)
         .id(Id::new(SEARCH_ID))
         .hint_text(PLACEHOLDER)
         .font(font.clone())
@@ -264,13 +274,13 @@ fn search_field(ui: &mut Ui, state: &mut AppState, t: Tokens, wide: bool) -> Rec
     let galley = ui.ctx().fonts_mut(|f| f.layout_job(kbd_job));
     painter.galley(layout.kbd.center() - galley.size() / 2.0, galley, t.text);
 
-    if frame.clicked() {
+    if frame.clicked() && !loading {
         // The markup wraps the whole field in a `<label>`: pressing anywhere on
         // it focuses the input.
         ui.memory_mut(|m| m.request_focus(Id::new(SEARCH_ID)));
     }
     if input.changed() {
-        state.apply_query();
+        state.apply_query_from_input();
     }
     layout.field
 }
@@ -428,7 +438,9 @@ fn games_list(ui: &mut Ui, state: &mut AppState, t: Tokens, scroll_to: Option<us
         .ctx()
         .data(|d| d.get_temp(reveal_key))
         .unwrap_or_default();
-    let term = state.query.trim().to_lowercase();
+    let term = search::normalize_query(&state.query);
+    // `if (lastTerm !== null) { list.scrollTop = 0; . }`
+    let new_term = reveal.term.as_ref().is_some_and(|last| *last != term);
     if reveal.term.as_deref() != Some(term.as_str()) {
         let delay = if reveal.term.is_some() {
             SEARCH_IDLE
@@ -449,10 +461,7 @@ fn games_list(ui: &mut Ui, state: &mut AppState, t: Tokens, scroll_to: Option<us
     // the row. With the island floating over the bottom of the list, its
     // `padding-bottom` band is not visible either, so a row there has to be
     // lifted above it.
-    let selected_row = state
-        .filtered
-        .iter()
-        .position(|&index| state.game_id(index) == state.selected_game.as_deref());
+    let selected_row = state.selected_row();
     let shown = Shown {
         len: state.filtered.len(),
         first: state.filtered.first().copied(),
@@ -463,10 +472,12 @@ fn games_list(ui: &mut Ui, state: &mut AppState, t: Tokens, scroll_to: Option<us
     ui.ctx().data_mut(|d| d.insert_temp(shown_key, shown));
     let follow = scroll_to.or(if list_changed { selected_row } else { None });
     let visible_h = (list.height() - if island { ISLAND_CLEARANCE } else { 0.0 }).max(ROW_H);
-    let forced = follow.and_then(|position| {
+    // A new term starts at the top; a selection the results keep is then still
+    // brought into view (the island would otherwise cover it).
+    let offset = if new_term { 0.0 } else { bar.offset() };
+    let followed = follow.and_then(|position| {
         let top = position as f32 * ROW_H;
         let bottom = top + ROW_H;
-        let offset = bar.offset();
         let target = if top < offset {
             top
         } else if bottom > offset + visible_h {
@@ -479,6 +490,7 @@ fn games_list(ui: &mut Ui, state: &mut AppState, t: Tokens, scroll_to: Option<us
         let target = target.clamp(0.0, max);
         ((target - offset).abs() > 0.5).then_some(target)
     });
+    let forced = followed.or((new_term && bar.offset() > 0.5).then_some(0.0));
 
     let mut area = egui::ScrollArea::vertical()
         .id_salt("native-games")
@@ -1864,6 +1876,73 @@ mod tests {
         harness.state_mut().apply_query();
         harness.run_steps(1);
         assert!(busy(&harness, &first), "a new term clears the loaded rows");
+    }
+
+    fn list_offset(harness: &ListHarness) -> f32 {
+        harness
+            .ctx
+            .data(|d| d.get_temp::<Scrollbar>(Id::new("native-list-scrollbar")))
+            .expect("the list has drawn")
+            .offset
+    }
+
+    #[test]
+    fn a_new_term_scrolls_to_the_top() {
+        // `if (lastTerm !== null) { list.scrollTop = 0; . }`, even when the kept
+        // selection is the second match and already fits on screen.
+        let mut state = catalog_state();
+        let (first, second) = (state.filtered[0], state.filtered[1]);
+        let pair = |name: &str| name.to_lowercase();
+        let (a, b) = (pair(state.game_name(first)), pair(state.game_name(second)));
+        let letter = a
+            .chars()
+            .find(|c| c.is_alphanumeric() && b.contains(*c))
+            .expect("the first two games share a letter");
+        state.select_game(second);
+        let mut harness = list_harness(state, false, true);
+        harness.run_steps(4);
+        wheel(&mut harness, -2000.0);
+        harness.run_steps(4);
+        assert!(list_offset(&harness) > 1000.0, "the list scrolled down");
+
+        harness.state_mut().query = letter.to_string();
+        harness.state_mut().apply_query_from_input();
+        harness.run_steps(4);
+        assert_eq!(
+            harness.state().selected_index(),
+            Some(second),
+            "the visible selection is kept"
+        );
+        assert!(list_offset(&harness) < 0.5, "{}", list_offset(&harness));
+    }
+
+    #[test]
+    fn search_is_disabled_while_loading() {
+        // `<input id="q" . disabled>` until the catalog arrives.
+        let base = std::env::temp_dir().join("dgf-list-loading");
+        let state = AppState::new(
+            crate::state::AppDirs::new(base.join("games"), base.join("bin"), base.join("cache")),
+            None,
+            None,
+        );
+        assert!(state.loading);
+        let mut harness = list_harness(state, false, true);
+        harness.run_steps(2);
+        let search = harness
+            .query_all_by_role(egui::accesskit::Role::TextInput)
+            .next()
+            .expect("search box");
+        assert!(search.accesskit_node().is_disabled());
+
+        harness
+            .state_mut()
+            .set_catalog(crate::ui::test_support::sample_games());
+        harness.run_steps(2);
+        let search = harness
+            .query_all_by_role(egui::accesskit::Role::TextInput)
+            .next()
+            .expect("search box");
+        assert!(!search.accesskit_node().is_disabled());
     }
 
     #[test]
