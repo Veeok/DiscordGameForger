@@ -11,7 +11,10 @@ function run(cmd, args, env = {}) {
   const r = spawnSync(cmd, args, { cwd: root, encoding: "utf8", env: { ...process.env, ...env }, maxBuffer: 1 << 28 });
   const out = (r.stdout || "") + (r.stderr || "");
   if (r.status !== 0) {
-    process.stdout.write(out.slice(-4000));
+    // Test results go to stdout and cargo's progress to stderr: show the end of
+    // each, so a failing test's report is never cut off by the build log.
+    process.stdout.write((r.stdout || "").slice(-12000));
+    process.stdout.write((r.stderr || "").slice(-2000));
     fail(`${cmd} ${args.join(" ")} exited ${r.status}`);
   }
   return out;
