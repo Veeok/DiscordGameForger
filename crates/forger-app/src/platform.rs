@@ -43,6 +43,7 @@ pub fn read_font_static(file: &str) -> Option<&'static [u8]> {
         .or_insert_with(|| read_font(file).map(|bytes| &*Box::leak(bytes.into_boxed_slice())))
 }
 
+#[cfg(not(test))]
 pub fn reduced_motion() -> bool {
     #[cfg(windows)]
     {
@@ -62,6 +63,14 @@ pub fn reduced_motion() -> bool {
         success != 0 && enabled == 0
     }
     #[cfg(not(windows))]
+    false
+}
+
+/// Tests see motion on whatever the host says: Windows Server (the CI runner)
+/// turns client-area animations off. A test of the OS setting sets the
+/// `system-reduced-motion` value the UI caches instead.
+#[cfg(test)]
+pub fn reduced_motion() -> bool {
     false
 }
 
