@@ -40,6 +40,8 @@ const TIMER_PULSE: f64 = 1.6;
 const CHEVRON_SIZE: f32 = 18.0;
 /// `.rail { padding: 12px 0 }`.
 const RAIL_PAD: f32 = 12.0;
+/// `.portrait .main:has(.player.visible) .run-list { padding-bottom: 96px }`.
+const ISLAND_CLEARANCE: f32 = 96.0;
 
 // ---------- Motion ----------
 //
@@ -134,6 +136,9 @@ struct Store {
     flights: Vec<Flight>,
     /// Where each rail icon was last painted (28 px art), for `flyRunIcons`.
     rail_rects: BTreeMap<String, Rect>,
+    /// `#railRuns` in order. A stopped game's icon stays for its row's 180 ms
+    /// leave: `done()` is what runs `renderRunning` and removes the button.
+    rail_list: Vec<RailEntry>,
     /// The strip's column, while it is or is still finishing being on screen.
     rail: Option<RailTrack>,
     /// The header's count readout.
@@ -143,6 +148,14 @@ struct Store {
     /// A rail icon or drawer row was clicked: `select(g, true)` scrolls the list
     /// to the game even when it was already selected.
     follow: bool,
+}
+
+#[derive(Clone)]
+struct RailEntry {
+    game_id: String,
+    name: String,
+    /// When the game stopped; the icon goes `LEAVE_HOLD` later.
+    gone: Option<f64>,
 }
 
 #[derive(Clone, Copy)]
@@ -247,6 +260,9 @@ struct CountTrack {
     value: usize,
     /// `replay(rc, 'bump')` → `@keyframes pop` over `--dur` on `--ease-spring`.
     bump: Leg,
+    /// The last frame the readout was painted: a change while the drawer was
+    /// closed already played its bump out of sight.
+    frame: u64,
 }
 
 /// The row's parts, so the live row and its leaving ghost cannot drift apart.
@@ -300,12 +316,13 @@ fn stop_width(ctx: &egui::Context) -> f32 {
     ctx.fonts_mut(|fonts| fonts.layout_job(job)).size().x + 26.0
 }
 
-/// The Stop button: `--surface`, `--muted` and a `--text` border under the pointer,
-/// and `:active { transform: translateY(1px) }`.
-fn paint_stop(ui: &egui::Ui, rect: Rect, hovered: bool, pressed: bool, t: Tokens) {
-    let rect = rect.translate(egui::vec2(0.0, if pressed { 1.0 } else { 0.0 }));
+/// The Stop button: `--surface` easing to `--muted` under the pointer (`lit`, over
+/// `.btn`'s `background .12s`), a `--text` border that snaps, and `:active
+/// { transform: translateY(1px) }` eased over `.08s` (`down`).
+fn paint_stop(ui: &egui::Ui, rect: Rect, hovered: bool, lit: f32, down: f32, t: Tokens) {
+    let rect = rect.translate(egui::vec2(0.0, down));
     let painter = ui.painter();
-    painter.rect_filled(rect, R, if hovered { t.muted } else { t.surface });
+    painter.rect_filled(rect, R, fade(t.surface, t.muted, lit));
     painter.rect_stroke(
         rect,
         R,
@@ -314,6 +331,17 @@ fn paint_stop(ui: &egui::Ui, rect: Rect, hovered: bool, pressed: bool, t: Tokens
     );
     let galley = painter.layout_job(stop_job(ui.ctx(), t.fg));
     painter.galley(rect.center() - galley.size() / 2.0, galley, t.fg);
+}
+
+/// `from` eased `k` of the way to `to`, exact at both ends.
+fn fade(from: Color32, to: Color32, k: f32) -> Color32 {
+    if k <= 0.0 {
+        from
+    } else if k >= 1.0 {
+        to
+    } else {
+        from.lerp_to_gamma(to, k)
+    }
 }
 
 /// One line, elided with `…` (`.run .name { text-overflow: ellipsis }`).
@@ -395,7 +423,7 @@ fn paint_leaving(
         3.0,
         t.fg,
     );
-    paint_stop(&ghost, geom.stop, false, false, t);
+    paint_stop(&ghost, geom.stop, false, 0.0, 0.0, t);
 }
 
 /// The ghosts of `flyRunIcons`, painted on the tooltip layer so they travel over
@@ -419,7 +447,7 @@ fn paint_flights(ctx: &egui::Context, state: &AppState, t: Tokens) {
             .layer_id(LayerId::new(Order::Tooltip, Id::new("running-icon-flight"))),
     );
     ui.set_clip_rect(ctx.content_rect());
-    for flight in &flights {
+    for flight in flights.iter().filter(|flight| now >= flight.at) {
         let progress = ((now - flight.at - flight.delay) / FLIGHT_DUR).clamp(0.0, 1.0) as f32;
         let rect = flight_rect(flight.from, flight.to, tokens::ease_out(progress));
         game_art(&ui, state, rect, &flight.game_id, &flight.name, t);
@@ -458,6 +486,70 @@ fn start_close_flights(ctx: &egui::Context, state: &AppState, now: f64) {
         });
     }
     store_mut(ctx, |store| store.flights = flights);
+}
+
+/// `done()` closes the drawer after the last row's leave, and its
+/// `flyRunIcons(false)` flies that row's icon (shifted by the leave) back to the
+/// rail slot it still has. Read before the drawer body turns the row into a ghost.
+fn start_last_flights(ctx: &egui::Context, now: f64) {
+    let frame = ctx.cumulative_frame_nr();
+    let flights: Vec<Flight> = store(ctx, |store| {
+        store
+            .rows
+            .iter()
+            .filter(|(_, track)| track.frame + 1 >= frame)
+            .filter_map(|(id, track)| {
+                let to = *store.rail_rects.get(id)?;
+                Some(Flight {
+                    game_id: id.clone(),
+                    name: track.name.clone(),
+                    from: track.art.translate(egui::vec2(LEAVE_SHIFT, 0.0)),
+                    to,
+                    at: now + LEAVE_HOLD,
+                    delay: 0.0,
+                    target: FlightTarget::Rail,
+                })
+            })
+            .collect()
+    });
+    store_mut(ctx, |store| store.flights.extend(flights));
+}
+
+/// The rail's icons this frame: the running games, plus the ones that stopped
+/// less than `LEAVE_HOLD` ago where they were. Idempotent within a frame.
+fn rail_entries(ctx: &egui::Context, state: &AppState, now: f64, animated: bool) -> Vec<RailEntry> {
+    let entries = store_mut(ctx, |store| {
+        let list = &mut store.rail_list;
+        for entry in list.iter_mut() {
+            let live = state.rows.iter().any(|row| row.game_id == entry.game_id);
+            entry.gone = if live { None } else { entry.gone.or(Some(now)) };
+        }
+        list.retain(|entry| {
+            entry
+                .gone
+                .is_none_or(|gone| animated && now - gone < LEAVE_HOLD)
+        });
+        for row in &state.rows {
+            if !list.iter().any(|entry| entry.game_id == row.game_id) {
+                list.push(RailEntry {
+                    game_id: row.game_id.clone(),
+                    name: row.name.clone(),
+                    gone: None,
+                });
+            }
+        }
+        list.clone()
+    });
+    // Wake up when the oldest leave is over, even with nothing else moving.
+    if let Some(gone) = entries
+        .iter()
+        .filter_map(|entry| entry.gone)
+        .reduce(f64::min)
+    {
+        let left = (gone + LEAVE_HOLD - now).max(0.0);
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64(left));
+    }
+    entries
 }
 
 /// Per-row `rise` and FLIP offsets for this frame, plus whether anything moved.
@@ -607,11 +699,20 @@ pub fn rail(ui: &mut egui::Ui, state: &mut AppState, t: Tokens) {
     let ctx = ui.ctx().clone();
     let now = ctx.input(|input| input.time);
     let animated = motion(&ctx);
-    let present = state.has_running();
+    // The strip stays while a stopped game's icon waits for its row's leave.
+    let present = !rail_entries(&ctx, state, now, animated).is_empty();
     if running_emptied(&ctx, state) && state.running_open {
         // `renderAll` closes the drawer from the last `done()`, after the stopped
         // row's 180 ms leave; without motion it closes at once.
+        if animated {
+            start_last_flights(&ctx, now);
+        }
         begin_close(&ctx, state, if animated { LEAVE_HOLD } else { 0.0 });
+    }
+    if !state.running_open {
+        // The drawer is gone; its flying icons still need painting, also after
+        // the strip itself has left.
+        paint_flights(&ctx, state, t);
     }
     let (column, alpha, animating) = store_mut(&ctx, |store| {
         let track = store.rail.get_or_insert_with(RailTrack::collapsed);
@@ -630,11 +731,12 @@ pub fn rail(ui: &mut egui::Ui, state: &mut AppState, t: Tokens) {
         return;
     }
 
-    // Icons of games that stopped keep their pop time no longer.
+    // Icons that left the rail keep their pop time no longer.
     store_mut(&ctx, |store| {
-        store
-            .icons
-            .retain(|id, _| state.rows.iter().any(|row| row.game_id == *id));
+        let Store {
+            icons, rail_list, ..
+        } = store;
+        icons.retain(|id, _| rail_list.iter().any(|entry| entry.game_id == *id));
     });
 
     egui::Panel::right("native-running-rail")
@@ -672,10 +774,6 @@ pub fn rail(ui: &mut egui::Ui, state: &mut AppState, t: Tokens) {
             if rail_strip(&mut strip_ui, strip, state, t) {
                 state.running_open = true;
             }
-            if !state.running_open {
-                // The drawer is gone; its flying icons still need painting.
-                paint_flights(&ctx, state, t);
-            }
         });
 }
 
@@ -696,16 +794,18 @@ pub(super) fn rail_strip(
         egui::pos2(strip.left() + 2.0, strip.top() + 12.0),
         egui::vec2(44.0, 44.0),
     );
+    // `running.size` still counts a stopping game until its `done()`.
+    let entries = rail_entries(&ctx, state, now, animated);
     let button = strip_ui.interact(button_rect, rail_button_id(), Sense::click());
-    let label = rail_label(state.rows.len());
+    let label = rail_label(entries.len());
     button.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &label));
     paint_icon_button(strip_ui, button_rect, &button, Icon::Running, t);
-    caption::attach(&button, &rail_caption(state.rows.len()));
+    caption::attach(&button, &rail_caption(entries.len()));
     let expand = button.clicked();
 
     // `.rail-runs { border-top }` spans the 44 px icons; `:empty` hides it.
     let divider_y = button_rect.bottom() + 8.0;
-    if !state.rows.is_empty() {
+    if !entries.is_empty() {
         strip_ui.painter().line_segment(
             [
                 egui::pos2(button_rect.left(), divider_y),
@@ -723,7 +823,7 @@ pub(super) fn rail_strip(
         store
             .flights
             .iter()
-            .filter(|flight| flight.target == FlightTarget::Rail)
+            .filter(|flight| flight.target == FlightTarget::Rail && now >= flight.at)
             .map(|flight| flight.game_id.clone())
             .collect()
     });
@@ -740,7 +840,7 @@ pub(super) fn rail_strip(
         .show(&mut child, |ui| {
             ui.add_space(8.0);
             ui.spacing_mut().item_spacing.y = 4.0;
-            for row in &state.rows {
+            for row in &entries {
                 let (rect, response) =
                     ui.allocate_exact_size(egui::vec2(44.0, 44.0), Sense::click());
                 let (scale, icon_alpha) = icon_style(&ctx, &row.game_id, now, animated);
@@ -765,9 +865,10 @@ pub(super) fn rail_strip(
                 ctx.accesskit_node_builder(response.id, |node| {
                     node.set_selected(selected);
                 });
-                // `.rail button { border-radius: var(--r) }` reaches these too.
+                // `.rail button { border-radius: var(--r); cursor: pointer }` reaches these too.
                 if response.hovered() {
                     icon_ui.painter().rect_filled(rect, R, t.hover);
+                    ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
                 }
                 if response.has_focus() && widgets::focus_visible(&ctx) {
                     paint_focus_ring(&icon_ui, rect, R, t);
@@ -863,7 +964,8 @@ pub fn show(ctx: &egui::Context, state: &mut AppState, t: Tokens) {
                 [drawer.left_top(), drawer.left_bottom()],
                 Stroke::new(1.0, t.border),
             );
-            running_body(ui, drawer, rest_dx, state, t)
+            let island = state.selected_game.is_some();
+            running_body(ui, drawer, rest_dx, island, state, t)
         })
         .inner;
     if collapsed {
@@ -874,11 +976,13 @@ pub fn show(ctx: &egui::Context, state: &mut AppState, t: Tokens) {
 
 /// `#runBody`: the header, then the running games as rows (or the empty state).
 /// Shared by the portrait drawer and the wide Running pane. True when the collapse
-/// button was clicked.
+/// button was clicked. `island`: the portrait player is showing, so the list ends
+/// with its clearance.
 pub(super) fn running_body(
     ui: &mut egui::Ui,
     drawer: egui::Rect,
     rest_dx: f32,
+    island: bool,
     state: &mut AppState,
     t: Tokens,
 ) -> bool {
@@ -934,15 +1038,17 @@ pub(super) fn running_body(
         let track = store.count.get_or_insert(CountTrack {
             value: count,
             bump: Leg::still(1.0),
+            frame,
         });
         if track.value != count {
             track.value = count;
-            track.bump = if animated {
+            track.bump = if animated && track.frame + 1 >= frame {
                 Leg::start(0.0, 1.0, DUR, tokens::spring, now)
             } else {
                 Leg::still(1.0)
             };
         }
+        track.frame = frame;
         let eased = track.bump.value(now);
         (
             POP_SCALE + (1.0 - POP_SCALE) * eased,
@@ -1071,11 +1177,19 @@ pub(super) fn running_body(
                             &row.name,
                         )
                     });
+                    // `.run:hover { border-color }` over `--dur-fast`; `cursor: pointer`.
+                    let fades = if animated { 1.0 } else { 0.0 };
+                    let border = ctx.animate_bool_with_time_and_easing(
+                        response.id.with("border"),
+                        response.hovered(),
+                        DUR_FAST * fades,
+                        tokens::ease_out,
+                    );
                     row_ui.painter().rect_filled(rect, R, t.bg);
                     row_ui.painter().rect_stroke(
                         rect,
                         R,
-                        Stroke::new(1.0, if response.hovered() { t.text } else { t.border }),
+                        Stroke::new(1.0, fade(t.border, t.text, border)),
                         egui::StrokeKind::Inside,
                     );
 
@@ -1124,13 +1238,20 @@ pub(super) fn running_body(
                             format!("Stop {}", row.name),
                         )
                     });
-                    paint_stop(
-                        &row_ui,
-                        geom.stop,
+                    let lit = ctx.animate_bool_with_time(
+                        stop_button.id.with("fill"),
                         stop_button.hovered(),
-                        stop_button.is_pointer_button_down_on(),
-                        t,
+                        0.12 * fades,
                     );
+                    let down = ctx.animate_bool_with_time(
+                        stop_button.id.with("press"),
+                        stop_button.is_pointer_button_down_on(),
+                        0.08 * fades,
+                    );
+                    paint_stop(&row_ui, geom.stop, stop_button.hovered(), lit, down, t);
+                    if response.hovered() || stop_button.hovered() {
+                        ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
+                    }
                     if stop_button.has_focus() && keyboard {
                         paint_focus_ring(&row_ui, geom.stop, R, t);
                     }
@@ -1147,7 +1268,13 @@ pub(super) fn running_body(
                         .selectable(false),
                     );
 
-                    let pulse = super::motion::pulse_over(&row_ui, TIMER_PULSE);
+                    // A row scrolled out of the list does no pulse work at all.
+                    let on_screen = row_ui.is_rect_visible(rect);
+                    let pulse = if on_screen {
+                        super::motion::pulse_over(&row_ui, TIMER_PULSE)
+                    } else {
+                        1.0
+                    };
                     let timer_response = place_left_label(
                         &mut row_ui,
                         geom.timer,
@@ -1176,9 +1303,11 @@ pub(super) fn running_body(
                             format!("Running timer dot: {}", row.name),
                         )
                     });
-                    row_ui
-                        .painter()
-                        .circle_filled(dot_center, 3.0, t.fg.gamma_multiply(pulse));
+                    if on_screen {
+                        row_ui
+                            .painter()
+                            .circle_filled(dot_center, 3.0, t.fg.gamma_multiply(pulse));
+                    }
 
                     painted.push((row.game_id.clone(), rect, geom.art));
                     if stop_button.clicked() {
@@ -1186,6 +1315,12 @@ pub(super) fn running_body(
                     } else if response.clicked() {
                         select = Some(row.game_id.clone());
                     }
+                }
+                if island {
+                    // `.portrait .main:has(.player.visible) .run-list { padding-bottom:
+                    // 96px }`: the list's own 8 px is outside the scroll area already,
+                    // and egui keeps the 8 px row gap before this space.
+                    ui.add_space(ISLAND_CLEARANCE - 16.0);
                 }
             });
         bar.end(
@@ -1268,6 +1403,7 @@ fn empty_state(ui: &mut egui::Ui, t: Tokens) {
 fn toggle_chrome(ui: &egui::Ui, rect: Rect, response: &egui::Response, t: Tokens) -> Color32 {
     if response.hovered() {
         ui.painter().rect_filled(rect, R, t.muted);
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
     if response.has_focus() && widgets::focus_visible(ui.ctx()) {
         paint_focus_ring(ui, rect, R, t);
@@ -2025,11 +2161,13 @@ mod tests {
         assert_eq!(super::rail_caption(2), "Running games · 2");
         assert_eq!(super::rail_caption(0), "Running games");
 
-        // While the strip leaves with nothing running, the divider is gone too.
+        // While the strip leaves with nothing running (after the stopped row's
+        // 180 ms leave), the divider is gone too.
         let mut harness = motion_harness(state_with_rows(1));
         harness.run_steps(30);
         harness.state_mut().state.rows.clear();
-        harness.step();
+        harness.run_steps(12);
+        assert!(rail_column(&harness) > 0.0, "the strip is still leaving");
         let button = harness
             .get_by_role_and_label(Role::Button, "Expand running games")
             .rect();
@@ -2338,6 +2476,197 @@ mod tests {
         assert!(!still.ctx.has_requested_repaint());
     }
 
+    // ---------- Flash sweep: stop sequence, clearance and motion ----------
+
+    #[test]
+    fn rail_waits_for_the_leave_before_exiting() {
+        // A game stopped with the drawer closed still leaves for 180 ms: its icon
+        // and the count stay in the rail until `done()`.
+        let mut state = state_with_rows(2);
+        state.running_open = false;
+        let mut harness = motion_harness(state);
+        harness.run_steps(40);
+        let id = harness.state().state.rows[1].game_id.clone();
+        harness.state_mut().state.rows.remove(1);
+        harness.run_steps(6); // 100 ms
+        assert!(super::store(&harness.ctx, |store| store
+            .rail_rects
+            .contains_key(&id)));
+        harness.get_by_role_and_label(Role::Button, "Expand running games, 2 running");
+        harness.run_steps(10); // 270 ms
+        assert!(!super::store(&harness.ctx, |store| store
+            .rail_rects
+            .contains_key(&id)));
+        harness.get_by_role_and_label(Role::Button, "Expand running games, 1 running");
+    }
+
+    #[test]
+    fn last_game_icon_flies_home() {
+        // `done()` runs `openPanel('run', false)`, whose `flyRunIcons(false)` flies
+        // the leaving row's icon back to its rail slot.
+        let mut state = state_with_rows(1);
+        state.running_open = true;
+        let mut harness = motion_harness(state);
+        harness.run_steps(40);
+        let id = harness.state().state.rows[0].game_id.clone();
+        harness.state_mut().state.rows.clear();
+        harness.run_steps(12); // 200 ms: the leave is over, the drawer closes
+        let flights = super::store(&harness.ctx, |store| store.flights.clone());
+        assert!(
+            flights
+                .iter()
+                .any(|flight| flight.game_id == id && flight.target == FlightTarget::Rail),
+            "the last icon flies to the rail"
+        );
+    }
+
+    #[test]
+    fn count_does_not_pop_on_reopen() {
+        // `renderRunning` updates `#runCount` (and plays `bump`) while the drawer is
+        // closed too, so reopening shows the settled number.
+        let mut state = state_with_rows(1);
+        state.running_open = true;
+        let mut harness = motion_harness(state);
+        harness.run_steps(40);
+        harness.state_mut().state.running_open = false;
+        harness.run_steps(20);
+        let row = extra_row(&harness.state().state, 1);
+        harness.state_mut().state.rows.push(row);
+        harness.run_steps(20);
+        harness.state_mut().state.running_open = true;
+        harness.step();
+        assert_eq!(bump_progress(&harness), 1.0, "no pop on reopen");
+    }
+
+    #[test]
+    fn run_list_clears_the_island() {
+        // `.portrait .main:has(.player.visible) .run-list { padding-bottom: 96px }`.
+        let mut harness = open_harness(10);
+        let last = harness.state().state.rows[9].name.clone();
+        harness.hover_at(egui::pos2(250.0, 300.0));
+        harness.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, -5000.0),
+            phase: egui::TouchPhase::Move,
+            modifiers: egui::Modifiers::NONE,
+        });
+        harness.run_steps(4);
+        // The list ends 8 px above the drawer, which ends at the status bar.
+        let list_bottom = 640.0 - super::STATUSBAR_HEIGHT - 8.0;
+        let row = drawer_row(&harness, &last);
+        assert!(
+            (row.bottom() - (list_bottom - 88.0)).abs() < 0.5,
+            "the last row stops 96 px (88 more) above the list end: {row:?}"
+        );
+    }
+
+    #[test]
+    fn row_border_and_stop_fade() {
+        // `.run { transition: border-color var(--dur-fast) }`, `.btn { transition:
+        // background .12s, transform .08s }`.
+        let mut state = state_with_rows(1);
+        state.running_open = true;
+        let mut harness = motion_harness(state);
+        harness.run_steps(40);
+        let t = tokens_of(&harness);
+        let name = harness.state().state.rows[0].name.clone();
+        let row = drawer_row(&harness, &name);
+        let stroke_of = |harness: &egui_kittest::Harness<'static, App>, rect: egui::Rect| {
+            shapes(harness).into_iter().find_map(|shape| match shape {
+                egui::Shape::Rect(shape)
+                    if (shape.rect.min - rect.min).length() < 0.05
+                        && shape.rect.size() == rect.size()
+                        && shape.stroke.width == 1.0 =>
+                {
+                    Some(shape.stroke.color)
+                }
+                _ => None,
+            })
+        };
+        harness.hover_at(egui::pos2(row.left() + 60.0, row.center().y));
+        harness.step();
+        harness.step();
+        let mid = stroke_of(&harness, row).expect("the row border");
+        assert!(mid != t.border && mid != t.text, "fading: {mid:?}");
+        harness.run_steps(15);
+        assert_eq!(stroke_of(&harness, row), Some(t.text));
+
+        let stop = harness.get_by_label(&format!("Stop {name}")).rect();
+        let fill_of = |harness: &egui_kittest::Harness<'static, App>| {
+            shapes(harness).into_iter().find_map(|shape| match shape {
+                egui::Shape::Rect(shape)
+                    if (shape.rect.min - stop.min).length() < 0.05
+                        && shape.rect.size() == stop.size()
+                        && shape.fill != egui::Color32::TRANSPARENT =>
+                {
+                    Some(shape.fill)
+                }
+                _ => None,
+            })
+        };
+        harness.hover_at(stop.center());
+        harness.step();
+        harness.step();
+        let fill = fill_of(&harness).expect("the Stop fill");
+        assert!(fill != t.surface && fill != t.muted, "fading: {fill:?}");
+    }
+
+    #[test]
+    fn offscreen_rows_skip_the_pulse() {
+        // Only the rows on screen pulse their timer dot; the rest do no work.
+        let harness = open_harness(30);
+        let drawer_left = 400.0 - super::DRAWER_MAX_WIDTH;
+        let dots = shapes(&harness)
+            .into_iter()
+            .filter(|shape| {
+                matches!(shape, egui::Shape::Circle(c)
+                    if c.radius == 3.0
+                        && c.center.x > drawer_left + 40.0
+                        && c.center.x < drawer_left + 80.0)
+            })
+            .count();
+        assert!(
+            dots > 0 && dots < 12,
+            "{dots} timer dots painted for 30 rows"
+        );
+    }
+
+    #[test]
+    fn drawer_controls_show_a_pointer() {
+        // `cursor: pointer` on `.rail button`, `.run`, `.btn` and `.pane-toggle`.
+        let pointer = |harness: &mut egui_kittest::Harness<'static, App>, at: egui::Pos2| {
+            harness.hover_at(at);
+            harness.run_steps(1);
+            harness.output().platform_output.cursor_icon == egui::CursorIcon::PointingHand
+        };
+        let mut harness = open_harness(1);
+        let name = harness.state().state.rows[0].name.clone();
+        let collapse = harness
+            .get_by_role_and_label(Role::Button, "Collapse running games")
+            .rect();
+        let stop = harness.get_by_label(&format!("Stop {name}")).rect();
+        let row = drawer_row(&harness, &name);
+        assert!(pointer(&mut harness, collapse.center()), "collapse");
+        assert!(pointer(&mut harness, stop.center()), "stop");
+        assert!(
+            pointer(&mut harness, egui::pos2(row.left() + 60.0, row.center().y)),
+            "row"
+        );
+
+        let mut state = state_with_rows(1);
+        state.running_open = false;
+        let mut harness = test_support::harness_for(state, egui::vec2(400.0, 640.0));
+        harness.run_steps(3);
+        let button = harness
+            .get_by_role_and_label(Role::Button, "Expand running games, 1 running")
+            .rect();
+        let icon = harness
+            .get_by_role_and_label(Role::Button, &format!("Show {name}"))
+            .rect();
+        assert!(pointer(&mut harness, button.center()), "rail button");
+        assert!(pointer(&mut harness, icon.center()), "rail icon");
+    }
+
     #[test]
     fn the_rail_exit_collapses_its_column() {
         // A settled window with one game running: the rail takes 48 px.
@@ -2352,14 +2681,17 @@ mod tests {
             narrow.right()
         );
 
-        // The last game stops: the strip leaves and the list widens smoothly.
+        // The last game stops: its row leaves for 180 ms (`setTimeout(done, 180)`),
+        // and only `done()`'s `renderRunning` empties the rail, so the strip
+        // holds its column until then.
         harness.state_mut().state.rows.clear();
-        harness.step(); // the exit starts on this frame, at the full column
+        harness.run_steps(9); // 150 ms
+        assert_eq!(rail_column(&harness), 1.0, "the strip waits for the leave");
         assert!(
             harness.ctx.has_requested_repaint(),
-            "the exit keeps animating"
+            "the leave keeps animating"
         );
-        harness.step(); // one frame of the exit
+        harness.run_steps(4); // just past 180 ms: the exit is under way
         let early = search_box(&harness);
         assert!(
             early.right() > narrow.right(),
@@ -2370,7 +2702,7 @@ mod tests {
         let column = rail_column(&harness);
         assert!(
             (0.05..0.98).contains(&column),
-            "the column is mid-collapse after one step: {column}"
+            "the column is mid-collapse just after the leave: {column}"
         );
 
         harness.run_steps(20); // 0.33 s: past the 200 ms exit

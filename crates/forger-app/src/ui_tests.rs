@@ -39,7 +39,8 @@ fn portrait_play_stop_controls_real_process_and_rail_visibility() {
     assert_eq!(h.state().state.rows.len(), 1);
     h.get_by_label("Expand running games, 1 running");
     h.get_by_label("Stop").click();
-    h.run_steps(3);
+    // The icon waits out the row's 180 ms leave, then the strip leaves over 200 ms.
+    h.run_steps(6);
     assert!(h.state().state.rows.is_empty());
     assert!(h.query_by_label("Expand running games").is_none());
     h.state_mut().state.shutdown();

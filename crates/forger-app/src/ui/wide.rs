@@ -704,6 +704,8 @@ fn running_rail(
 fn toggle_chrome(ui: &egui::Ui, response: &egui::Response, t: Tokens) -> egui::Color32 {
     if response.hovered() {
         ui.painter().rect_filled(response.rect, tokens::R, t.muted);
+        // `.rail button, .pane-toggle { cursor: pointer }`.
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
     if response.has_focus() && widgets::focus_visible(ui.ctx()) {
         ui.painter().rect_stroke(
@@ -759,7 +761,7 @@ fn running_pane(
         opacity,
         panels.running_open,
     );
-    if super::drawer::running_body(&mut layer, body, 0.0, state, t) {
+    if super::drawer::running_body(&mut layer, body, 0.0, false, state, t) {
         panels.open(Panel::Running, false);
         panels.focus_next = Some(FocusTarget::RunningRail);
     }
