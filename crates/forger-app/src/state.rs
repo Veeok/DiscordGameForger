@@ -1191,7 +1191,10 @@ mod tests {
             themed("2", "None", &[]),
             themed("3", "One", &["Educational"]),
         ]));
-        assert_eq!(state.row_subtitle(index_of(&state, "Many")), "Action · Fantasy");
+        assert_eq!(
+            state.row_subtitle(index_of(&state, "Many")),
+            "Action · Fantasy"
+        );
         assert_eq!(state.row_subtitle(index_of(&state, "None")), "Game");
         assert_eq!(state.row_subtitle(index_of(&state, "One")), "Educational");
         // Out of range never panics: there is no row to describe.

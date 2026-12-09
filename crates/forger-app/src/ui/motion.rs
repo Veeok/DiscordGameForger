@@ -35,8 +35,7 @@ pub(super) const AMBIENT_FRAME: std::time::Duration = std::time::Duration::from_
 /// window is in front. Behind Discord or the game nobody watches the loop, so it
 /// rests and the app goes back to one frame a second; focus returning repaints.
 pub(super) fn ambient(ui: &egui::Ui) -> bool {
-    ui.style().animation_time > 0.0
-        && ui.input(|input| input.viewport().focused.unwrap_or(true))
+    ui.style().animation_time > 0.0 && ui.input(|input| input.viewport().focused.unwrap_or(true))
 }
 
 /// `@keyframes pulse { 50% { opacity: .5 } }` over 1.2 s (CSS L245), shared by the

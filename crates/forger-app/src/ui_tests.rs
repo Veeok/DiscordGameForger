@@ -333,7 +333,12 @@ fn typing_a_search_selects_its_first_match() {
     let state = &harness.state().state;
     assert!(!state.filtered.is_empty());
     assert_eq!(state.selected_index(), Some(state.filtered[0]));
-    assert!(state.game_name(state.filtered[0]).to_lowercase().contains("dokapon"));
+    assert!(
+        state
+            .game_name(state.filtered[0])
+            .to_lowercase()
+            .contains("dokapon")
+    );
 }
 
 #[test]

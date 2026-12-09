@@ -10,15 +10,15 @@
 //! 8 px), so each row is placed by hand from the CSS box model instead of
 //! egui's default widget spacing.
 
-use eframe::egui::epaint::text::LayoutJob;
 use eframe::egui::epaint::Shadow;
+use eframe::egui::epaint::text::LayoutJob;
 use eframe::egui::{
     self, Align, Align2, Color32, CornerRadius, Frame, Id, Label, Layout, Margin, Modal, Rect,
     ScrollArea, Sense, Stroke, StrokeKind, TextEdit, TextWrapMode, Ui, UiBuilder, Vec2,
 };
 
 use super::caption;
-use super::tokens::{self, Tokens, Weight, DUR, DUR_FAST, R, R_SM, S1, S2};
+use super::tokens::{self, DUR, DUR_FAST, R, R_SM, S1, S2, Tokens, Weight};
 use super::widgets::{self, Icon};
 use crate::prefs::Appearance;
 use crate::state::AppState;
@@ -228,7 +228,12 @@ impl Geometry {
         if wide {
             Self::new(window, 440.0, window.y * 0.9, WIDE_PAD)
         } else {
-            Self::new(window, MAX_WIDTH, (window.y - 80.0).min(MAX_HEIGHT), PORTRAIT_PAD)
+            Self::new(
+                window,
+                MAX_WIDTH,
+                (window.y - 80.0).min(MAX_HEIGHT),
+                PORTRAIT_PAD,
+            )
         }
     }
 
@@ -278,11 +283,7 @@ impl Geometry {
 
 /// `.dialog { background: var(--bg) }`, `html.dark .dialog { background: var(--surface) }`.
 fn dialog_fill(look: Look) -> Color32 {
-    if look.dark {
-        look.t.surface
-    } else {
-        look.t.bg
-    }
+    if look.dark { look.t.surface } else { look.t.bg }
 }
 
 /// `.segmented label:has(input:checked) { background: var(--bg) }`, and in the
@@ -342,11 +343,7 @@ fn attach_caption(ui: &Ui, response: &egui::Response, text: &str) {
 
 /// The switch thumb's animation time: `--dur-fast` (150 ms) unless motion is reduced.
 fn switch_seconds(reduce_motion: bool) -> f32 {
-    if reduce_motion {
-        0.0
-    } else {
-        DUR_FAST
-    }
+    if reduce_motion { 0.0 } else { DUR_FAST }
 }
 
 /// The thumb centre for an animation progress in `0..=1` (4 px from each end).
@@ -411,22 +408,10 @@ fn finish(ctx: &egui::Context, open_key: &str, opener_key: &str) {
     }
 }
 
-
 /// A child `Ui` over an exact rect: it paints and registers accessibility nodes,
 /// but never moves the parent's cursor, so the hand layout above stays exact.
-fn text_child(
-    ui: &mut Ui,
-    rect: Rect,
-    salt: &str,
-    layout: Layout,
-    add: impl FnOnce(&mut Ui),
-) {
-    let mut child = ui.new_child(
-        UiBuilder::new()
-            .max_rect(rect)
-            .id_salt(salt)
-            .layout(layout),
-    );
+fn text_child(ui: &mut Ui, rect: Rect, salt: &str, layout: Layout, add: impl FnOnce(&mut Ui)) {
+    let mut child = ui.new_child(UiBuilder::new().max_rect(rect).id_salt(salt).layout(layout));
     child.spacing_mut().item_spacing = Vec2::new(0.0, 2.0);
     add(&mut child);
 }
@@ -472,7 +457,13 @@ fn galley(ui: &Ui, mut job: LayoutJob) -> std::sync::Arc<egui::Galley> {
 }
 
 /// The height of `text` at `size` wrapped to `wrap`, on the CSS line box.
-fn wrapped_height(ctx: &egui::Context, text: &str, size: f32, letter_spacing: f32, wrap: f32) -> f32 {
+fn wrapped_height(
+    ctx: &egui::Context,
+    text: &str,
+    size: f32,
+    letter_spacing: f32,
+    wrap: f32,
+) -> f32 {
     let mut job = tokens::text(
         ctx,
         text,
@@ -573,7 +564,10 @@ fn paint_alert_icon(painter: &egui::Painter, center: egui::Pos2, color: Color32)
     let stroke = Stroke::new(1.5, color);
     painter.circle_stroke(center, ALERT_SIZE / 2.0 - 0.75, stroke);
     painter.line_segment(
-        [center + Vec2::new(0.0, -3.25), center + Vec2::new(0.0, 0.75)],
+        [
+            center + Vec2::new(0.0, -3.25),
+            center + Vec2::new(0.0, 0.75),
+        ],
         stroke,
     );
     painter.circle_filled(center + Vec2::new(0.0, 3.0), 0.9, color);
@@ -636,7 +630,10 @@ pub fn show(
             Modal::default_area(modal_id)
                 // The dialog runs its own fade; egui's would compound it.
                 .fade_in(false)
-                .anchor(Align2::CENTER_CENTER, Vec2::new(0.0, geometry.rise(progress)))
+                .anchor(
+                    Align2::CENTER_CENTER,
+                    Vec2::new(0.0, geometry.rise(progress)),
+                )
                 .default_size(geometry.outer_size(view_height)),
         )
         .backdrop_color(t.scrim.gamma_multiply(progress))
@@ -659,8 +656,7 @@ pub fn show(
                 .show(ui, |ui| {
                     ui.set_width(geometry.content_width);
                     ui.spacing_mut().item_spacing = Vec2::ZERO;
-                    let mut panel =
-                        Panel::new(ui, overlay, look, geometry.content_width, metrics);
+                    let mut panel = Panel::new(ui, overlay, look, geometry.content_width, metrics);
                     close = panel.head();
                     panel.theme_row(&mut state.prefs.theme);
                     panel.switch_row(
@@ -741,7 +737,15 @@ impl<'a> Panel<'a> {
     /// `.setting-row strong`: no colour of its own, so `#settingsDialog`'s `--text`.
     fn label_job(&self, text: &str) -> LayoutJob {
         let t = self.look.t;
-        line_job(self.ui.ctx(), text, LABEL_SIZE, Weight::Bold, t.text, 0.0, LABEL_LINE)
+        line_job(
+            self.ui.ctx(),
+            text,
+            LABEL_SIZE,
+            Weight::Bold,
+            t.text,
+            0.0,
+            LABEL_LINE,
+        )
     }
 
     /// `.setting-row small`.
@@ -779,7 +783,9 @@ impl<'a> Panel<'a> {
     fn measure(&self, job: &LayoutJob, wrap: f32) -> f32 {
         let mut job = job.clone();
         job.wrap.max_width = wrap;
-        self.ui.ctx().fonts_mut(|fonts| fonts.layout_job(job).size().y)
+        self.ui
+            .ctx()
+            .fonts_mut(|fonts| fonts.layout_job(job).size().y)
     }
 
     /// `.settings-head`: the title, and the 44 × 44 close button; in portrait the
@@ -870,7 +876,14 @@ impl<'a> Panel<'a> {
                 Vec2::new(width, SEGMENTED_HEIGHT),
             )
         };
-        segmented(self.ui, &self.overlay, segmented_rect, theme, look, m.stacked);
+        segmented(
+            self.ui,
+            &self.overlay,
+            segmented_rect,
+            theme,
+            look,
+            m.stacked,
+        );
         self.advance(Rect::from_min_size(
             egui::pos2(self.left, self.y),
             Vec2::new(self.width, 1.0 + m.row_pad + layout.content_h + m.row_pad),
@@ -949,7 +962,9 @@ impl<'a> Panel<'a> {
         }
         let hovered = row.hovered() || switch.hovered();
         if hovered {
-            self.ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            self.ui
+                .ctx()
+                .set_cursor_icon(egui::CursorIcon::PointingHand);
         }
         let progress = self.ui.ctx().animate_bool_with_time_and_easing(
             Id::new(("switch-slide", salt)),
@@ -972,7 +987,8 @@ impl<'a> Panel<'a> {
         let label_job = self.label_job(VERSION_LABEL);
         let small_job = self.desc_job(APP_NAME);
         let text_h = LABEL_LINE + m.desc_gap + m.desc_line();
-        let text_rect = Rect::from_min_size(egui::pos2(self.left, top), Vec2::new(self.width, text_h));
+        let text_rect =
+            Rect::from_min_size(egui::pos2(self.left, top), Vec2::new(self.width, text_h));
         text_child(
             self.ui,
             text_rect,
@@ -984,7 +1000,10 @@ impl<'a> Panel<'a> {
                 ui.add(Label::new(small_job).selectable(false));
             },
         );
-        let version = format!("v{}", forger_core::config::display_version(forger_core::config::VERSION));
+        let version = format!(
+            "v{}",
+            forger_core::config::display_version(forger_core::config::VERSION)
+        );
         let job = mono_job(&version, VERSION_SIZE, t.text, VERSION_SIZE);
         text_child(
             self.ui,
@@ -1047,8 +1066,14 @@ impl<'a> Panel<'a> {
 
     /// `.setting-row { cursor: pointer }` also covers the about rows.
     fn pointer_over(&mut self, row: Rect, salt: &str) {
-        if self.ui.interact(row, Id::new(salt), Sense::hover()).hovered() {
-            self.ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        if self
+            .ui
+            .interact(row, Id::new(salt), Sense::hover())
+            .hovered()
+        {
+            self.ui
+                .ctx()
+                .set_cursor_icon(egui::CursorIcon::PointingHand);
         }
     }
 }
@@ -1103,12 +1128,7 @@ fn segmented(
     });
     let painter = ui.painter();
     painter.rect_filled(rect, R, t.muted);
-    painter.rect_stroke(
-        rect,
-        R,
-        Stroke::new(1.0, t.border),
-        StrokeKind::Inside,
-    );
+    painter.rect_stroke(rect, R, Stroke::new(1.0, t.border), StrokeKind::Inside);
     let inner = rect.shrink(SEGMENT_PAD + 1.0);
     let third = (inner.width() - 2.0 * SEGMENT_PAD) / 3.0;
     let mut left = inner.left();
@@ -1128,11 +1148,7 @@ fn segmented(
     let mut changed = false;
     for (index, (value, label)) in THEMES.iter().enumerate() {
         let segment = segments[index];
-        let response = ui.interact(
-            segment,
-            Id::new(("theme-option", index)),
-            Sense::click(),
-        );
+        let response = ui.interact(segment, Id::new(("theme-option", index)), Sense::click());
         let selected = *theme == *value;
         response.widget_info(|| {
             egui::WidgetInfo::selected(
@@ -1174,7 +1190,8 @@ fn segmented(
         if *theme == *value {
             // The shadow band sits outside the segment, so the translucent
             // `selected` fill in dark is not darkened by it.
-            ui.painter().rect_filled(segment_shadow(segment), 0, t.shadow);
+            ui.painter()
+                .rect_filled(segment_shadow(segment), 0, t.shadow);
             ui.painter()
                 .rect_filled(segment, R_SM, segment_fill(true, look.dark, t));
         }
@@ -1228,15 +1245,12 @@ fn switch_track(progress: f32, hovered: bool, t: Tokens) -> Color32 {
 }
 
 fn paint_switch(ui: &Ui, rect: Rect, value: bool, hovered: bool, t: Tokens, progress: f32) {
-    ui.painter().rect_filled(rect, 12, switch_track(progress, hovered, t));
+    ui.painter()
+        .rect_filled(rect, 12, switch_track(progress, hovered, t));
     if !value {
         // `box-shadow: inset 0 0 0 1px var(--border)` on the off track.
-        ui.painter().rect_stroke(
-            rect,
-            12,
-            Stroke::new(1.0, t.border),
-            StrokeKind::Inside,
-        );
+        ui.painter()
+            .rect_stroke(rect, 12, Stroke::new(1.0, t.border), StrokeKind::Inside);
     }
     ui.painter().circle_filled(
         egui::pos2(thumb_x(rect, progress), rect.center().y),
@@ -1284,10 +1298,8 @@ pub fn custom_goal(ctx: &egui::Context, state: &mut AppState, t: Tokens) {
     let error = ctx.data(|data| data.get_temp::<String>(error_id));
     // The field's state only exists once it has been laid out, so the selection
     // is applied on the first frame that can load it.
-    if ctx.data(|data| {
-        data.get_temp::<bool>(Id::new(GOAL_SELECT))
-            .unwrap_or(false)
-    }) && select_all(ctx, input_id, &text)
+    if ctx.data(|data| data.get_temp::<bool>(Id::new(GOAL_SELECT)).unwrap_or(false))
+        && select_all(ctx, input_id, &text)
     {
         ctx.data_mut(|data| data.insert_temp(Id::new(GOAL_SELECT), false));
     }
@@ -1413,10 +1425,12 @@ fn select_all(ctx: &egui::Context, id: Id, text: &str) -> bool {
     let Some(mut state) = egui::widgets::text_edit::TextEditState::load(ctx, id) else {
         return false;
     };
-    state.cursor.set_char_range(Some(egui::text::CCursorRange::two(
-        egui::text::CCursor::new(0),
-        egui::text::CCursor::new(text.chars().count()),
-    )));
+    state
+        .cursor
+        .set_char_range(Some(egui::text::CCursorRange::two(
+            egui::text::CCursor::new(0),
+            egui::text::CCursor::new(text.chars().count()),
+        )));
     state.store(ctx, id);
     true
 }
@@ -1426,7 +1440,10 @@ fn parse_minutes(text: &str) -> Option<u16> {
     if validation_message(text).is_some() {
         return None;
     }
-    text.trim().parse::<f64>().ok().map(|minutes| minutes as u16)
+    text.trim()
+        .parse::<f64>()
+        .ok()
+        .map(|minutes| minutes as u16)
 }
 
 /// The browser's `reportValidity()` text for `<input type=number min=1 max=10080
@@ -1485,7 +1502,8 @@ impl<'a> GoalPanel<'a> {
     }
 
     fn advance(&mut self, height: f32) {
-        let rect = Rect::from_min_size(egui::pos2(self.left, self.y), Vec2::new(self.width, height));
+        let rect =
+            Rect::from_min_size(egui::pos2(self.left, self.y), Vec2::new(self.width, height));
         self.ui.advance_cursor_after_rect(rect);
         self.y = rect.bottom();
     }
@@ -1505,7 +1523,10 @@ impl<'a> GoalPanel<'a> {
         let title_h = TITLE_SIZE * 1.3;
         text_child(
             self.ui,
-            Rect::from_min_size(egui::pos2(self.left, self.y), Vec2::new(self.width, title_h)),
+            Rect::from_min_size(
+                egui::pos2(self.left, self.y),
+                Vec2::new(self.width, title_h),
+            ),
             "goal-title",
             Layout::left_to_right(Align::Center),
             |ui| {
@@ -1600,8 +1621,8 @@ impl<'a> GoalPanel<'a> {
                     node.set_label(MINUTES_LABEL);
                 });
                 focused = response.has_focus();
-                entered = response.lost_focus()
-                    && ui.input(|input| input.key_pressed(egui::Key::Enter));
+                entered =
+                    response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
             },
         );
         // A text field matches `:focus-visible` whenever it has focus. The input's
@@ -1692,19 +1713,22 @@ fn button(ui: &mut Ui, rect: Rect, text: &str, look: Look) -> egui::Response {
     let t = look.t;
     let id = Id::new(("goal-button", text));
     let response = ui.interact(rect, id, Sense::click());
-    response.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), text)
-    });
+    response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), text));
     let hovered = response.hovered();
     let (fade, press) = if look.reduce_motion {
         (0.0, 0.0)
     } else {
         (0.12, 0.08)
     };
-    let lit = ui.ctx().animate_bool_with_time(id.with("fill"), hovered, fade);
-    let down = ui
+    let lit = ui
         .ctx()
-        .animate_bool_with_time(id.with("press"), response.is_pointer_button_down_on(), press);
+        .animate_bool_with_time(id.with("fill"), hovered, fade);
+    let down = ui.ctx().animate_bool_with_time(
+        id.with("press"),
+        response.is_pointer_button_down_on(),
+        press,
+    );
     let rect = rect.translate(Vec2::new(0.0, down));
     ui.painter().rect(
         rect,
@@ -1734,8 +1758,8 @@ fn button(ui: &mut Ui, rect: Rect, text: &str, look: Look) -> egui::Response {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eframe::egui::accesskit::Role;
     use eframe::egui::Key;
+    use eframe::egui::accesskit::Role;
     use egui_kittest::Harness;
     use egui_kittest::kittest::Queryable;
 
@@ -1882,19 +1906,31 @@ mod tests {
             state,
         );
         crate::theme::apply(&harness.ctx);
-        harness.ctx.all_styles_mut(|style| style.animation_time = 0.2);
+        harness
+            .ctx
+            .all_styles_mut(|style| style.animation_time = 0.2);
         harness.run_steps(2);
         harness.state_mut().custom_goal_open = true;
         // A new egui `Area` spends one invisible frame measuring itself.
         harness.run_steps(2);
-        let first = harness.get_by_role_and_label(Role::Label, GOAL_TITLE).rect();
+        let first = harness
+            .get_by_role_and_label(Role::Label, GOAL_TITLE)
+            .rect();
         let scrim = Tokens::new(true).scrim;
         assert!(
-            rect_shapes(&harness).iter().any(|shape| shape.fill == scrim),
+            rect_shapes(&harness)
+                .iter()
+                .any(|shape| shape.fill == scrim),
             "the backdrop is at full strength on the first painted frame"
         );
         harness.run_steps(20);
-        assert_eq!(harness.get_by_role_and_label(Role::Label, GOAL_TITLE).rect(), first, "no rise");
+        assert_eq!(
+            harness
+                .get_by_role_and_label(Role::Label, GOAL_TITLE)
+                .rect(),
+            first,
+            "no rise"
+        );
     }
 
     #[test]
@@ -1904,7 +1940,10 @@ mod tests {
         press_at(&mut harness, egui::pos2(6.0, 6.0), true);
         press_at(&mut harness, egui::pos2(6.0, 6.0), false);
         harness.run_steps(3);
-        assert!(harness.state().custom_goal_open, "a backdrop click is ignored");
+        assert!(
+            harness.state().custom_goal_open,
+            "a backdrop click is ignored"
+        );
         harness.key_press(Key::Escape);
         harness.run_steps(3);
         assert!(!harness.state().custom_goal_open);
@@ -1926,10 +1965,7 @@ mod tests {
             ("0", Some("Value must be greater than or equal to 1.")),
             ("-5", Some("Value must be greater than or equal to 1.")),
             ("10081", Some("Value must be less than or equal to 10080.")),
-            (
-                "12.5",
-                Some("Please enter a whole number, like 12 or 13."),
-            ),
+            ("12.5", Some("Please enter a whole number, like 12 or 13.")),
             ("abc", Some("Please enter a number.")),
             ("45", None),
         ] {
@@ -1943,8 +1979,14 @@ mod tests {
         harness.run_steps(2);
         let field = minutes_field(&harness);
         let message = harness.get_by_label("Please fill out this field.").rect();
-        assert!((message.top() - (field.bottom() + 4.0)).abs() < 1.0, "{message:?}");
-        assert!(message.left() > field.left() + 12.0, "after its icon: {message:?}");
+        assert!(
+            (message.top() - (field.bottom() + 4.0)).abs() < 1.0,
+            "{message:?}"
+        );
+        assert!(
+            message.left() > field.left() + 12.0,
+            "after its icon: {message:?}"
+        );
         assert_eq!(
             harness.get_by_label(SET_DURATION).rect(),
             button,
@@ -1955,7 +1997,11 @@ mod tests {
         // Typing again clears it; the value is kept after a failed submit.
         harness.get_by_role(Role::TextInput).type_text("0");
         harness.run_steps(2);
-        assert!(harness.query_by_label("Please fill out this field.").is_none());
+        assert!(
+            harness
+                .query_by_label("Please fill out this field.")
+                .is_none()
+        );
         harness.get_by_label(SET_DURATION).click();
         harness.run_steps(2);
         harness.get_by_label("Value must be greater than or equal to 1.");
@@ -2000,7 +2046,10 @@ mod tests {
         harness.hover_at(cancel.center());
         harness.step();
         let early = fill_of(&harness, cancel).expect("the Cancel button");
-        assert!(early != t.surface && early != t.muted, "mid-fade: {early:?}");
+        assert!(
+            early != t.surface && early != t.muted,
+            "mid-fade: {early:?}"
+        );
         harness.run_steps(12);
         assert_eq!(fill_of(&harness, cancel), Some(t.muted));
 
@@ -2021,7 +2070,13 @@ mod tests {
             let harness = dialog_harness(PORTRAIT, dark, false);
             let t = Tokens::new(dark);
             assert_eq!([t.text.r(), t.text.g(), t.text.b()], rgb);
-            for title in [APPEARANCE, AUTO_RUNNING, AUTO_UPDATE, REDUCE_MOTION, VERSION_LABEL] {
+            for title in [
+                APPEARANCE,
+                AUTO_RUNNING,
+                AUTO_UPDATE,
+                REDUCE_MOTION,
+                VERSION_LABEL,
+            ] {
                 assert_eq!(text_colour(&harness, title), t.text, "{title}");
             }
             assert_eq!(text_colour(&harness, TITLE), t.fg, "the h2 keeps --fg");
@@ -2042,10 +2097,15 @@ mod tests {
         let close = harness.get_by_label(CLOSE_LABEL).rect();
         let content_left = (WIDE.x - 440.0) / 2.0 + 25.0;
         let content_right = content_left + 390.0;
-        assert!((close.right() - content_right).abs() < 1.0, "no pull-out: {close:?}");
+        assert!(
+            (close.right() - content_right).abs() < 1.0,
+            "no pull-out: {close:?}"
+        );
         assert!((title.left() - content_left).abs() < 1.0, "{title:?}");
 
-        let appearance = harness.get_by_role_and_label(Role::Label, APPEARANCE).rect();
+        let appearance = harness
+            .get_by_role_and_label(Role::Label, APPEARANCE)
+            .rect();
         let desc = harness.get_by_label(APPEARANCE_DESC).rect();
         assert!((desc.top() - appearance.bottom() - 4.0).abs() < 0.6);
         let format = flat_shapes(&harness)
@@ -2061,12 +2121,21 @@ mod tests {
         assert_eq!(format.extra_letter_spacing, 0.0, "no tracking");
         // The picker is `flex: none`, so the description wraps beside it, as in CSS.
         // Each 19.5 px row is snapped to whole pixels.
-        assert!((desc.height() - 2.0 * 19.5).abs() <= 1.0, "two 19.5 px lines: {desc:?}");
+        assert!(
+            (desc.height() - 2.0 * 19.5).abs() <= 1.0,
+            "two 19.5 px lines: {desc:?}"
+        );
 
         let dark = harness.get_by_label("Dark").rect();
         let system = harness.get_by_label("System").rect();
-        assert!((dark.right() + 3.0 - content_right).abs() < 1.0, "picker at the right");
-        assert!(system.left() > desc.right() + 15.0, "picker beside the text");
+        assert!(
+            (dark.right() + 3.0 - content_right).abs() < 1.0,
+            "picker at the right"
+        );
+        assert!(
+            system.left() > desc.right() + 15.0,
+            "picker beside the text"
+        );
         assert!(
             (system.center().y - (appearance.top() + desc.bottom()) / 2.0).abs() < 2.0,
             "centred on the row"
@@ -2076,14 +2145,19 @@ mod tests {
         let auto = harness.get_by_label(AUTO_RUNNING_DESC).rect();
         let updates = harness.get_by_label(AUTO_UPDATE_DESC).rect();
         let gap = updates.top() - auto.bottom();
-        assert!((gap - (16.0 + 1.0 + 16.0 + LABEL_LINE + 4.0)).abs() < 1.0, "{gap}");
+        assert!(
+            (gap - (16.0 + 1.0 + 16.0 + LABEL_LINE + 4.0)).abs() < 1.0,
+            "{gap}"
+        );
     }
 
     #[test]
     fn close_button_ring_and_caption_only_on_keyboard_focus() {
         let mut harness = crate::ui::test_support::harness_with_catalog(PORTRAIT);
         harness.run_steps(2);
-        harness.get_by_role_and_label(Role::Button, "Settings").click();
+        harness
+            .get_by_role_and_label(Role::Button, "Settings")
+            .click();
         harness.run_steps(4);
         let close = harness.get_by_label(CLOSE_LABEL).rect();
         let any_ring = |harness: &Harness<'static, crate::ui::test_support::App>| {
@@ -2096,17 +2170,24 @@ mod tests {
         assert!(harness.get_by_label(CLOSE_LABEL).is_focused());
         assert!(!any_ring(&harness), "a mouse-opened dialog shows no ring");
         assert!(
-            harness.query_by_role_and_label(Role::Label, CLOSE_CAPTION).is_none(),
+            harness
+                .query_by_role_and_label(Role::Label, CLOSE_CAPTION)
+                .is_none(),
             "nor a caption"
         );
 
         harness.key_press(Key::Escape);
         harness.run_steps(3);
-        harness.get_by_role_and_label(Role::Button, "Settings").focus();
+        harness
+            .get_by_role_and_label(Role::Button, "Settings")
+            .focus();
         harness.key_press(Key::Enter);
         harness.run_steps(4);
         assert!(harness.state().state.settings_open);
-        assert!(any_ring(&harness), "a keyboard-opened dialog rings the close button");
+        assert!(
+            any_ring(&harness),
+            "a keyboard-opened dialog rings the close button"
+        );
         harness.get_by_role_and_label(Role::Label, CLOSE_CAPTION);
     }
 
@@ -2177,12 +2258,18 @@ mod tests {
             VERSION_LABEL,
             APP_NAME,
         ] {
-            assert!(harness.query_all_by_label(text).next().is_some(), "missing {text:?}");
+            assert!(
+                harness.query_all_by_label(text).next().is_some(),
+                "missing {text:?}"
+            );
         }
 
         let goal = goal_harness(PORTRAIT, None);
         for text in [GOAL_TITLE, GOAL_DESC, MINUTES_LABEL, CANCEL, SET_DURATION] {
-            assert!(goal.query_all_by_label(text).next().is_some(), "missing {text:?}");
+            assert!(
+                goal.query_all_by_label(text).next().is_some(),
+                "missing {text:?}"
+            );
         }
     }
 
@@ -2226,12 +2313,15 @@ mod tests {
         let light = Tokens::new(false);
         assert_eq!(segment_fill(true, false, light), light.bg);
         assert!(
-            brightness([u16::from(light.bg.r()), u16::from(light.bg.g()), u16::from(light.bg.b())])
-                > brightness([
-                    u16::from(light.muted.r()),
-                    u16::from(light.muted.g()),
-                    u16::from(light.muted.b()),
-                ]),
+            brightness([
+                u16::from(light.bg.r()),
+                u16::from(light.bg.g()),
+                u16::from(light.bg.b())
+            ]) > brightness([
+                u16::from(light.muted.r()),
+                u16::from(light.muted.g()),
+                u16::from(light.muted.b()),
+            ]),
             "the selected segment is lighter than the track in light"
         );
 
@@ -2268,7 +2358,10 @@ mod tests {
     #[test]
     fn version_row_layout() {
         let harness = dialog_harness(PORTRAIT, true, false);
-        let version = format!("v{}", forger_core::config::display_version(forger_core::config::VERSION));
+        let version = format!(
+            "v{}",
+            forger_core::config::display_version(forger_core::config::VERSION)
+        );
         let value = harness.get_by_label(&version).rect();
         let label = harness.get_by_label(VERSION_LABEL).rect();
         let name = harness.get_by_label(APP_NAME).rect();
@@ -2377,7 +2470,9 @@ mod tests {
             (title.height() - PORTRAIT_METRICS.title_line()).abs() < 0.6,
             "the title is 18 px on a 21.6 px line: {title:?}"
         );
-        let appearance = harness.get_by_role_and_label(Role::Label, APPEARANCE).rect();
+        let appearance = harness
+            .get_by_role_and_label(Role::Label, APPEARANCE)
+            .rect();
         assert!(
             (appearance.left() - 41.0).abs() < 1.0,
             "1 border + 16 padding inside a 352 px dialog centred in 400: {}",
@@ -2483,9 +2578,13 @@ mod tests {
     fn escape_and_close_restore_focus_to_the_opener() {
         let mut harness = crate::ui::test_support::harness_with_catalog(PORTRAIT);
         harness.run_steps(2);
-        harness.get_by_role_and_label(Role::Button, "Settings").focus();
+        harness
+            .get_by_role_and_label(Role::Button, "Settings")
+            .focus();
         harness.run_steps(1);
-        harness.get_by_role_and_label(Role::Button, "Settings").click();
+        harness
+            .get_by_role_and_label(Role::Button, "Settings")
+            .click();
         harness.run_steps(3);
         assert!(harness.state().state.settings_open);
 
@@ -2493,17 +2592,23 @@ mod tests {
         harness.run_steps(3);
         assert!(!harness.state().state.settings_open);
         assert!(
-            harness.get_by_role_and_label(Role::Button, "Settings").is_focused(),
+            harness
+                .get_by_role_and_label(Role::Button, "Settings")
+                .is_focused(),
             "escape returns focus to the opener"
         );
 
-        harness.get_by_role_and_label(Role::Button, "Settings").click();
+        harness
+            .get_by_role_and_label(Role::Button, "Settings")
+            .click();
         harness.run_steps(3);
         harness.get_by_label(CLOSE_LABEL).click();
         harness.run_steps(3);
         assert!(!harness.state().state.settings_open);
         assert!(
-            harness.get_by_role_and_label(Role::Button, "Settings").is_focused(),
+            harness
+                .get_by_role_and_label(Role::Button, "Settings")
+                .is_focused(),
             "the X returns focus to the opener"
         );
     }
@@ -2515,7 +2620,9 @@ mod tests {
         // `onclose = () => $('openSettings').focus()`, however the dialog was opened.
         let mut harness = crate::ui::test_support::harness_with_catalog(PORTRAIT);
         harness.run_steps(2);
-        let button = harness.get_by_role_and_label(Role::Button, "Settings").rect();
+        let button = harness
+            .get_by_role_and_label(Role::Button, "Settings")
+            .rect();
         press_at(&mut harness, button.center(), true);
         press_at(&mut harness, button.center(), false);
         harness.run_steps(3);
@@ -2523,7 +2630,11 @@ mod tests {
         harness.key_press(Key::Escape);
         harness.run_steps(4);
         assert!(!harness.state().state.settings_open);
-        assert!(harness.get_by_role_and_label(Role::Button, "Settings").is_focused());
+        assert!(
+            harness
+                .get_by_role_and_label(Role::Button, "Settings")
+                .is_focused()
+        );
     }
 
     #[test]
@@ -2541,7 +2652,10 @@ mod tests {
             })
             .collect();
         assert_eq!(strokes.len(), 2, "{strokes:?}");
-        assert!(strokes.iter().all(|w| (w - width).abs() < 0.01), "{strokes:?}");
+        assert!(
+            strokes.iter().all(|w| (w - width).abs() < 0.01),
+            "{strokes:?}"
+        );
     }
 
     #[test]
@@ -2658,7 +2772,10 @@ mod tests {
             })
             .expect("the thumb");
         let middle = (thumb_x(track, 0.0) + thumb_x(track, 1.0)) / 2.0;
-        assert!(thumb > middle + 1.0, "eased out past the middle at half time: {thumb}");
+        assert!(
+            thumb > middle + 1.0,
+            "eased out past the middle at half time: {thumb}"
+        );
     }
 
     #[test]
@@ -2701,7 +2818,9 @@ mod tests {
         );
         let mut harness = dialog_harness(Vec2::new(400.0, 900.0), true, false);
         assert!(harness.state().prefs.confirm_close);
-        harness.get_by_role_and_label(Role::Switch, CONFIRM_CLOSE).click();
+        harness
+            .get_by_role_and_label(Role::Switch, CONFIRM_CLOSE)
+            .click();
         harness.run_steps(2);
         assert!(!harness.state().prefs.confirm_close);
     }
@@ -2728,7 +2847,10 @@ mod tests {
                 _ => None,
             })
             .expect("the path is painted");
-        assert_eq!(value.galley.job.sections[0].format.font_id.size, VERSION_SIZE);
+        assert_eq!(
+            value.galley.job.sections[0].format.font_id.size,
+            VERSION_SIZE
+        );
         let content_right = harness.get_by_label("Dark").rect().right() + 3.0;
         let label = harness.get_by_label(DATA_FOLDER).rect();
         let bounds = value.visual_bounding_rect();
@@ -2768,7 +2890,10 @@ mod tests {
         harness.get_by_label("Closing stops 1 game showing on Discord.");
         harness.get_by_label(CANCEL);
         harness.get_by_label(CLOSE_AND_STOP);
-        assert_eq!(close_confirm_text(3), "Closing stops 3 games showing on Discord.");
+        assert_eq!(
+            close_confirm_text(3),
+            "Closing stops 3 games showing on Discord."
+        );
     }
 
     #[test]
@@ -2786,7 +2911,10 @@ mod tests {
         press_at(&mut harness, egui::pos2(6.0, 6.0), true);
         press_at(&mut harness, egui::pos2(6.0, 6.0), false);
         harness.run_steps(3);
-        assert!(harness.state().close_confirm_open, "a backdrop click is ignored");
+        assert!(
+            harness.state().close_confirm_open,
+            "a backdrop click is ignored"
+        );
         harness.get_by_label(CANCEL).click();
         harness.run_steps(3);
         assert!(!harness.state().close_confirm_open);
