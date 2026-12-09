@@ -504,8 +504,10 @@ fn row_paints(
             let track = store
                 .rows
                 .entry(row.game_id.clone())
+                // `.run`'s `rise` plays when the game starts, whether or not the list
+                // is on screen, so a row first drawn later has already risen.
                 .or_insert_with(|| RowTrack {
-                    rise_at: now,
+                    rise_at: now - row.elapsed.as_secs_f64(),
                     index,
                     frame,
                     flip: None,
@@ -588,11 +590,11 @@ fn icon_style(ctx: &egui::Context, id: &str, now: f64, animated: bool) -> (f32, 
     })
 }
 
-fn rail_button_id() -> Id {
+pub(super) fn rail_button_id() -> Id {
     Id::new("running-rail-button")
 }
 
-fn collapse_button_id() -> Id {
+pub(super) fn collapse_button_id() -> Id {
     Id::new("running-drawer-collapse")
 }
 
@@ -1482,7 +1484,8 @@ mod tests {
             game_id: state.game_id(index).expect("sample id").to_owned(),
             name: state.game_name(index).to_owned(),
             pid: 0,
-            elapsed: Duration::from_secs(5),
+            // A game that just started.
+            elapsed: Duration::ZERO,
         }
     }
 

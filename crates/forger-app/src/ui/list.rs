@@ -33,6 +33,8 @@ const PAD: f32 = 8.0;
 const DOT: f32 = 8.0;
 /// `.search-field` height.
 const FIELD_H: f32 = 40.0;
+/// `.pane-toggle { min-height: 44px }`, which sets the wide search row's height.
+const TOGGLE_ROW_H: f32 = 44.0;
 /// `.search-field` `padding: 0 8px 0 12px`.
 const FIELD_PAD_LEFT: f32 = 12.0;
 const FIELD_PAD_RIGHT: f32 = 8.0;
@@ -1081,10 +1083,13 @@ pub(crate) fn show_with_field_width(
     wide: bool,
 ) {
     ui.spacing_mut().item_spacing = Vec2::ZERO;
-    let (row, _) = ui.allocate_exact_size(Vec2::new(field_width, FIELD_H), Sense::hover());
+    // The grid row is as tall as the 44 px pane toggle beside the field, which
+    // `align-items: center` places 2 px down in it.
+    let (row, _) = ui.allocate_exact_size(Vec2::new(field_width, TOGGLE_ROW_H), Sense::hover());
+    let field = Rect::from_center_size(row.center(), Vec2::new(field_width, FIELD_H));
     let mut field_ui = ui.new_child(
         egui::UiBuilder::new()
-            .max_rect(row)
+            .max_rect(field)
             .layout(egui::Layout::top_down(Align::Min)),
     );
     search_field(&mut field_ui, state, t, wide);
@@ -1546,8 +1551,11 @@ mod tests {
             list_offset(&harness)
         };
         let (portrait, wide) = (bottom(false), bottom(true));
+        // The wide search row is the 44 px toggle's height, 4 px more than the
+        // portrait field, so its list shows 4 px less.
+        let row = TOGGLE_ROW_H - FIELD_H;
         assert!(
-            (portrait - wide - (ISLAND_CLEARANCE - LIST_PAD_BOTTOM)).abs() < 0.5,
+            (portrait - wide - (ISLAND_CLEARANCE - LIST_PAD_BOTTOM - row)).abs() < 0.5,
             "portrait {portrait}, wide {wide}"
         );
     }

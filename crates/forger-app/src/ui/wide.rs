@@ -189,12 +189,24 @@ enum Resize {
     Open(f32),
 }
 
+/// Where a pane toggle sends the keyboard once its target is on screen.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum FocusTarget {
+    LibraryRail,
+    LibraryToggle,
+    RunningRail,
+    RunningToggle,
+}
+
 #[derive(Clone, Copy, Debug)]
 struct Panels {
     library_open: bool,
     running_open: bool,
     had_running: bool,
     focus_search: bool,
+    /// `.focus()` after a `[data-panel]` click: the rail button of a pane just
+    /// collapsed, or the toggle of a pane just expanded.
+    focus_next: Option<FocusTarget>,
     /// The last frame the wide layout ran, to notice the window crossing 880 px.
     seen_frame: u64,
 }
@@ -206,6 +218,7 @@ impl Default for Panels {
             running_open: false,
             had_running: false,
             focus_search: false,
+            focus_next: None,
             seen_frame: u64::MAX,
         }
     }
@@ -232,16 +245,9 @@ impl Panels {
     }
 }
 
-fn resized_width(base: f32, delta: f32) -> Resize {
-    let requested = base + delta;
-    if requested < COLLAPSE_AT {
-        Resize::Collapsed
-    } else {
-        Resize::Open(requested.clamp(MIN_PANE, MAX_PANE))
-    }
-}
-
-fn keyboard_resize(width: f32, open: bool, panel: Panel, key: Key) -> Option<Resize> {
+/// `bar.onkeydown`: 16 px from the saved width, clamped like a drag to the cap
+/// `layout()` allows; a collapsed pane opens at 240 px.
+fn keyboard_resize(width: f32, cap: f32, open: bool, panel: Panel, key: Key) -> Option<Resize> {
     let direction = match key {
         Key::ArrowLeft => -1.0,
         Key::ArrowRight => 1.0,
@@ -254,7 +260,7 @@ fn keyboard_resize(width: f32, open: bool, panel: Panel, key: Key) -> Option<Res
         Panel::Library => 1.0,
         Panel::Running => -1.0,
     };
-    Some(resized_width(width, sign * direction * KEYBOARD_STEP))
+    Some(dragged_width(width, cap, sign * direction * KEYBOARD_STEP))
 }
 
 fn reset_widths(state: &mut AppState) {
@@ -313,14 +319,15 @@ fn wide_island_bounds(center: Rect) -> Rect {
 
 /// `.search { display:grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px;
 /// padding: 16px 16px 8px }` with a `.pane-toggle { min-width: 44px; height: 44px }`.
+/// The row is the toggle's 44 px, so the 40 px field sits 2 px down in it.
 fn library_control_rects(pane: Rect) -> (Rect, Rect) {
     let toggle = Rect::from_min_size(
-        egui::pos2(pane.right() - 16.0 - TOGGLE_WIDTH, pane.top() + 14.0),
+        egui::pos2(pane.right() - 16.0 - TOGGLE_WIDTH, pane.top() + 16.0),
         egui::vec2(TOGGLE_WIDTH, 44.0),
     );
     let field = Rect::from_min_max(
-        egui::pos2(pane.left() + 16.0, pane.top() + 16.0),
-        egui::pos2(toggle.left() - 8.0, pane.top() + 56.0),
+        egui::pos2(pane.left() + 16.0, pane.top() + 18.0),
+        egui::pos2(toggle.left() - 8.0, pane.top() + 58.0),
     );
     (field, toggle)
 }
@@ -451,6 +458,25 @@ pub(crate) fn show(
                     &mut panels,
                     lib.body,
                 );
+            }
+
+            // The target exists once its layer draws; egui drops focus given to a
+            // widget that is not there.
+            let drawn = match panels.focus_next {
+                Some(FocusTarget::LibraryRail) => lib.rail > 0.0,
+                Some(FocusTarget::LibraryToggle) => lib.body > 0.0,
+                Some(FocusTarget::RunningRail) => run.rail > 0.0,
+                Some(FocusTarget::RunningToggle) => run.body > 0.0,
+                None => false,
+            };
+            if drawn && let Some(target) = panels.focus_next.take() {
+                let id = match target {
+                    FocusTarget::LibraryRail => Id::new(("wide-rail", Panel::Library as u8)),
+                    FocusTarget::LibraryToggle => pane_button_id(LIBRARY_TOGGLE),
+                    FocusTarget::RunningRail => super::drawer::rail_button_id(),
+                    FocusTarget::RunningToggle => super::drawer::collapse_button_id(),
+                };
+                ctx.memory_mut(|memory| memory.request_focus(id));
             }
 
             detail_pane(ui, center, state, t);
@@ -601,10 +627,13 @@ fn library_pane(
             .layout(Layout::top_down(Align::Min)),
     );
     list::show_with_field_width(&mut child, state, t, scroll_to, field_rect.width(), true);
-    if pane_button(&mut layer, toggle_rect, "Collapse games", "‹", t).clicked() {
+    if pane_button(&mut layer, toggle_rect, LIBRARY_TOGGLE, "‹", t).clicked() {
         panels.open(Panel::Library, false);
+        panels.focus_next = Some(FocusTarget::LibraryRail);
     }
 }
+
+const LIBRARY_TOGGLE: &str = "Collapse games";
 
 /// The library's collapsed `.rail`: one button that expands the pane.
 fn panel_rail(
@@ -641,6 +670,7 @@ fn panel_rail(
     caption::attach(&response, "Games");
     if response.clicked() {
         panels.open(panel, true);
+        panels.focus_next = Some(FocusTarget::LibraryToggle);
     }
 }
 
@@ -665,6 +695,7 @@ fn running_rail(
     );
     if super::drawer::rail_strip(&mut layer, strip, state, t) {
         panels.open(Panel::Running, true);
+        panels.focus_next = Some(FocusTarget::RunningToggle);
     }
 }
 
@@ -692,7 +723,7 @@ fn pane_button(
     glyph: &'static str,
     t: Tokens,
 ) -> egui::Response {
-    let response = ui.interact(rect, Id::new(("wide-pane-button", label)), Sense::click());
+    let response = ui.interact(rect, pane_button_id(label), Sense::click());
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, label));
     let ink = toggle_chrome(ui, &response, t);
     // `.pane-toggle { font-size: 18px }`.
@@ -704,6 +735,10 @@ fn pane_button(
         ink,
     );
     response
+}
+
+fn pane_button_id(label: &str) -> Id {
+    Id::new(("wide-pane-button", label))
 }
 
 /// The open Running pane: the drawer's `#runBody`, at its 240 px minimum and clipped.
@@ -726,6 +761,7 @@ fn running_pane(
     );
     if super::drawer::running_body(&mut layer, body, 0.0, state, t) {
         panels.open(Panel::Running, false);
+        panels.focus_next = Some(FocusTarget::RunningRail);
     }
 }
 
@@ -805,6 +841,7 @@ fn gutter(ui: &mut egui::Ui, gutter: Gutter, panels: &mut Panels, state: &mut Ap
             if ui.input(|input| input.key_pressed(key))
                 && let Some(resize) = keyboard_resize(
                     state.prefs.panel_widths[index],
+                    exposed.max,
                     panels.is_open(panel),
                     panel,
                     key,
@@ -818,18 +855,17 @@ fn gutter(ui: &mut egui::Ui, gutter: Gutter, panels: &mut Panels, state: &mut Ap
         ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
     }
     let now = ui.input(|input| input.time);
-    let hover_key = response.id.with("hover-since");
-    let hovered_for = if response.hovered() {
-        now - ui
-            .ctx()
-            .data_mut(|data| *data.get_temp_mut_or_insert_with(hover_key, || now))
-    } else {
-        ui.ctx().data_mut(|data| data.remove::<f64>(hover_key));
-        0.0
-    };
     let active = response.dragged() || (response.has_focus() && widgets::focus_visible(ui.ctx()));
-    let (opacity, width) = gutter_line(response.hovered(), active, hovered_for);
-    if response.hovered() && !active && opacity < 0.5 {
+    let animate = ui.style().animation_time > 0.0;
+    let line_key = response.id.with("line");
+    let mut line: GutterLine = ui
+        .ctx()
+        .data(|data| data.get_temp(line_key))
+        .unwrap_or_default();
+    line.retarget(GutterLine::target(response.hovered(), active), now, animate);
+    ui.ctx().data_mut(|data| data.insert_temp(line_key, line));
+    let ((opacity, width), animating) = line.value(now);
+    if animating {
         ui.ctx().request_repaint();
     }
     if opacity > 0.0 {
@@ -856,17 +892,66 @@ fn dragged_width(base: f32, cap: f32, delta: f32) -> Resize {
     }
 }
 
-/// `.gutter::after`: (opacity, width). Dragging or keyboard focus shows it at once,
-/// full and 2 px; hover waits 120 ms, then fades to .5 over `--dur-fast`.
-fn gutter_line(hovered: bool, active: bool, hovered_for: f64) -> (f32, f32) {
-    if active {
-        return (1.0, 2.0);
+/// `.gutter::after`'s (opacity, width), easing toward the current state's values
+/// over `--dur-fast` in both directions: 1 and 2 px while dragged or keyboard
+/// focused, .5 after a 120 ms delay under the pointer, 0 otherwise.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct GutterLine {
+    from: (f32, f32),
+    to: (f32, f32),
+    at: f64,
+    delay: f64,
+}
+
+impl Default for GutterLine {
+    fn default() -> Self {
+        Self {
+            from: (0.0, 1.0),
+            to: (0.0, 1.0),
+            at: 0.0,
+            delay: 0.0,
+        }
     }
-    if !hovered {
-        return (0.0, 1.0);
+}
+
+impl GutterLine {
+    const HOVER: (f32, f32) = (0.5, 1.0);
+
+    fn target(hovered: bool, active: bool) -> (f32, f32) {
+        if active {
+            (1.0, 2.0)
+        } else if hovered {
+            Self::HOVER
+        } else {
+            (0.0, 1.0)
+        }
     }
-    let k = tokens::ease_out((((hovered_for - 0.12) as f32) / tokens::DUR_FAST).clamp(0.0, 1.0));
-    (0.5 * k, 1.0)
+
+    /// Heads for `to` from wherever the line is now; reduced motion jumps there.
+    fn retarget(&mut self, to: (f32, f32), now: f64, animate: bool) {
+        if to == self.to {
+            return;
+        }
+        self.from = if animate { self.value(now).0 } else { to };
+        self.to = to;
+        self.at = now;
+        // `.gutter:hover::after { transition-delay: 120ms }`.
+        self.delay = if to == Self::HOVER { 0.12 } else { 0.0 };
+    }
+
+    /// The line at `now`, and whether it is still moving.
+    fn value(&self, now: f64) -> ((f32, f32), bool) {
+        let k = (((now - self.at - self.delay) as f32) / tokens::DUR_FAST).clamp(0.0, 1.0);
+        if k >= 1.0 || self.from == self.to {
+            return (self.to, false);
+        }
+        let e = tokens::ease_out(k);
+        let lerp = |a: f32, b: f32| a + (b - a) * e;
+        (
+            (lerp(self.from.0, self.to.0), lerp(self.from.1, self.to.1)),
+            true,
+        )
+    }
 }
 
 fn apply_resize(panel: Panel, resize: Resize, panels: &mut Panels, state: &mut AppState) {
@@ -1475,7 +1560,10 @@ fn blank_detail(ui: &mut egui::Ui, rect: Rect, loading: bool, t: Tokens) {
     // h2, 4, p, `.steps { margin-top: 24px }`, three 24 px rows 12 px apart.
     let block_h = 20.0 * 1.15 + 4.0 + 21.0 + 24.0 + 3.0 * 24.0 + 2.0 * 12.0;
     let left = rect.center().x - block_w / 2.0;
-    let mut y = rect.center().y - block_h / 2.0;
+    // `.blank { height: 100% }` fills `.detail`'s content box, inside its 32 px top
+    // and the centre pane's 120 px bottom padding.
+    let content_middle = (rect.top() + 32.0 + rect.bottom() - 120.0) / 2.0;
+    let mut y = content_middle - block_h / 2.0;
 
     let mut line = |ui: &mut egui::Ui, job: LayoutJob, height: f32, salt: &str| {
         let mut child = ui.new_child(
@@ -1874,15 +1962,14 @@ mod tests {
     fn gutter_drag_indicator_and_clamp() {
         // `.gutter.active::after { opacity: 1; scaleX(2) }`, `:hover::after { opacity: .5;
         // transition-delay: 120ms }`; the drag starts from and clamps to what is shown.
-        assert_eq!(gutter_line(false, false, 0.0), (0.0, 1.0));
-        assert_eq!(
-            gutter_line(true, false, 0.1),
-            (0.0, 1.0),
-            "hover waits 120 ms"
-        );
-        let (hover, width) = gutter_line(true, false, 0.12 + 0.15);
+        let mut line = GutterLine::default();
+        assert_eq!(line.value(0.0).0, (0.0, 1.0));
+        line.retarget(GutterLine::target(true, false), 0.0, true);
+        assert_eq!(line.value(0.1).0, (0.0, 1.0), "hover waits 120 ms");
+        let ((hover, width), _) = line.value(0.12 + 0.15);
         assert!((hover - 0.5).abs() < 1e-4 && width == 1.0);
-        assert_eq!(gutter_line(false, true, 0.0), (1.0, 2.0));
+        line.retarget(GutterLine::target(true, true), 1.0, true);
+        assert_eq!(line.value(1.0 + 0.15).0, (1.0, 2.0), "active: no delay");
         assert_eq!(dragged_width(150.0, 150.0, 80.0), Resize::Open(150.0));
         assert_eq!(dragged_width(150.0, 150.0, -100.0), Resize::Collapsed);
         assert_eq!(dragged_width(300.0, 324.0, 10.0), Resize::Open(310.0));
@@ -2329,24 +2416,225 @@ mod tests {
 
     #[test]
     fn gutter_drag_clamps_saved_width_to_240_through_440() {
-        assert_eq!(resized_width(300.0, -200.0), Resize::Collapsed);
-        assert_eq!(resized_width(300.0, -70.0), Resize::Open(240.0));
-        assert_eq!(resized_width(300.0, 200.0), Resize::Open(440.0));
+        assert_eq!(dragged_width(300.0, MAX_PANE, -200.0), Resize::Collapsed);
+        assert_eq!(dragged_width(300.0, MAX_PANE, -70.0), Resize::Open(240.0));
+        assert_eq!(dragged_width(300.0, MAX_PANE, 200.0), Resize::Open(440.0));
     }
 
     #[test]
     fn keyboard_resize_uses_sixteen_pixel_steps_and_panel_direction() {
         assert_eq!(
-            keyboard_resize(300.0, true, Panel::Library, Key::ArrowRight),
+            keyboard_resize(300.0, 440.0, true, Panel::Library, Key::ArrowRight),
             Some(Resize::Open(316.0))
         );
         assert_eq!(
-            keyboard_resize(300.0, true, Panel::Running, Key::ArrowRight),
+            keyboard_resize(300.0, 440.0, true, Panel::Running, Key::ArrowRight),
             Some(Resize::Open(284.0))
         );
         assert_eq!(
-            keyboard_resize(300.0, false, Panel::Running, Key::ArrowLeft),
+            keyboard_resize(300.0, 440.0, false, Panel::Running, Key::ArrowLeft),
             Some(Resize::Open(240.0))
+        );
+    }
+
+    #[test]
+    fn keyboard_resize_respects_the_cap() {
+        // `size(n)`: `Math.max(240, Math.min(aria-valuemax, n))`.
+        assert_eq!(
+            keyboard_resize(430.0, 300.0, true, Panel::Library, Key::ArrowRight),
+            Some(Resize::Open(300.0))
+        );
+        assert_eq!(
+            keyboard_resize(430.0, 300.0, true, Panel::Library, Key::ArrowLeft),
+            Some(Resize::Open(300.0)),
+            "a saved width over the cap clamps to it"
+        );
+    }
+
+    // ---------- Flash sweep: wide layout parity ----------
+
+    #[test]
+    fn gutter_line_fades_out() {
+        // `.gutter::after { transition: opacity, transform var(--dur-fast) var(--ease-out) }`
+        // runs both ways; only the hover leg waits 120 ms.
+        let mut line = GutterLine::default();
+        line.retarget(GutterLine::target(true, false), 0.0, true);
+        line.retarget(GutterLine::target(false, false), 1.0, true);
+        let ((mid, _), animating) = line.value(1.075);
+        assert!(mid > 0.0 && mid < 0.5 && animating, "{mid}");
+        assert_eq!(line.value(1.15), ((0.0, 1.0), false));
+
+        line.retarget(GutterLine::target(false, true), 2.0, true);
+        line.retarget(GutterLine::target(false, false), 3.0, true);
+        let ((_, width), _) = line.value(3.075);
+        assert!(width > 1.0 && width < 2.0, "the 2 px line narrows: {width}");
+    }
+
+    #[test]
+    fn gutter_hover_respects_reduce_motion() {
+        let mut line = GutterLine::default();
+        line.retarget(GutterLine::target(true, false), 0.0, false);
+        assert_eq!(line.value(0.0), ((0.5, 1.0), false), "at once, no frames");
+
+        let mut state = test_support::catalog_state();
+        state.prefs.reduce_motion = true;
+        let mut harness = motion_harness(state, WIDE);
+        harness.run_steps(3);
+        let gutter = harness
+            .get_by_role_and_label(Role::Splitter, "Games panel width")
+            .rect();
+        harness.hover_at(gutter.center());
+        harness.run_steps(2);
+        let half = Tokens::new(true).fg.gamma_multiply(0.5);
+        let dark = Tokens::new(false).fg.gamma_multiply(0.5);
+        assert!(
+            painted_rects(&harness)
+                .iter()
+                .any(|shape| (shape.fill == half || shape.fill == dark)
+                    && (shape.rect.center().x - (gutter.left() + 4.5)).abs() < 0.5
+                    && (shape.rect.width() - 1.0).abs() < 0.01),
+            "the hover line is at half strength at once"
+        );
+    }
+
+    fn painted_rects(
+        harness: &egui_kittest::Harness<'static, test_support::App>,
+    ) -> Vec<eframe::egui::epaint::RectShape> {
+        fn walk(shape: &egui::Shape, out: &mut Vec<eframe::egui::epaint::RectShape>) {
+            match shape {
+                egui::Shape::Vec(list) => list.iter().for_each(|shape| walk(shape, out)),
+                egui::Shape::Rect(rect) => out.push(rect.clone()),
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        for clipped in &harness.output().shapes {
+            walk(&clipped.shape, &mut out);
+        }
+        out
+    }
+
+    #[test]
+    fn blank_state_centres_in_the_content_box() {
+        // `.blank { height: 100%; place-items: center }` inside `.detail`'s
+        // 32 px top and 120 px bottom padding.
+        let rect = Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 600.0));
+        let mut harness = test_support::harness_ui(egui::vec2(800.0, 600.0), move |ui| {
+            blank_detail(ui, rect, false, Tokens::new(true));
+        });
+        harness.run_steps(2);
+        let title = harness.get_by_label("Pick the game from your quest").rect();
+        let last = harness
+            .get_by_label("Leave it running until the quest is done")
+            .rect();
+        let middle = (title.top() + last.center().y + 12.0) / 2.0;
+        assert!(
+            (middle - (32.0 + 600.0 - 120.0) / 2.0).abs() < 1.0,
+            "the block is centred at {middle}"
+        );
+    }
+
+    #[test]
+    fn search_row_matches_the_prototype() {
+        // `.search { display: grid; align-items: center; padding: 16px 16px 8px }`: the
+        // 44 px toggle sets the row, and the 40 px field sits 2 px down in it.
+        let mut harness = test_support::harness_for(test_support::catalog_state(), WIDE);
+        harness.run_steps(3);
+        let pane_top = harness
+            .get_by_role_and_label(Role::Splitter, "Games panel width")
+            .rect()
+            .top();
+        let toggle = harness.get_by_label("Collapse games").rect();
+        let field = harness.get_by_role(Role::TextInput).rect();
+        assert!((toggle.top() - pane_top - 16.0).abs() < 0.5, "{toggle:?}");
+        assert!((field.top() - pane_top - 18.0).abs() < 0.5, "{field:?}");
+        assert!((field.height() - 40.0).abs() < 0.5, "{field:?}");
+    }
+
+    #[test]
+    fn collapsing_and_expanding_the_games_pane_moves_focus() {
+        // The `[data-panel]` handler focuses the rail button or the pane toggle.
+        let mut harness = motion_harness(test_support::catalog_state(), WIDE);
+        harness.run_steps(3);
+        // A keyboard-like activation also shows the focused button's caption, so
+        // the buttons are found by role.
+        harness
+            .get_by_role_and_label(Role::Button, "Collapse games")
+            .click();
+        harness.run_steps(30);
+        assert!(
+            harness
+                .get_by_role_and_label(Role::Button, "Expand games")
+                .is_focused()
+        );
+        harness
+            .get_by_role_and_label(Role::Button, "Expand games")
+            .click();
+        harness.run_steps(30);
+        assert!(
+            harness
+                .get_by_role_and_label(Role::Button, "Collapse games")
+                .is_focused()
+        );
+    }
+
+    #[test]
+    fn collapsing_and_expanding_the_running_pane_moves_focus() {
+        let mut state = test_support::catalog_state();
+        state.rows.push(running_row(&state, 0));
+        let mut harness = motion_harness(state, WIDE);
+        harness.run_steps(30);
+        assert!(panels_of(&harness).running_open);
+        let rail = "Expand running games, 1 running";
+        harness
+            .get_by_role_and_label(Role::Button, "Collapse running games")
+            .click();
+        harness.run_steps(30);
+        assert!(
+            harness
+                .get_by_role_and_label(Role::Button, rail)
+                .is_focused()
+        );
+        harness.get_by_role_and_label(Role::Button, rail).click();
+        harness.run_steps(30);
+        assert!(
+            harness
+                .get_by_role_and_label(Role::Button, "Collapse running games")
+                .is_focused()
+        );
+    }
+
+    #[test]
+    fn opening_the_running_pane_shows_settled_rows() {
+        // The rows exist (and rose) when their games started; opening the pane
+        // later only fades the pane in.
+        let mut state = test_support::catalog_state();
+        state.prefs.auto_open_running = false;
+        state.rows.push(running_row(&state, 0));
+        let name = state.rows[0].name.clone();
+        let mut harness = motion_harness(state, WIDE);
+        harness.run_steps(30);
+        assert!(!panels_of(&harness).running_open);
+        harness
+            .get_by_label("Expand running games, 1 running")
+            .click();
+        // The body appears on the second frame; the pane slides, the row must not rise.
+        harness.run_steps(4);
+        let row_top = |harness: &egui_kittest::Harness<'static, test_support::App>| {
+            // The Running pane is the rightmost button carrying the game's name.
+            harness
+                .query_all_by_role_and_label(Role::Button, &name)
+                .map(|node| node.rect())
+                .filter(|rect| rect.left() > WIDE.x - 300.0)
+                .map(|rect| rect.top())
+                .next()
+                .expect("the row is in the Running pane")
+        };
+        let first = row_top(&harness);
+        harness.run_steps(30);
+        assert!(
+            (row_top(&harness) - first).abs() < 0.01,
+            "the row did not rise"
         );
     }
 
