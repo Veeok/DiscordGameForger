@@ -1655,6 +1655,20 @@ mod tests {
             .rect()
     }
 
+    /// The drawer row's Stop: the island's Stop for the selected game has the same name.
+    fn drawer_stop<'h>(
+        harness: &'h egui_kittest::Harness<'static, App>,
+        name: &str,
+    ) -> egui_kittest::Node<'h> {
+        let label = format!("Stop {name}");
+        harness
+            .query_all_by(move |node| {
+                node.role() == Role::Button && node.label().as_deref() == Some(label.as_str())
+            })
+            .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
+            .expect("the drawer row's Stop")
+    }
+
     /// The search field spans the list, which is what the rail's column narrows.
     fn search_box(harness: &egui_kittest::Harness<'static, App>) -> egui::Rect {
         harness
@@ -1924,9 +1938,7 @@ mod tests {
         let harness = open_harness(1);
         let name = harness.state().state.rows[0].name.clone();
         let row = drawer_row(&harness, &name);
-        let stop = harness
-            .get_by_role_and_label(Role::Button, &format!("Stop {name}"))
-            .rect();
+        let stop = drawer_stop(&harness, &name).rect();
         let label = harness
             .query_all_by_role_and_label(Role::Label, &name)
             .max_by(|a, b| a.rect().left().total_cmp(&b.rect().left()))
@@ -1964,9 +1976,7 @@ mod tests {
         // `.btn { letter-spacing: 0.02em }`, `.btn:active { transform: translateY(1px) }`.
         let mut harness = open_harness(1);
         let name = harness.state().state.rows[0].name.clone();
-        let stop = harness
-            .get_by_role_and_label(Role::Button, &format!("Stop {name}"))
-            .rect();
+        let stop = drawer_stop(&harness, &name).rect();
         let (format, rest) = texts(&harness, "Stop").pop().expect("the Stop label");
         assert!((format.extra_letter_spacing - 0.26).abs() < 1e-4);
         harness.hover_at(stop.center());
@@ -1999,13 +2009,8 @@ mod tests {
         harness.run_steps(2);
         assert!(!has_ring(&harness, row) && !has_ring(&harness, row.shrink(3.0)));
 
-        let stop_label = format!("Stop {name}");
-        let stop = harness
-            .get_by_role_and_label(Role::Button, &stop_label)
-            .rect();
-        harness
-            .get_by_role_and_label(Role::Button, &stop_label)
-            .click();
+        let stop = drawer_stop(&harness, &name).rect();
+        drawer_stop(&harness, &name).click();
         harness.run_steps(2);
         assert!(!has_ring(&harness, stop), "a pointer press shows no ring");
 
@@ -2017,9 +2022,7 @@ mod tests {
         harness.key_press(Key::Tab);
         harness.run_steps(2);
         assert!(
-            harness
-                .get_by_role_and_label(Role::Button, &stop_label)
-                .is_focused(),
+            drawer_stop(&harness, &name).is_focused(),
             "Tab goes from the toggle straight to Stop"
         );
         assert!(has_ring(&harness, stop));
@@ -2591,7 +2594,7 @@ mod tests {
         harness.run_steps(15);
         assert_eq!(stroke_of(&harness, row), Some(t.text));
 
-        let stop = harness.get_by_label(&format!("Stop {name}")).rect();
+        let stop = drawer_stop(&harness, &name).rect();
         let fill_of = |harness: &egui_kittest::Harness<'static, App>| {
             shapes(harness).into_iter().find_map(|shape| match shape {
                 egui::Shape::Rect(shape)
@@ -2644,7 +2647,7 @@ mod tests {
         let collapse = harness
             .get_by_role_and_label(Role::Button, "Collapse running games")
             .rect();
-        let stop = harness.get_by_label(&format!("Stop {name}")).rect();
+        let stop = drawer_stop(&harness, &name).rect();
         let row = drawer_row(&harness, &name);
         assert!(pointer(&mut harness, collapse.center()), "collapse");
         assert!(pointer(&mut harness, stop.center()), "stop");
@@ -2828,8 +2831,7 @@ mod tests {
     fn rows_are_left_aligned_with_dot_timer_and_stop() {
         let harness = open_harness(1);
         let name = harness.state().state.rows[0].name.clone();
-        let stop_label = format!("Stop {name}");
-        let stop = harness.get_by_role_and_label(Role::Button, &stop_label);
+        let stop = drawer_stop(&harness, &name);
         let row = harness
             .query_all_by_role_and_label(Role::Button, &name)
             .max_by(|a, b| a.rect().left().total_cmp(&b.rect().left()))

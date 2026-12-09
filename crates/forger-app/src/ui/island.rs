@@ -212,13 +212,11 @@ fn goal_picker_width(ctx: &egui::Context, minutes: Option<u16>) -> f32 {
     PICKER_PAD_LEFT + content + PICKER_GAP + PICKER_CHEVRON + PICKER_PAD_RIGHT
 }
 
-/// The picker's label and icon inks: `--text`, `--hover-fg` under the pointer, and the
-/// icons in `--fg` while the menu is open.
+/// The picker's label and icon inks: `--text`, and `--fg` under the pointer or while
+/// the menu is open (`.goal-picker[aria-expanded="true"] { color: var(--fg) }`).
 fn picker_ink(t: Tokens, hovered: bool, open: bool) -> (egui::Color32, egui::Color32) {
-    if hovered {
+    if hovered || open {
         (t.fg, t.fg)
-    } else if open {
-        (t.text, t.fg)
     } else {
         (t.text, t.text)
     }
@@ -1077,6 +1075,11 @@ fn show_goal_menu(
         .frame(frame)
         .show(|ui| {
             layer = Some(ui.layer_id());
+            // `<ul id="goalMenu" role="listbox" aria-label="Session goal">`.
+            ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
+                node.set_role(egui::accesskit::Role::ListBox);
+                node.set_label("Session goal");
+            });
             ui.multiply_opacity(open_progress);
             ui.set_min_width(GOAL_MENU_WIDTH - 8.0);
             // Options sit flush: 40 px rows and the 9 px separator, no gaps between.
@@ -1332,8 +1335,13 @@ fn play_button(
         .add_enabled_ui(enabled, |ui| {
             let (_, response) =
                 ui.allocate_exact_size(egui::vec2(PLAY_SIZE, PLAY_SIZE), Sense::click());
+            // `aria-label`: `Play ${g.name}` / `Stop ${g.name}`.
             response.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, label)
+                egui::WidgetInfo::labeled(
+                    egui::WidgetType::Button,
+                    enabled,
+                    format!("{label} {name}"),
+                )
             });
             response
         })
@@ -1524,6 +1532,7 @@ fn rotate(point: Vec2, angle: f32) -> Vec2 {
 mod tests {
     use std::time::Duration;
 
+    use eframe::egui::accesskit::Role;
     use eframe::egui::{self, FontFamily, Key};
     use egui_kittest::kittest::{NodeT, Queryable};
     use forger_core::supervisor::Row;
@@ -1562,7 +1571,7 @@ mod tests {
                 .rect;
             let count = harness.get_by_label("2 running").rect();
             let goal = harness.get_by_label("Session goal: 10080 minutes").rect();
-            let stop = harness.get_by_label("Stop").rect();
+            let stop = harness.get(test_support::player_button("Stop")).rect();
             for control in [count, goal, stop] {
                 assert!(
                     island.expand(0.5).contains_rect(control),
@@ -1702,12 +1711,12 @@ mod tests {
 
     #[test]
     fn duration_label_and_icons_follow_hover_and_open() {
-        // `.goal-picker { color: var(--text) }`, `:hover { color: var(--hover-fg) }`, and the
-        // open picker's icons in `--fg`.
+        // `.goal-picker { color: var(--text) }`, `:hover { color: var(--hover-fg) }`, and
+        // `[aria-expanded="true"] { color: var(--fg) }`.
         let t = Tokens::new(true);
         assert_eq!(picker_ink(t, false, false), (t.text, t.text));
         assert_eq!(picker_ink(t, true, false), (t.fg, t.fg));
-        assert_eq!(picker_ink(t, false, true), (t.text, t.fg));
+        assert_eq!(picker_ink(t, false, true), (t.fg, t.fg));
     }
 
     #[test]
@@ -1826,9 +1835,10 @@ mod tests {
         let name = state.game_name(state.selected_index().unwrap()).to_owned();
         let mut harness = test_support::harness_for(state, egui::vec2(400.0, 640.0));
         harness.run_steps(3);
-        harness.get_by_label("Play").focus();
+        harness.get(test_support::player_button("Play")).focus();
         harness.run_steps(2);
-        harness.get_by_label(&format!("Play {name}"));
+        // The caption, beside the button that carries the same name.
+        harness.get_by_role_and_label(egui::accesskit::Role::Label, &format!("Play {name}"));
     }
 
     #[test]
@@ -1896,7 +1906,7 @@ mod tests {
         harness.run_steps(3);
         let search = harness.get_by_label("Search games").rect();
         let island = harness.get_by_label("Player").rect();
-        let play = harness.get_by_label("Play").rect();
+        let play = harness.get(test_support::player_button("Play")).rect();
         assert!((island.left() - search.left()).abs() < 0.5);
         assert!((island.right() - search.right()).abs() < 0.5);
         assert!(
@@ -1915,7 +1925,7 @@ mod tests {
         harness.run_steps(3);
         let search = harness.get_by_label("Search games").rect();
         let island = harness.get_by_label("Player").rect();
-        let stop = harness.get_by_label("Stop").rect();
+        let stop = harness.get(test_support::player_button("Stop")).rect();
         assert!((island.left() - search.left()).abs() < 0.5);
         assert!((island.right() - search.right()).abs() < 0.5);
         assert!(
@@ -2094,7 +2104,7 @@ mod tests {
         }
         let mut harness = app_harness(selected_state());
         harness.run_steps(4);
-        let play = harness.get_by_label("Play").rect();
+        let play = harness.get(test_support::player_button("Play")).rect();
         let mut shapes = Vec::new();
         for clipped in &harness.output().shapes {
             flatten(&clipped.shape, &mut shapes);
@@ -2323,6 +2333,49 @@ mod tests {
     fn recorded_menu(ctx: &egui::Context) -> MenuMemory {
         ctx.data(|data| data.get_temp::<MenuMemory>(MenuMemory::key()))
             .expect("the goal menu records its last frame")
+    }
+
+    #[test]
+    fn picker_label_darkens_while_open() {
+        // `.goal-picker[aria-expanded="true"] { color: var(--fg) }`.
+        let t = Tokens::new(true);
+        assert_eq!(picker_ink(t, false, true), (t.fg, t.fg));
+        assert_eq!(picker_ink(t, false, false), (t.text, t.text));
+    }
+
+    #[test]
+    fn play_is_named_for_its_game() {
+        // `b.setAttribute('aria-label', on ? `Stop ${g.name}` : `Play ${g.name}`)`.
+        let state = selected_state();
+        let name = state.game_name(state.selected_index().unwrap()).to_owned();
+        let mut harness = app_harness(state);
+        harness.run_steps(3);
+        harness.get_by_role_and_label(Role::Button, &format!("Play {name}"));
+        let id = harness.state().state.selected_game.clone().unwrap();
+        harness.state_mut().state.rows.push(Row {
+            game_id: id,
+            name: name.clone(),
+            pid: 0,
+            elapsed: Duration::from_secs(5),
+        });
+        harness.run_steps(3);
+        harness.get_by_role_and_label(Role::Button, &format!("Stop {name}"));
+    }
+
+    #[test]
+    fn goal_menu_is_a_named_listbox() {
+        // `<ul id="goalMenu" role="listbox" aria-label="Session goal">`.
+        let mut harness = app_harness(selected_state());
+        harness.run_steps(3);
+        harness.get_by_label("Set session goal").focus();
+        harness.run_steps(2);
+        harness.key_press(Key::ArrowDown);
+        harness.run_steps(2);
+        let menu = harness.get_by_role_and_label(Role::ListBox, "Session goal");
+        assert!(
+            menu.query_by_label("No goal").is_some(),
+            "the options sit inside it"
+        );
     }
 
     #[test]

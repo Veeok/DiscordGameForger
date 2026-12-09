@@ -192,11 +192,12 @@ pub(super) fn theme(ctx: &egui::Context, dark_wanted: bool) -> bool {
     match state.phase.clone() {
         Phase::Waiting { at, want, origin } => {
             if want != dark_wanted {
-                // A second flip overtook the first: start over, still on the old theme.
+                // A second flip overtook the first: start over, still on the old theme,
+                // from the control that asked for this one (or the window centre).
                 state.phase = Phase::Waiting {
                     at: now,
                     want: dark_wanted,
-                    origin,
+                    origin: flip_origin(ctx, now),
                 };
                 ctx.send_viewport_cmd(ViewportCommand::Screenshot(Default::default()));
                 ctx.request_repaint();
@@ -685,6 +686,25 @@ mod tests {
             panic!("the second reveal did not start");
         };
         assert_eq!(origin, harness.ctx.viewport_rect().center());
+    }
+
+    #[test]
+    fn a_second_flip_uses_the_new_origin() {
+        // Each `applyTheme` grows its circle from the control that asked for it, so
+        // a flip that overtakes a pending one starts where the second click was.
+        let mut harness = probe(false, true);
+        set_theme_origin(&harness.ctx, Pos2::new(120.0, 300.0));
+        harness.state_mut().wanted = true;
+        harness.step();
+        let second = Pos2::new(300.0, 80.0);
+        set_theme_origin(&harness.ctx, second);
+        harness.state_mut().wanted = false;
+        harness.step();
+        deliver_screenshot(&mut harness);
+        let Phase::Hole { origin, .. } = phase(&harness.ctx).expect("a reveal is running") else {
+            panic!("the reveal did not start");
+        };
+        assert_eq!(origin, second);
     }
 
     #[test]

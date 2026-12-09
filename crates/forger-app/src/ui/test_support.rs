@@ -63,6 +63,17 @@ pub(crate) fn harness_for(state: AppState, size: egui::Vec2) -> Harness<'static,
     harness
 }
 
+/// The island's Play/Stop button: `aria-label` is `Play {game}` or `Stop {game}`.
+pub(crate) fn player_button(verb: &str) -> egui_kittest::kittest::By<'_> {
+    egui_kittest::kittest::by()
+        .role(egui::accesskit::Role::Button)
+        .predicate(move |node| {
+            node.label()
+                .and_then(|label| label.strip_prefix(verb).map(|rest| rest.starts_with(' ')))
+                .unwrap_or(false)
+        })
+}
+
 /// A harness running a bare closure, for a test of one widget in isolation.
 pub(crate) fn harness_ui(
     size: egui::Vec2,

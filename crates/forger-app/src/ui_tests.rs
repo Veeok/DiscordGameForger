@@ -19,10 +19,10 @@ use crate::ui::test_support::{self, App as Ui};
 fn portrait_island_only_exists_after_selection() {
     let mut h = harness_sized(loaded_state(), egui::vec2(400.0, 640.0));
     h.run_steps(3);
-    assert!(h.query_by_label("Play").is_none());
+    assert!(h.query(test_support::player_button("Play")).is_none());
     h.state_mut().state.select_game(0);
     h.run_steps(3);
-    h.get_by_label("Play");
+    h.get(test_support::player_button("Play"));
     h.get_by_label("Ready to play");
 }
 
@@ -34,11 +34,11 @@ fn portrait_play_stop_controls_real_process_and_rail_visibility() {
     let mut h = harness_sized(state, egui::vec2(400.0, 640.0));
     h.run_steps(3);
     assert!(h.query_by_label("Expand running games").is_none());
-    h.get_by_label("Play").click();
+    h.get(test_support::player_button("Play")).click();
     h.run_steps(3);
     assert_eq!(h.state().state.rows.len(), 1);
     h.get_by_label("Expand running games, 1 running");
-    h.get_by_label("Stop").click();
+    h.get(test_support::player_button("Stop")).click();
     // The icon waits out the row's 180 ms leave, then the strip leaves over 200 ms.
     h.run_steps(6);
     assert!(h.state().state.rows.is_empty());
@@ -111,7 +111,12 @@ fn portrait_island_count_opens_running_without_changing_selection() {
     assert!(h.state().state.running_open);
     assert_eq!(h.state().state.selected_game, selection);
     let name = h.state().state.rows[0].name.clone();
-    h.get_by_role_and_label(Role::Button, &format!("Stop {name}"));
+    // The drawer row's Stop and the island's, both named for the game.
+    assert_eq!(
+        h.query_all_by_role_and_label(Role::Button, &format!("Stop {name}"))
+            .count(),
+        2
+    );
     let row = h
         .query_all_by_role_and_label(Role::Button, &name)
         .find(|node| node.rect().height() == 64.0)
@@ -254,18 +259,23 @@ fn the_loading_state_shows_a_spinner_and_disables_start() {
     let mut harness = harness(state);
     harness.run_steps(3);
     assert!(
-        harness.query_by_label("Play").is_none(),
+        harness.query(test_support::player_button("Play")).is_none(),
         "the prototype hides the player until a game is selected"
     );
     assert!(harness.state().state.loading);
 
     harness.state_mut().state.set_catalog(catalog());
     harness.run_steps(2);
-    assert!(harness.query_by_label("Play").is_none());
+    assert!(harness.query(test_support::player_button("Play")).is_none());
     let index = index_of(&harness.state().state, "Team Fortress 2");
     harness.state_mut().state.select_game(index);
     harness.run_steps(2);
-    assert!(!harness.get_by_label("Play").accesskit_node().is_disabled());
+    assert!(
+        !harness
+            .get(test_support::player_button("Play"))
+            .accesskit_node()
+            .is_disabled()
+    );
     assert!(!harness.state().state.loading);
 }
 
@@ -369,11 +379,16 @@ fn typing_then_enter_starts_the_first_match() {
 fn start_is_disabled_without_a_selection() {
     let mut harness = harness(loaded_state());
     harness.run_steps(2);
-    assert!(harness.query_by_label("Play").is_none());
+    assert!(harness.query(test_support::player_button("Play")).is_none());
 
     harness.state_mut().state.select_game(0);
     harness.run_steps(2);
-    assert!(!harness.get_by_label("Play").accesskit_node().is_disabled());
+    assert!(
+        !harness
+            .get(test_support::player_button("Play"))
+            .accesskit_node()
+            .is_disabled()
+    );
 }
 
 #[test]
@@ -558,7 +573,7 @@ fn a_start_without_a_stub_reports_a_notice_instead_of_a_dialog() {
 
     let mut harness = harness(state);
     harness.run_steps(2);
-    harness.get_by_label("Play").click();
+    harness.get(test_support::player_button("Play")).click();
     harness.run_steps(2);
 
     let state = &harness.state().state;
@@ -583,7 +598,7 @@ fn start_and_stop_a_real_spoof() {
 
     let mut harness = harness(state);
     harness.run_steps(2);
-    harness.get_by_label("Play").click();
+    harness.get(test_support::player_button("Play")).click();
     harness.run_steps(2);
     assert_eq!(
         harness.state().state.rows.len(),
@@ -594,7 +609,11 @@ fn start_and_stop_a_real_spoof() {
     assert!(harness.query_all_by_label("00:00:00").count() >= 2);
 
     {
-        let row_stop = harness.get_by_label("Stop Team Fortress 2");
+        // The Running pane's row, right of the island's Stop of the same name.
+        let row_stop = harness
+            .query_all_by_role_and_label(Role::Button, "Stop Team Fortress 2")
+            .max_by(|a, b| a.rect().left().total_cmp(&b.rect().left()))
+            .expect("the running row's Stop");
         row_stop.click();
     }
     harness.run_steps(2);
@@ -776,8 +795,13 @@ fn a_running_row_is_one_highlight_with_a_time_label() {
             .all(|node| node.accesskit_node().role() == Role::Label),
         "elapsed times are text, not buttons"
     );
-    harness.get_by_label("Stop");
-    harness.get_by_label("Stop Team Fortress 2");
+    // The Running pane's row and the island both name the game they stop.
+    assert_eq!(
+        harness
+            .query_all_by_role_and_label(Role::Button, "Stop Team Fortress 2")
+            .count(),
+        2
+    );
     harness.state_mut().state.shutdown();
     remove_dir(&dir);
 }
