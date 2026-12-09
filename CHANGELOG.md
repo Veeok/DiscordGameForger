@@ -90,6 +90,40 @@ Every update gets a version, chosen by how much it changes:
   empty paths: Start stays disabled and the reason is shown in the status bar.
 - The search box is named "Search games" for screen readers.
 
+## [0.1.0.2] - 2026-12-09 (snapshot)
+
+### Added
+
+- Settings: "Confirm before closing" (on by default) asks "Stop running games?"
+  before the window closes while games are showing on Discord.
+- Settings: a "Data folder" row shows where settings, logs and the cache live.
+
+### Changed
+
+- Smaller and lighter: egui's bundled fonts are gone (exe 9.97 MB to 8.57 MB) and
+  Windows fonts are loaded once instead of copied; emoji and symbols load from
+  Segoe UI Symbol when a name needs them.
+- Typing in the search selects the first match and starts the list at the top,
+  as in the prototype; typing narrows the previous results (about 3x faster on
+  25,000 games). The search box is disabled while the list loads.
+- Escape clears the search only while typing in it.
+- Settings dialog: the prototype's close X, a 200 ms fade out, an inert backdrop,
+  eased switch tracks, pointer cursors, and one step per arrow key.
+- List: the hint, wide-window end padding, scrollbar fade timing and the muted
+  square behind icons match the prototype.
+
+### Fixed
+
+- The update check and the GitHub links point at this repository, and snapshot
+  versions (`v0.1.0.2`) compare correctly.
+- A proxy or captive-portal page instead of the game list no longer replaces a
+  working saved list; an empty saved list is downloaded again.
+- The offline warning clears after the next successful check.
+- Unreadable `preferences.json` is kept as `preferences.json.bak` instead of
+  losing per-game goals.
+- Scrolling the activity log no longer stalls icon loading.
+- Leftover temporary stub copies are cleaned up.
+
 ## [0.1.0.1] - 2026-12-07 (snapshot)
 
 ### Changed
