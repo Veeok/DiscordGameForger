@@ -890,14 +890,13 @@ pub(super) fn reset_button(ui: &mut egui::Ui, state: &mut AppState, rect: Rect, 
     if response.has_focus() && widgets::focus_visible(ui.ctx()) {
         focus_ring(ui, rect, t);
     }
-    let icon = rect.shrink2(egui::vec2(6.0, 5.0));
-    ui.painter()
-        .rect_stroke(icon, 2, Stroke::new(1.4, t.text), StrokeKind::Inside);
-    for ratio in [1.0 / 3.0, 2.0 / 3.0] {
-        let x = egui::lerp(icon.left()..=icon.right(), ratio);
-        ui.painter()
-            .vline(x, icon.y_range(), Stroke::new(1.4, t.text));
-    }
+    // `.icon-btn svg { width: 16px; height: 16px }`.
+    widgets::icon(
+        ui,
+        Rect::from_center_size(rect.center(), Vec2::splat(16.0)),
+        widgets::Icon::Columns,
+        t.text,
+    );
     caption::attach(&response, "Reset panel widths");
     if response.clicked() {
         reset_widths(state);

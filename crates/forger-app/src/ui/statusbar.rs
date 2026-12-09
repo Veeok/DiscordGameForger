@@ -247,7 +247,8 @@ fn status(ui: &mut egui::Ui, state: &mut AppState, rect: Rect, centre: f32, t: T
         );
     }
 
-    if let Some(caption) = status_caption(state, list, now) {
+    // A disabled `<button>` takes no hover or focus, so it never shows its caption.
+    if enabled && let Some(caption) = status_caption(state, list, now) {
         caption::attach(&response, &caption);
     }
     if list == ListState::Ok && wide {
@@ -340,7 +341,9 @@ fn update_card(ui: &mut egui::Ui, state: &mut AppState, trigger: Rect, t: Tokens
         close_card(&ctx);
         return;
     }
-    // Light dismiss: a click anywhere outside the card and its trigger closes it.
+    // Light dismiss: a click anywhere outside the card closes it. The backdrop
+    // covers the trigger too, so a click on it lands here and toggles the card
+    // closed (`open ? hidePopover() : showPopover()`).
     let backdrop = egui::Area::new(Id::new("native-update-backdrop"))
         .order(egui::Order::Foreground)
         .fixed_pos(screen.min)
@@ -349,11 +352,8 @@ fn update_card(ui: &mut egui::Ui, state: &mut AppState, trigger: Rect, t: Tokens
             ui.allocate_exact_size(screen.size(), Sense::click()).1
         });
     if backdrop.inner.clicked() {
-        let pointer = ctx.input(|i| i.pointer.interact_pos());
-        if pointer.is_none_or(|p| !trigger.contains(p)) {
-            close_card(&ctx);
-            return;
-        }
+        close_card(&ctx);
+        return;
     }
 
     // `.update-menu`: 296 wide, 8 px above the trigger, pushed inside the window.
@@ -507,7 +507,8 @@ fn card_text(
     color: Color32,
     line_height: f32,
 ) -> LayoutJob {
-    let mut job = tokens::text(ctx, text, size, weight, color, 0.0);
+    // `.statusbar { letter-spacing: 0.01em }` is inherited by the card.
+    let mut job = tokens::text(ctx, text, size, weight, color, 0.01);
     for section in &mut job.sections {
         section.format.line_height = Some(line_height);
     }
@@ -520,19 +521,35 @@ fn card_button(ui: &mut egui::Ui, label: &str, primary: bool, t: Tokens) -> Resp
     let response = ui.interact(rect, card_button_id(label), Sense::click());
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, label));
     let hovered = response.hovered();
-    let (fill, ink, stroke) = if primary {
-        (
-            if hovered {
-                tokens::PRIMARY_HOVER
-            } else {
-                tokens::PRIMARY
-            },
-            tokens::ON_PRIMARY,
-            Stroke::NONE,
-        )
+    // `.btn { transition: background .12s, transform .08s }` and
+    // `:active { transform: translateY(1px) }`; the border colour snaps.
+    let animate = ui.style().animation_time > 0.0;
+    let id = card_button_id(label);
+    let lit =
+        ui.ctx()
+            .animate_bool_with_time(id.with("fill"), hovered, if animate { 0.12 } else { 0.0 });
+    let down = ui.ctx().animate_bool_with_time(
+        id.with("press"),
+        response.is_pointer_button_down_on(),
+        if animate { 0.08 } else { 0.0 },
+    );
+    let rect = rect.translate(egui::vec2(0.0, down));
+    let (rest, hover) = if primary {
+        (tokens::PRIMARY, tokens::PRIMARY_HOVER)
+    } else {
+        (t.surface, t.muted)
+    };
+    let fill = if lit <= 0.0 {
+        rest
+    } else if lit >= 1.0 {
+        hover
+    } else {
+        rest.lerp_to_gamma(hover, lit)
+    };
+    let (ink, stroke) = if primary {
+        (tokens::ON_PRIMARY, Stroke::NONE)
     } else {
         (
-            if hovered { t.muted } else { t.surface },
             t.fg,
             Stroke::new(1.0, if hovered { t.text } else { t.border }),
         )
@@ -1484,6 +1501,126 @@ mod tests {
         let mut h = harness(failed, true);
         h.run_steps(2);
         h.get_by_role_and_label(Role::Button, "Couldn’t reach Discord · Try again");
+    }
+
+    /// A real pointer press and release: the card's backdrop only sees those.
+    fn mouse_click(h: &mut Harness<'static, Screen>, pos: egui::Pos2) {
+        h.event(egui::Event::PointerMoved(pos));
+        for pressed in [true, false] {
+            h.event(egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            });
+        }
+        h.run_steps(3);
+    }
+
+    #[test]
+    fn clicking_the_update_trigger_again_closes_the_card() {
+        // `updTrigger.onclick = () => open ? hidePopover() : showPopover()`.
+        let mut state = test_support::catalog_state();
+        state.update_available = Some("0.2.0".into());
+        let mut h = harness(state, true);
+        h.run_steps(2);
+        let trigger = h
+            .get_by_role_and_label(Role::Button, "Update available")
+            .rect();
+        mouse_click(&mut h, trigger.center());
+        assert!(card_open(&h.ctx), "the first click opens the card");
+        mouse_click(&mut h, trigger.center());
+        assert!(!card_open(&h.ctx), "the second click closes it");
+    }
+
+    #[test]
+    fn checking_shows_no_caption_while_disabled() {
+        // `#conn` is `disabled` while a check runs: no hover, so no caption.
+        let mut state = checked(0);
+        state.loading = true;
+        state.manual_check = true;
+        assert_eq!(state.list_state(), ListState::Checking);
+        let mut h = harness(state, true);
+        h.run_steps(2);
+        let conn = h
+            .get_by_role_and_label(Role::Button, status_label(ListState::Checking))
+            .rect();
+        h.hover_at(conn.center());
+        h.run_steps(4);
+        assert!(
+            h.query_by_label("Checking for new games").is_none(),
+            "a disabled control shows no caption"
+        );
+    }
+
+    #[test]
+    fn card_text_has_statusbar_letter_spacing() {
+        // `.statusbar { letter-spacing: 0.01em }` reaches the card inside it.
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        let _ = ctx.run_ui(egui::RawInput::default(), |_| {});
+        let job = card_text(&ctx, "x", 13.0, Weight::Regular, Color32::WHITE, 19.5);
+        assert!((job.sections[0].format.extra_letter_spacing - 0.13).abs() < 1e-4);
+    }
+
+    #[test]
+    fn card_buttons_press_1px_and_fade_120ms() {
+        // `.btn { transition: background .12s, transform .08s }`,
+        // `:active { transform: translateY(1px) }`.
+        let t = Tokens::new(false);
+        let mut state = test_support::catalog_state();
+        state.update_available = Some("0.2.0".into());
+        let mut h = harness_at(state, false, Some(1.0 / 60.0));
+        h.ctx.all_styles_mut(|style| style.animation_time = 0.2);
+        h.run_steps(2);
+        h.get_by_role_and_label(Role::Button, "Update available")
+            .click();
+        h.run_steps(20);
+        let later = h.get_by_role_and_label(Role::Button, "Later").rect();
+        let fill_at = |h: &Harness<'static, Screen>, rect: egui::Rect| {
+            painted_rects(h)
+                .into_iter()
+                .find(|shape| {
+                    (shape.rect.min - rect.min).length() < 0.05 && shape.rect.size() == rect.size()
+                })
+                .map(|shape| shape.fill)
+        };
+        assert_eq!(fill_at(&h, later), Some(t.surface));
+
+        h.hover_at(later.center());
+        h.run_steps(2);
+        let mid = fill_at(&h, later).expect("the button is painted");
+        assert!(mid != t.surface && mid != t.muted, "fading: {mid:?}");
+        h.run_steps(10);
+        assert_eq!(fill_at(&h, later), Some(t.muted));
+
+        h.event(egui::Event::PointerButton {
+            pos: later.center(),
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.run_steps(10);
+        assert_eq!(
+            fill_at(&h, later.translate(vec2(0.0, 1.0))),
+            Some(t.muted),
+            "pressed 1 px down"
+        );
+    }
+
+    fn painted_rects(h: &Harness<'static, Screen>) -> Vec<egui::epaint::RectShape> {
+        fn walk(shape: &egui::Shape, out: &mut Vec<egui::epaint::RectShape>) {
+            match shape {
+                egui::Shape::Vec(list) => list.iter().for_each(|shape| walk(shape, out)),
+                egui::Shape::Rect(rect) => out.push(rect.clone()),
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        for clipped in &h.output().shapes {
+            walk(&clipped.shape, &mut out);
+        }
+        out
     }
 
     #[test]

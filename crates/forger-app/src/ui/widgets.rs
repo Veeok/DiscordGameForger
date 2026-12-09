@@ -12,6 +12,8 @@ pub enum Icon {
     CloseDialog,
     Running,
     Activity,
+    /// `#resetWidths`: a frame split into three columns.
+    Columns,
     Goal,
 }
 
@@ -81,6 +83,20 @@ pub fn icon_shapes(rect: egui::Rect, icon: Icon, color: Color32) -> Vec<Shape> {
             caps(
                 &mut out,
                 &[((6.0, 6.0), (18.0, 18.0)), ((18.0, 6.0), (6.0, 18.0))],
+                1.7,
+            );
+        }
+        Icon::Columns => {
+            // `<rect x="3" y="5" width="18" height="14" rx="2"/>`, stroked on its path.
+            out.push(Shape::rect_stroke(
+                egui::Rect::from_min_max(at((3.0, 5.0)), at((21.0, 19.0))),
+                2.0 * unit,
+                Stroke::new(1.7 * unit, color),
+                egui::StrokeKind::Middle,
+            ));
+            caps(
+                &mut out,
+                &[((9.0, 5.0), (9.0, 19.0)), ((15.0, 5.0), (15.0, 19.0))],
                 1.7,
             );
         }
@@ -280,6 +296,30 @@ mod tests {
         ));
         for end in [at(6.0, 6.0), at(18.0, 18.0), at(18.0, 6.0), at(6.0, 18.0)] {
             assert!(has_round_cap(&close, end, 1.7 * unit), "{end:?}");
+        }
+    }
+
+    #[test]
+    fn reset_glyph_uses_the_24_grid() {
+        // `<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 5v14M15 5v14"/>`,
+        // stroke 1.7 with round caps, in the 16 px `.icon-btn svg`.
+        let unit = 16.0 / 24.0;
+        let at = |x: f32, y: f32| pos2(x * unit, y * unit);
+        let glyph = icon_shapes(square(16.0), Icon::Columns, INK);
+        assert!(
+            glyph.iter().any(|shape| matches!(shape, Shape::Rect(rect)
+                if (rect.rect.min - at(3.0, 5.0)).length() < 0.01
+                    && (rect.rect.max - at(21.0, 19.0)).length() < 0.01
+                    && (rect.stroke.width - 1.7 * unit).abs() < 0.01
+                    && rect.stroke_kind == egui::StrokeKind::Middle)),
+            "{glyph:?}"
+        );
+        for x in [9.0, 15.0] {
+            assert!(
+                has_segment(&glyph, at(x, 5.0), at(x, 19.0), 1.7 * unit),
+                "{glyph:?}"
+            );
+            assert!(has_round_cap(&glyph, at(x, 19.0), 1.7 * unit));
         }
     }
 
