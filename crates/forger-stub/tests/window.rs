@@ -10,8 +10,8 @@ use std::time::{Duration, Instant};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, RECT};
 use windows_sys::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONULL, MonitorFromRect};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GWL_EXSTYLE, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId,
-    IsWindowVisible, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_TOOLWINDOW,
+    EnumWindows, GWL_EXSTYLE, GetClassNameW, GetWindowLongW, GetWindowRect,
+    GetWindowThreadProcessId, IsWindowVisible, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_TOOLWINDOW,
 };
 
 const STUB: &str = env!("CARGO_BIN_EXE_forger-stub");
@@ -37,7 +37,13 @@ unsafe extern "system" fn visit(hwnd: HWND, lparam: LPARAM) -> windows_sys::core
     let mut pid = 0;
     // SAFETY: hwnd comes from EnumWindows and `pid` is a valid out pointer.
     unsafe { GetWindowThreadProcessId(hwnd, &mut pid) };
-    if pid == search.pid {
+    // The stub's GUI thread also owns an IME window, which a loaded machine can
+    // enumerate first: only the stub's own class counts.
+    let mut class = [0u16; 64];
+    // SAFETY: hwnd comes from EnumWindows and `class` holds 64 UTF-16 units.
+    let len = unsafe { GetClassNameW(hwnd, class.as_mut_ptr(), class.len() as i32) };
+    let class = String::from_utf16_lossy(&class[..len.max(0) as usize]);
+    if pid == search.pid && class == "dgf_stub_window" {
         search.found = hwnd;
         return 0;
     }
