@@ -807,6 +807,37 @@ fn a_running_row_is_one_highlight_with_a_time_label() {
 }
 
 #[test]
+fn startup_without_a_stub_still_starts_games() {
+    // The stub installs on a background thread; its message hands over the path,
+    // and a Start before it arrives installs the stub itself.
+    let dir = temp_dir("stub-late");
+    let bin = dir.join("bin");
+    let mut state = AppState::new(
+        AppDirs::new(dir.join("games"), bin.clone(), dir.join("cache")),
+        None,
+        Some(Supervisor::new().unwrap()),
+    );
+    state.set_catalog(catalog());
+    let stub = forger_core::stub::ensure_stub(&bin, app::STUB_BYTES).unwrap();
+    state.handle(StartupMsg::Stub(Ok(stub.clone())));
+    assert_eq!(state.stub_path(), Some(stub.as_path()));
+
+    let mut early = AppState::new(
+        AppDirs::new(dir.join("games"), bin.clone(), dir.join("cache")),
+        None,
+        Some(Supervisor::new().unwrap()),
+    );
+    early.set_catalog(catalog());
+    early.handle(StartupMsg::Stub(Err("disk full".to_owned())));
+    early.select_game(index_of(&early, "Eraser"));
+    early.start_selected(app::STUB_BYTES);
+    assert_eq!(early.rows.len(), 1, "notice: {:?}", early.notice);
+    early.shutdown();
+    state.shutdown();
+    remove_dir(&dir);
+}
+
+#[test]
 fn start_reinstalls_a_stub_that_disappeared() {
     let dir = temp_dir("stub-gone");
     let mut state = runnable_state(&dir);

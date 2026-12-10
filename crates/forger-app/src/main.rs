@@ -17,7 +17,6 @@ use forger_core::config::{self, PRODUCT_NAME};
 use forger_core::data_root::{self, Resolved};
 use forger_core::instance;
 use forger_core::logging::{self, LogHandle};
-use forger_core::stub;
 use forger_core::supervisor::Supervisor;
 use log::{error, info, warn};
 
@@ -117,19 +116,10 @@ fn setup(logs: &LogHandle) -> AppState {
         );
     }
 
-    let stub_path = match stub::ensure_stub(&dirs.bin, app::STUB_BYTES) {
-        Ok(path) => Some(path),
-        Err(e) => {
-            error!(
-                "Failed to install the spoof stub in {}: {e}",
-                dirs.bin.display()
-            );
-            None
-        }
-    };
+    // The stub installs on a background thread once the window exists.
     AppState::new(
         AppDirs::new(dirs.games, dirs.bin, cache_dir),
-        stub_path,
+        None,
         supervisor(),
     )
 }

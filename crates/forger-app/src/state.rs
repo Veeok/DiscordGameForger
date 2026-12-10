@@ -78,6 +78,8 @@ pub struct Notice {
 pub enum StartupMsg {
     Version(Result<UpdateStatus, String>),
     Catalog(Result<LoadedCatalog, String>),
+    /// The spoof stub, installed off the startup path.
+    Stub(Result<PathBuf, String>),
 }
 
 pub struct AppState {
@@ -198,6 +200,18 @@ impl AppState {
         &self.dirs.cache
     }
 
+    /// Where the spoof stub is installed, once it is.
+    #[cfg(test)]
+    pub fn stub_path(&self) -> Option<&Path> {
+        self.stub_path.as_deref()
+    }
+
+    /// The folder to install the stub into, when it is not installed yet and
+    /// games can be started at all.
+    pub fn stub_to_install(&self) -> Option<PathBuf> {
+        (self.stub_path.is_none() && self.start_blocked.is_none()).then(|| self.dirs.bin.clone())
+    }
+
     /// The folder that holds the settings, logs, cache and game copies.
     pub fn data_root(&self) -> &Path {
         self.dirs.cache.parent().unwrap_or(&self.dirs.cache)
@@ -215,6 +229,9 @@ impl AppState {
                 self.update_available = Some(latest);
             }
             StartupMsg::Version(Err(e)) => warn!("Failed to check version: {e}"),
+            StartupMsg::Stub(Ok(path)) => self.stub_path = Some(path),
+            // Start installs it again and reports a failure where it matters.
+            StartupMsg::Stub(Err(e)) => error!("Failed to install the spoof stub: {e}"),
             StartupMsg::Catalog(Ok(loaded)) => {
                 let source = loaded.source.clone();
                 let age = loaded.cache_age;

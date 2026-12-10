@@ -154,10 +154,30 @@ pub struct ForgerApp {
     prefs_changed_at: Option<Instant>,
 }
 
+/// Installs the spoof stub (a 200 KB compare, sometimes a write and a virus scan)
+/// on its own thread, so it never delays the first frame. Start installs it
+/// itself if it is pressed first.
+fn spawn_stub_install(bin: std::path::PathBuf, tx: Sender<StartupMsg>) {
+    let thread_tx = tx.clone();
+    let spawned = std::thread::Builder::new()
+        .name("stub-install".into())
+        .spawn(move || {
+            let result = forger_core::stub::ensure_stub(&bin, STUB_BYTES)
+                .map_err(|e| format!("{}: {e}", bin.display()));
+            let _ = thread_tx.send(StartupMsg::Stub(result));
+        });
+    if let Err(e) = spawned {
+        let _ = tx.send(StartupMsg::Stub(Err(spawn_failure("stub install", &e))));
+    }
+}
+
 impl ForgerApp {
     pub fn new(ctx: &egui::Context, state: AppState, logs: LogHandle) -> Self {
         crate::ui::thumbnails::install(ctx, state.cache_dir().join("icons"));
         let (tx, rx) = mpsc::channel();
+        if let Some(bin) = state.stub_to_install() {
+            spawn_stub_install(bin, tx.clone());
+        }
         if state.prefs.auto_update_check {
             spawn_version_check(ctx.clone(), tx.clone());
         }
