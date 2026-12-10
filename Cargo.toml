@@ -41,12 +41,15 @@ all = { level = "warn", priority = -1 }
 
 [profile.release]
 opt-level = "s"
-lto = "thin"
+# Fat LTO: 8,608,256 -> 8,218,624 B, first paint 335 -> 310 ms (tools/measure.ps1, median of 3).
+lto = "fat"
 codegen-units = 1
 strip = true
 
 # Built by crates/forger-app/build.rs for the embedded spoof stub.
 [profile.stub]
 inherits = "release"
+# Thin for the stub: ESET removed the fat-LTO stub as soon as it was linked.
+lto = "thin"
 opt-level = "z"
 panic = "abort"
