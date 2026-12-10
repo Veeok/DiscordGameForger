@@ -90,6 +90,38 @@ Every update gets a version, chosen by how much it changes:
   empty paths: Start stays disabled and the reason is shown in the status bar.
 - The search box is named "Search games" for screen readers.
 
+## [0.2.0] - 2026-12-11
+
+The flash-sweep release: smaller, faster and closer to the prototype. It includes
+everything in 0.1.0.2 below.
+
+### Changed
+
+- Smaller: the app is linked with fat LTO (8.61 MB to 8.22 MB; 9.97 MB before
+  0.1.0.2). The embedded stub keeps thin LTO, which antivirus heuristics accept.
+- Faster start: the spoof stub is installed on a background thread instead of
+  before the window opens.
+- Status bar: clicking "Update available" again closes the update card; the
+  list status shows no caption while a check runs; the card's buttons fade and
+  press like the prototype's, and the reset-widths icon matches it.
+- Wide window: the empty detail pane is centred in its content area, the search
+  row lines up with the collapse button, the resize line fades in and out (at
+  once with reduced motion), arrow keys stop at the same width as dragging, and
+  collapsing or expanding a pane moves focus to its rail or toggle.
+- Running drawer and rail: a stopped game's icon stays for its row's 180 ms
+  leave and the last one flies back to the rail; the count no longer pops when
+  the drawer reopens; the list ends clear of the player; row borders and Stop
+  ease on hover; rows scrolled out of view do no timer work; the controls show
+  the pointer.
+- Player: Play and Stop are named for their game for screen readers, the goal
+  menu is a listbox named "Session goal", and the goal picker darkens while its
+  menu is open. A second theme change reveals from the control that made it.
+
+### Security
+
+- serde_json 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650, RUSTSEC-2026-0659):
+  the game list is parsed from the network.
+
 ## [0.1.0.2] - 2026-12-09 (snapshot)
 
 ### Added

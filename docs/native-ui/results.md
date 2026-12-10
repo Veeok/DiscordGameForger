@@ -24,6 +24,25 @@ Branch `feature/native-ui`. The audit aligns the portrait and wide egui surfaces
 | Idle CPU | 0.00 ms/s | 0.00 ms/s | 0.00 ms/s | 0.00 ms/s |
 | Threads | 17 | 17 | 17 | 17 |
 
+## Flash sweep: after
+
+The same command on the release build of 0.2.0 (fat LTO for the app, thin for the stub), warm data folder, no game started.
+
+| Metric | Before (0.1.0.1) | After (0.2.0) | Change |
+|---|---|---|---|
+| exe size | 9,973,248 B | 8,218,624 B | -1,754,624 B (-17.6 %) |
+| First paint | 309 ms | 300 ms | -9 ms |
+| Game list loaded | 431 ms | 362 ms | -69 ms |
+| Idle private memory | 104.1 MB | 94.2 MB | -9.9 MB |
+| Idle CPU | 0.00 ms/s | 0.00 ms/s | none |
+| Threads | 17 | 17 | none |
+
+Runs (after): first paint 483 / 300 / 287 ms, list 750 / 362 / 350 ms, idle 94.6 / 92.9 / 94.2 MB.
+
+Search on 25,000 games (`cargo test --release -p forger-app filter_25k_keystrokes -- --ignored --nocapture`): typing narrows the previous results in 0.12 ms per keystroke against 0.37 ms for a full catalog scan.
+
+Where the bytes went: egui's bundled fonts (-1,403,904 B), fat LTO (-389,632 B); the rest of the difference is new code.
+
 The remaining sections describe the pre-audit port and its historical measurements.
 
 ## Visual evidence
