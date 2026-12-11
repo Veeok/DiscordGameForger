@@ -130,8 +130,6 @@ pub fn show(
             // `.search { padding: … var(--s1) }`
             ui.add_space(8.0);
             list_meta(ui, state, t, false);
-            // `.list-meta { padding: 0 12px var(--s1) 16px }`
-            ui.add_space(8.0);
             games_list(ui, state, t, scroll_to, false);
             field
         })
@@ -313,8 +311,14 @@ fn mono_text(text: &str, size: f32, color: Color32, letter_spacing_em: f32) -> L
 
 // ---------- List header ----------
 
+/// `.list-meta { min-height: 24px; padding: 0 12px var(--s1) 16px }` with
+/// `box-sizing: border-box`: the 12 px / 1.5 line (18 px) and the 8 px bottom
+/// padding make a 26 px box, and the text centres on its line, not the box.
 fn list_meta(ui: &mut Ui, state: &AppState, t: Tokens, wide: bool) {
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 24.0), Sense::hover());
+    const LINE: f32 = 18.0;
+    let (box_rect, _) =
+        ui.allocate_exact_size(Vec2::new(ui.available_width(), LINE + 8.0), Sense::hover());
+    let rect = Rect::from_min_size(box_rect.min, Vec2::new(box_rect.width(), LINE));
     let ctx = ui.ctx().clone();
     let count = count_label(state);
     let job = tokens::text(&ctx, &count, 12.0, Weight::Regular, t.text, 0.02);
@@ -476,7 +480,13 @@ fn games_list(ui: &mut Ui, state: &mut AppState, t: Tokens, scroll_to: Option<us
     let shown_key = Id::new(SHOWN_KEY);
     let list_changed = ui.ctx().data(|d| d.get_temp::<Shown>(shown_key)) != Some(shown);
     ui.ctx().data_mut(|d| d.insert_temp(shown_key, shown));
-    let follow = scroll_to.or(if list_changed { selected_row } else { None });
+    // After a new term the list is at the top; only a kept selection that would
+    // show (under the island) is lifted, one further down stays below the fold.
+    let follow = scroll_to.or(if list_changed {
+        selected_row.filter(|&position| !new_term || (position as f32) * ROW_H < list.height())
+    } else {
+        None
+    });
     let visible_h = (list.height() - if island { ISLAND_CLEARANCE } else { 0.0 }).max(ROW_H);
     // A new term starts at the top; a selection the results keep is then still
     // brought into view (the island would otherwise cover it).
@@ -1096,8 +1106,6 @@ pub(crate) fn show_with_field_width(
     // `.search { padding: 16px 16px 8px }`
     ui.add_space(8.0);
     list_meta(ui, state, t, wide);
-    // `.list-meta { padding: 0 12px 8px 16px }`
-    ui.add_space(8.0);
     games_list(ui, state, t, scroll_to, wide);
 }
 
@@ -1579,6 +1587,46 @@ mod tests {
     }
 
     #[test]
+    fn list_meta_is_one_padded_line_box() {
+        // `.list-meta { min-height: 24px; padding-bottom: var(--s1) }` under
+        // `* { box-sizing: border-box }`: the 12 px / 1.5 line (18 px) plus the 8 px
+        // padding is 26 px, and the list starts right under it. The wide field sits
+        // 2 px down in its 44 px toggle row, so `.search`'s padding starts 2 px later.
+        for wide in [false, true] {
+            let row_gap = if wide { 2.0 } else { 0.0 };
+            let state = catalog_state();
+            let first = names(&state, 1).remove(0);
+            let mut harness = list_harness(state, wide, true);
+            harness.run_steps(2);
+            let field = harness
+                .query_all_by_role(egui::accesskit::Role::TextInput)
+                .next()
+                .expect("search box")
+                .rect();
+            let row = harness.get_by_label(&first).rect();
+            assert!(
+                (row.top() - (field.bottom() + row_gap + 8.0 + 26.0)).abs() < 0.5,
+                "wide {wide}: the list starts {} below the field",
+                row.top() - field.bottom()
+            );
+            let painted = painted_of(&harness);
+            let count = painted
+                .lines
+                .iter()
+                .find(|line| {
+                    line.text.ends_with(" games")
+                        && line.text.starts_with(|c: char| c.is_ascii_digit())
+                })
+                .expect("the count");
+            let centre = count.pos.y + count.size.y / 2.0;
+            assert!(
+                (centre - (field.bottom() + row_gap + 8.0 + 9.0)).abs() < 0.5,
+                "wide {wide}: the count is centred on its 18 px line, not the box: {centre}"
+            );
+        }
+    }
+
+    #[test]
     fn list_hint_is_portrait_only() {
         // `#listHint { display: none }`, `.portrait #listHint { display: inline }`.
         for (wide, shown) in [(false, true), (true, false)] {
@@ -1995,6 +2043,25 @@ mod tests {
             Some(second),
             "the visible selection is kept"
         );
+        assert!(list_offset(&harness) < 0.5, "{}", list_offset(&harness));
+    }
+
+    #[test]
+    fn a_new_term_leaves_a_far_selection_below_the_fold() {
+        // `renderList` only sets `scrollTop = 0` for a new term; a kept selection
+        // far down the list stays out of view, as in the prototype.
+        let mut state = catalog_state();
+        state.query = "team fortress".to_owned();
+        state.apply_query();
+        let index = state.filtered[0];
+        state.select_game(index);
+        let mut harness = list_harness(state, true, true);
+        harness.run_steps(4);
+        harness.state_mut().query.clear();
+        harness.state_mut().apply_query_from_input();
+        harness.run_steps(4);
+        let position = harness.state().selected_row().expect("still selected");
+        assert!(position > 50, "the test needs a far row: {position}");
         assert!(list_offset(&harness) < 0.5, "{}", list_offset(&harness));
     }
 
