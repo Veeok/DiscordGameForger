@@ -13,7 +13,7 @@ pub const GITHUB_ISSUES_URL: &str = "https://github.com/Veeok/DiscordGameForger/
 pub const RELEASES_URL: &str = "https://github.com/Veeok/DiscordGameForger/releases";
 
 /// The version as people read it. A snapshot build is stored as semver build
-/// metadata (`0.1.0+3`, which Cargo accepts and update checks ignore) and shown as
+/// metadata (`0.1.0+3`, which Cargo accepts and update checks read as the snapshot) and shown as
 /// a fourth version part (`0.1.0.3`); any other version is shown unchanged.
 pub fn display_version(raw: &str) -> String {
     match raw.split_once('+') {

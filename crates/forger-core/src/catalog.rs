@@ -28,9 +28,25 @@ pub struct Catalog {
 impl Catalog {
     /// Parses the `GET /applications/detectable` body.
     pub fn from_json(bytes: &[u8]) -> Result<Catalog, CatalogError> {
-        Ok(Self::from_games(serde_json::from_slice::<Vec<Game>>(
-            bytes,
-        )?))
+        match serde_json::from_slice::<Vec<Game>>(bytes) {
+            Ok(games) => Ok(Self::from_games(games)),
+            // One unreadable entry (a `null` name, a renamed field) must not lose
+            // the whole list: only then is it parsed again entry by entry.
+            Err(whole) => {
+                let entries: Vec<&serde_json::value::RawValue> =
+                    serde_json::from_slice(bytes).map_err(|_| whole)?;
+                let total = entries.len();
+                let games: Vec<Game> = entries
+                    .into_iter()
+                    .filter_map(|entry| serde_json::from_str(entry.get()).ok())
+                    .collect();
+                log::warn!(
+                    "Skipped {} of {total} unreadable entries in the game catalog.",
+                    total - games.len()
+                );
+                Ok(Self::from_games(games))
+            }
+        }
     }
 
     /// Normalizes and sorts applications that came from any source.
@@ -155,6 +171,21 @@ mod tests {
 
     fn names(catalog: &Catalog) -> Vec<&str> {
         catalog.games().iter().map(|g| g.name.as_str()).collect()
+    }
+
+    #[test]
+    fn one_malformed_entry_does_not_lose_the_list() {
+        // A `null` name in one of ~25,000 entries must not leave a fresh install
+        // with no games at all; the bad entry is skipped.
+        let catalog = Catalog::from_json(
+            br#"[{"id":"1","name":"Ok","executables":[{"name":"a.exe","os":"win32"}]},
+                {"id":"2","name":null,"executables":[{"name":"b.exe","os":"win32"}]},
+                {"id":"3","name":"Also ok","executables":[{"name":"c.exe","os":"win32"}]}]"#,
+        )
+        .expect("the good entries survive");
+        assert_eq!(names(&catalog), ["Also ok", "Ok"]);
+        assert!(Catalog::from_json(b"{not json").is_err());
+        assert!(Catalog::from_json(br#"{"id":"1"}"#).is_err(), "not a list");
     }
 
     #[test]

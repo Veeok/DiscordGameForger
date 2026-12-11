@@ -327,18 +327,22 @@ fn read_cache(path: &Path) -> Option<CacheEntry> {
             return None;
         }
     };
-    let age = fs::metadata(path)
-        .and_then(|metadata| metadata.modified())
-        .map_or(Duration::ZERO, |modified| {
-            // A future mtime (clock rollback, restored timestamps, a
-            // hand-edited file) counts as maximally stale, never as fresh
-            // forever; clamping to `MAX_AGE` also keeps the reported age
-            // readable.
-            SystemTime::now()
-                .duration_since(modified)
-                .unwrap_or(MAX_AGE)
-        });
+    let age = age_of(fs::metadata(path).and_then(|metadata| metadata.modified()));
     Some(CacheEntry { bytes, age })
+}
+
+/// How old the cache is by its modification time. An unknown time counts as
+/// stale, so a cache that cannot be dated is still revalidated.
+fn age_of(modified: io::Result<SystemTime>) -> Duration {
+    modified.map_or(MAX_AGE, |modified| {
+        // A future mtime (clock rollback, restored timestamps, a
+        // hand-edited file) counts as maximally stale, never as fresh
+        // forever; clamping to `MAX_AGE` also keeps the reported age
+        // readable.
+        SystemTime::now()
+            .duration_since(modified)
+            .unwrap_or(MAX_AGE)
+    })
 }
 
 /// The stored ETag, or `None` when absent, blank, or not valid UTF-8.
@@ -705,6 +709,16 @@ mod tests {
                 .contains("could not download the game catalog"),
             "{error}"
         );
+    }
+
+    #[test]
+    fn an_unknown_cache_age_is_stale_not_fresh() {
+        // A cache whose timestamp cannot be read must still be revalidated.
+        assert_eq!(age_of(Err(io::Error::other("no metadata"))), MAX_AGE);
+        let hour = SystemTime::now() - Duration::from_secs(3600);
+        assert!(age_of(Ok(hour)) >= Duration::from_secs(3600));
+        let future = SystemTime::now() + Duration::from_secs(3600);
+        assert_eq!(age_of(Ok(future)), MAX_AGE);
     }
 
     #[test]

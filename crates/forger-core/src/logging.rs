@@ -67,7 +67,7 @@ impl LogHandle {
     pub fn attach_file(&self, path: &Path) -> io::Result<()> {
         // Rotation notices the writer could not log belong in the new file too.
         self.shared.flush_notices();
-        let ring = lock(&self.shared.ring);
+        let mut ring = lock(&self.shared.ring);
         let mut sink = lock(&self.shared.sink);
 
         // The previous writer must be gone before its file is rotated away, or
@@ -77,16 +77,31 @@ impl LogHandle {
             let _ = previous.thread.join();
         }
 
+        let mut append = false;
         if std::fs::metadata(path).is_ok_and(|meta| meta.len() > 0) {
             let prev = prev_path(path);
-            if std::fs::rename(path, &prev).is_err() {
+            if let Err(rotate) = std::fs::rename(path, &prev) {
                 // `<stem>.prev.log` may still exist; only then replace it.
-                std::fs::remove_file(&prev)?;
-                std::fs::rename(path, &prev)?;
+                let replaced = prev.exists()
+                    && std::fs::remove_file(&prev)
+                        .and_then(|()| std::fs::rename(path, &prev))
+                        .is_ok();
+                if !replaced {
+                    // Held without delete sharing (an AV scan, an editor): this
+                    // session continues in the same file instead of losing it.
+                    append = true;
+                    let (h, m, s) = local_time();
+                    let text = format!("Could not start a new log file ({rotate}); appending.");
+                    push_stamped(&mut ring, format_line(h, m, s, &text));
+                }
             }
         }
 
-        let mut file = File::create(path)?;
+        let mut file = if append {
+            File::options().append(true).open(path)?
+        } else {
+            File::create(path)?
+        };
         for stamped in &ring.lines {
             writeln!(file, "{}", stamped.line)?;
         }
@@ -883,6 +898,32 @@ mod tests {
             "attach_file hung: the log writer waited for a lock the attach holds across its join",
         );
         attached.expect("re-attaching must replace the writer");
+        drop(locked);
+    }
+
+    #[test]
+    fn a_locked_log_keeps_logging_by_appending() {
+        // An AV scan or an editor holding the old log without delete sharing
+        // blocks the rotation; the session must still log to the file.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("app.log");
+        std::fs::write(&path, "[00:00:00] last session\n").unwrap();
+        let locked = File::options()
+            .read(true)
+            .share_mode(SHARE_READ_WRITE)
+            .open(&path)
+            .unwrap();
+
+        let handle = handle();
+        handle.shared.push(String::from("[00:00:01] this session"));
+        handle
+            .attach_file(&path)
+            .expect("a failed rotation must not cost the log file");
+        handle.shared.push(String::from("[00:00:02] later"));
+        assert!(wait_for_line(&path, "later"));
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.starts_with("[00:00:00] last session"), "{text}");
+        assert!(text.contains("this session"), "{text}");
         drop(locked);
     }
 
