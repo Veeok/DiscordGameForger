@@ -602,6 +602,12 @@ impl AppState {
                     info!("Installed the spoof stub: {}", path.display());
                     self.stub_path = Some(path);
                 }
+                // An older stub held open (a stub from a crashed session, an AV
+                // scan) still starts games; it is replaced on a later launch.
+                Err(e) if self.dirs.bin.join(stub::STUB_FILE_NAME).is_file() => {
+                    warn!("Cannot update the spoof stub ({e}); using the installed one.");
+                    self.stub_path = Some(self.dirs.bin.join(stub::STUB_FILE_NAME));
+                }
                 Err(e) => {
                     error!("Cannot start {name}: installing the spoof stub failed: {e}");
                     self.set_notice(

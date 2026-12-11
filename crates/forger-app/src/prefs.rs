@@ -24,6 +24,10 @@ pub struct Prefs {
     pub panel_widths: [f32; 2],
     pub window_size: [f32; 2],
     pub goals: BTreeMap<String, u16>,
+    /// The file exists but could not be read at startup (an AV scan, a lock):
+    /// this session runs on defaults and never writes over it.
+    #[serde(skip)]
+    pub keep_file: bool,
 }
 
 impl Default for Prefs {
@@ -37,6 +41,7 @@ impl Default for Prefs {
             panel_widths: [300.0, 256.0],
             window_size: [400.0, 640.0],
             goals: BTreeMap::new(),
+            keep_file: false,
         }
     }
 }
@@ -54,7 +59,17 @@ impl Prefs {
                 let _ = fs::rename(path, path.with_extension("json.bak"));
                 Self::default()
             }),
-            Err(_) => Self::default(),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Self::default(),
+            Err(error) => {
+                log::warn!(
+                    "Cannot read the settings in {} ({error}); using defaults and leaving the file as it is",
+                    path.display()
+                );
+                Self {
+                    keep_file: true,
+                    ..Self::default()
+                }
+            }
         };
         prefs.normalize();
         prefs
@@ -84,6 +99,11 @@ impl Prefs {
     }
 
     pub fn save(&self, path: &Path) -> io::Result<()> {
+        if self.keep_file {
+            return Err(io::Error::other(
+                "the settings file could not be read at startup, so it is left as it is",
+            ));
+        }
         let mut normalized = self.clone();
         normalized.normalize();
         let bytes = serde_json::to_vec_pretty(&normalized).map_err(io::Error::other)?;
@@ -134,6 +154,31 @@ mod tests {
         );
         fs::write(&path, br#"{"confirm_close":false}"#).unwrap();
         assert!(!Prefs::load(&path).confirm_close);
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_is_never_overwritten() {
+        // An AV scan holding preferences.json at startup must not cost the user
+        // their settings: the session runs on defaults and leaves the file alone.
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("preferences.json");
+        let original = br#"{"theme":"dark","goals":{"1":30}}"#;
+        fs::write(&path, original).unwrap();
+        let lock = fs::File::options()
+            .read(true)
+            .share_mode(0)
+            .open(&path)
+            .unwrap();
+        let prefs = Prefs::load(&path);
+        drop(lock);
+
+        assert_eq!(prefs.theme, Appearance::System, "defaults for this session");
+        assert!(
+            prefs.save(&path).is_err(),
+            "the save reports that it was skipped"
+        );
+        assert_eq!(fs::read(&path).unwrap(), original);
     }
 
     #[test]

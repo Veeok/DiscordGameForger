@@ -838,6 +838,37 @@ fn startup_without_a_stub_still_starts_games() {
 }
 
 #[test]
+fn start_uses_an_installed_stub_it_cannot_replace() {
+    // The stub on disk is an older build held open (a stub process from a
+    // crashed session, an AV scan): Start uses it instead of failing.
+    use std::os::windows::fs::OpenOptionsExt;
+    let dir = temp_dir("stub-locked");
+    let bin = dir.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let stub = bin.join(forger_core::stub::STUB_FILE_NAME);
+    let mut older = app::STUB_BYTES.to_vec();
+    older.push(0);
+    std::fs::write(&stub, &older).unwrap();
+    let lock = std::fs::File::options()
+        .read(true)
+        .share_mode(1) // FILE_SHARE_READ: readable, not replaceable
+        .open(&stub)
+        .unwrap();
+    let mut state = AppState::new(
+        AppDirs::new(dir.join("games"), bin, dir.join("cache")),
+        None,
+        Some(Supervisor::new().unwrap()),
+    );
+    state.set_catalog(catalog());
+    state.select_game(index_of(&state, "Eraser"));
+    state.start_selected(app::STUB_BYTES);
+    assert_eq!(state.rows.len(), 1, "notice: {:?}", state.notice);
+    state.shutdown();
+    drop(lock);
+    remove_dir(&dir);
+}
+
+#[test]
 fn start_reinstalls_a_stub_that_disappeared() {
     let dir = temp_dir("stub-gone");
     let mut state = runnable_state(&dir);

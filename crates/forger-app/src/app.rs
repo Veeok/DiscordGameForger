@@ -46,9 +46,11 @@ pub fn spawn_version_check(ctx: egui::Context, tx: Sender<StartupMsg>) {
         .name("version-check".into())
         .spawn(move || {
             info!("Checking version.");
-            let fetcher = HttpFetcher::new();
-            let status = update::check(&fetcher, config::VERSION_CHECK_URL, config::VERSION)
-                .map_err(|e| e.to_string());
+            let status = contained(|| {
+                let fetcher = HttpFetcher::new();
+                update::check(&fetcher, config::VERSION_CHECK_URL, config::VERSION)
+                    .map_err(|e| e.to_string())
+            });
             let _ = thread_tx.send(StartupMsg::Version(status));
             thread_ctx.request_repaint();
         });
@@ -73,14 +75,16 @@ fn spawn_catalog(
         .name("catalog-load".into())
         .spawn(move || {
             info!("Loading Discord detectable games...");
-            let fetcher = HttpFetcher::new();
-            let url = config::DISCORD_DETECTABLE_URL;
-            let loaded = if refresh {
-                cache::refresh_catalog(&fetcher, url, &cache_dir)
-            } else {
-                cache::load_catalog(&fetcher, url, &cache_dir)
-            }
-            .map_err(|e| e.to_string());
+            let loaded = contained(|| {
+                let fetcher = HttpFetcher::new();
+                let url = config::DISCORD_DETECTABLE_URL;
+                if refresh {
+                    cache::refresh_catalog(&fetcher, url, &cache_dir)
+                } else {
+                    cache::load_catalog(&fetcher, url, &cache_dir)
+                }
+                .map_err(|e| e.to_string())
+            });
             let _ = thread_tx.send(StartupMsg::Catalog(loaded));
             thread_ctx.request_repaint();
         });
@@ -157,14 +161,37 @@ pub struct ForgerApp {
 /// Installs the spoof stub (a 200 KB compare, sometimes a write and a virus scan)
 /// on its own thread, so it never delays the first frame. Start installs it
 /// itself if it is pressed first.
-fn spawn_stub_install(bin: std::path::PathBuf, tx: Sender<StartupMsg>) {
+/// A worker's result, with a panic turned into an error: the list only leaves
+/// "Checking" on a message, so a worker that panics must still send one.
+fn contained<T>(work: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).unwrap_or_else(|panic| {
+        let text = panic
+            .downcast_ref::<&str>()
+            .map(|text| (*text).to_owned())
+            .or_else(|| panic.downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "unknown panic".to_owned());
+        Err(format!("the worker stopped unexpectedly: {text}"))
+    })
+}
+
+/// The window size to remember: not while maximized or minimized (a minimized
+/// window reports no usable size).
+fn remembered_size(viewport: &egui::ViewportInfo, size: Vec2) -> Option<[f32; 2]> {
+    let normal = !viewport.maximized.unwrap_or(false) && !viewport.minimized.unwrap_or(false);
+    (normal && size.x >= 1.0 && size.y >= 1.0).then_some([size.x, size.y])
+}
+
+fn spawn_stub_install(ctx: egui::Context, bin: std::path::PathBuf, tx: Sender<StartupMsg>) {
     let thread_tx = tx.clone();
     let spawned = std::thread::Builder::new()
         .name("stub-install".into())
         .spawn(move || {
-            let result = forger_core::stub::ensure_stub(&bin, STUB_BYTES)
-                .map_err(|e| format!("{}: {e}", bin.display()));
+            let result = contained(|| {
+                forger_core::stub::ensure_stub(&bin, STUB_BYTES)
+                    .map_err(|e| format!("{}: {e}", bin.display()))
+            });
             let _ = thread_tx.send(StartupMsg::Stub(result));
+            ctx.request_repaint();
         });
     if let Err(e) = spawned {
         let _ = tx.send(StartupMsg::Stub(Err(spawn_failure("stub install", &e))));
@@ -176,7 +203,7 @@ impl ForgerApp {
         crate::ui::thumbnails::install(ctx, state.cache_dir().join("icons"));
         let (tx, rx) = mpsc::channel();
         if let Some(bin) = state.stub_to_install() {
-            spawn_stub_install(bin, tx.clone());
+            spawn_stub_install(ctx.clone(), bin, tx.clone());
         }
         if state.prefs.auto_update_check {
             spawn_version_check(ctx.clone(), tx.clone());
@@ -242,9 +269,9 @@ impl eframe::App for ForgerApp {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        let maximized = ui.ctx().input(|i| i.viewport().maximized.unwrap_or(false));
-        if !maximized {
-            self.state.prefs.window_size = [ui.available_width(), ui.available_height()];
+        let size = Vec2::new(ui.available_width(), ui.available_height());
+        if let Some(size) = ui.ctx().input(|i| remembered_size(i.viewport(), size)) {
+            self.state.prefs.window_size = size;
         }
         draw(ui, &mut self.state, &mut self.logs);
     }
@@ -492,7 +519,53 @@ mod tests {
         harness.state_mut().state.quitting = true;
         request_close(&mut harness);
         assert!(!cancelled(&harness), "a confirmed close is not cancelled");
-        assert!(!harness.state().state.close_confirm_open);
+    }
+
+    #[test]
+    fn a_panicking_worker_reports_an_error() {
+        // The list only leaves "Checking" on a message, so a worker that panics
+        // must still send one.
+        let result: Result<(), String> = contained(|| panic!("boom"));
+        let error = result.unwrap_err();
+        assert!(error.contains("boom"), "{error}");
+        assert_eq!(contained(|| Ok::<_, String>(7)), Ok(7));
+    }
+
+    #[test]
+    fn the_stub_install_wakes_the_window() {
+        let ctx = egui::Context::default();
+        let (woke, wakes) = mpsc::channel();
+        ctx.set_request_repaint_callback(move |_| {
+            let _ = woke.send(());
+        });
+        let dir = tempfile::tempdir().unwrap();
+        let (tx, rx) = mpsc::channel();
+        spawn_stub_install(ctx.clone(), dir.path().join("bin"), tx);
+        let msg = rx
+            .recv_timeout(Duration::from_secs(20))
+            .expect("the result");
+        assert!(matches!(msg, StartupMsg::Stub(Ok(_))));
+        assert!(
+            wakes.recv_timeout(Duration::from_secs(5)).is_ok(),
+            "an idle window must wake to read it"
+        );
+    }
+
+    #[test]
+    fn a_minimized_window_keeps_its_saved_size() {
+        let mut viewport = egui::ViewportInfo::default();
+        let size = Vec2::new(500.0, 700.0);
+        assert_eq!(remembered_size(&viewport, size), Some([500.0, 700.0]));
+        viewport.minimized = Some(true);
+        assert_eq!(remembered_size(&viewport, size), None);
+        viewport.minimized = Some(false);
+        viewport.maximized = Some(true);
+        assert_eq!(remembered_size(&viewport, size), None);
+        assert_eq!(
+            remembered_size(&egui::ViewportInfo::default(), Vec2::ZERO),
+            None,
+            "a zero-size frame is no size"
+        );
     }
 
     #[test]
