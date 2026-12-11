@@ -974,3 +974,113 @@ fn the_top_bar_never_overlaps_at_the_minimum_window_size() {
     let close = harness.get_by_label("Close").rect();
     assert!(close.right() <= 320.0);
 }
+
+#[cfg(feature = "parity-capture")]
+#[test]
+#[ignore = "offline parity capture"]
+fn capture_parity_fixture() {
+    use crate::prefs::Appearance;
+    use crate::state::{Level, Notice};
+    use forger_core::supervisor::Row;
+
+    /// The whole window, as eframe gives it: kittest's `build_ui_state` adds an
+    /// 8 px outer margin that the real window does not have.
+    fn draw_full(ui: &mut egui::Ui, app: &mut Ui) {
+        let rect = ui.ctx().content_rect();
+        let mut root = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+        root.set_clip_rect(rect);
+        app::draw(&mut root, &mut app.state, &mut app.logs);
+    }
+    fn capture(harness: &mut Harness<'_, Ui>, out: &std::path::Path, file: &str) {
+        harness.remove_cursor();
+        harness.run_steps(15);
+        let image = harness.render().unwrap();
+        assert!(image.pixels().any(|pixel| pixel != image.get_pixel(0, 0)));
+        image.save(out.join(file)).unwrap();
+    }
+
+    let out = PathBuf::from(std::env::var_os("DGF_PARITY_OUT").unwrap());
+    for (name, theme) in [("dark", Appearance::Dark), ("light", Appearance::Light)] {
+        let out = out.join(name);
+        std::fs::create_dir_all(&out).unwrap();
+        let mut state = loaded_state();
+        state.prefs.theme = theme;
+        state.source = Some(CatalogSource::Downloaded);
+        state.source_at = Some(Instant::now());
+        state.query = "team fortress".into();
+        state.apply_query();
+        let index = index_of(&state, "Team Fortress 2");
+        state.select_game(index);
+        let row = Row {
+            game_id: state.game_id(index).unwrap().to_owned(),
+            name: state.game_name(index).to_owned(),
+            pid: 0,
+            elapsed: Duration::from_secs(37),
+        };
+        let mut portrait = Harness::builder()
+            .with_size(egui::vec2(400.0, 640.0))
+            .with_step_dt(1.0 / 30.0)
+            .wgpu()
+            .build_ui_state(draw_full, Ui::new(state));
+        crate::theme::apply(&portrait.ctx);
+        capture(&mut portrait, &out, "p1-portrait-selected.png");
+
+        portrait
+            .get_by_role_and_label(Role::Button, "Settings")
+            .click();
+        capture(&mut portrait, &out, "p2-settings.png");
+        portrait.key_press(Key::Escape);
+        portrait.run_steps(12);
+        portrait.get_by_label("Set session goal").click();
+        capture(&mut portrait, &out, "p6-goal-menu.png");
+        portrait.key_press(Key::Escape);
+        portrait.run_steps(12);
+
+        let app = portrait.state_mut();
+        app.state.rows.push(row);
+        app.state.notice = Some(Notice {
+            level: Level::Info,
+            text: "Team Fortress 2 is now showing on Discord".into(),
+            at: Instant::now(),
+        });
+        capture(&mut portrait, &out, "p3-playing-toast.png");
+        let app = portrait.state_mut();
+        app.state.notice = None;
+        app.state.running_open = true;
+        capture(&mut portrait, &out, "p4-running-drawer.png");
+        let app = portrait.state_mut();
+        app.state.running_open = false;
+        app.state.activity_open = true;
+        log::info!("Fixture: selected Team Fortress 2");
+        log::info!("Fixture: running row for Team Fortress 2");
+        capture(&mut portrait, &out, "p5-rail-and-activity.png");
+
+        let mut state = std::mem::replace(
+            &mut portrait.state_mut().state,
+            AppState::new(AppDirs::default(), None, None),
+        );
+        // The prototype's run: the search still reads "team fortress" when the
+        // wide window opens, then the box is cleared (`q.fill('')`).
+        state.activity_open = false;
+        let mut wide = Harness::builder()
+            .with_size(egui::vec2(1152.0, 710.0))
+            .with_step_dt(1.0 / 30.0)
+            .wgpu()
+            .build_ui_state(draw_full, Ui::new(state));
+        crate::theme::apply(&wide.ctx);
+        wide.run_steps(10);
+        wide.state_mut().state.query.clear();
+        wide.state_mut().state.apply_query_from_input();
+        capture(&mut wide, &out, "wide-detail-running.png");
+        let mut loading = AppState::new(AppDirs::default(), None, None);
+        loading.prefs.theme = theme;
+
+        let mut loading = Harness::builder()
+            .with_size(egui::vec2(1152.0, 710.0))
+            .with_step_dt(1.0 / 30.0)
+            .wgpu()
+            .build_ui_state(draw_full, Ui::new(loading));
+        crate::theme::apply(&loading.ctx);
+        capture(&mut loading, &out, "wide-list-detail-loading.png");
+    }
+}

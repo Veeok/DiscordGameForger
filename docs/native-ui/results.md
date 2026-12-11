@@ -43,6 +43,24 @@ Search on 25,000 games (`cargo test --release -p forger-app filter_25k_keystroke
 
 Where the bytes went: egui's bundled fonts (-1,403,904 B), fat LTO (-389,632 B); the rest of the difference is new code.
 
+## Parity after 0.2.0
+
+[Dark comparison](parity/v0.2.0/compare-dark.png) and [light comparison](parity/v0.2.0/compare-light.png): the eight prototype states per theme (six portrait at 400 × 640, two wide at 1152 × 710). Left is the prototype rendered in Chromium (`parity/after-audit/prototype/`); right is the egui UI rendered offscreen with the sample catalog, without kittest's 8 px margin. Raw renders are in `parity/v0.2.0/native/{dark,light}/`. Re-run with:
+
+```
+$env:DGF_PARITY_OUT = "docs\native-ui\parity\v0.2.0\native"
+cargo test -p forger-app --features parity-capture capture_parity_fixture -- --ignored
+pwsh tools/compare.ps1 -Native docs\native-ui\parity\v0.2.0\native\dark -Reference docs\native-ui\parity\after-audit\prototype\dark -Out docs\native-ui\parity\v0.2.0\compare-dark.png
+```
+
+Fixed from this comparison: the list header was 6 px too tall (a 24 px box plus 8 px, where the CSS border-box is 18 + 8 = 26 px), and clearing the search scrolled to a selection far below the fold where the prototype stays at the top.
+
+Differences that remain, and why:
+- Light-theme tint and the dark `--fg`: the reference shows a pinkish tone (dark `--fg` renders as 240, 233, 235). `oklch(from #475569 …)` keeps #475569's hue (269°), which gives the native 233, 235, 241; the reference matches hue 0°, a quirk of the Chromium build that rendered it.
+- The 1 px window border and rounded corners: drawn by Windows for the native window.
+- The Play button is a 44 px rounded square (owner-approved), Settings has the two added rows, and the toast in the render is mid-fade (it runs on the real clock).
+- Fixture data: 208 vs 209 games, the prototype's simulated "Update available", the timer value.
+
 The remaining sections describe the pre-audit port and its historical measurements.
 
 ## Visual evidence

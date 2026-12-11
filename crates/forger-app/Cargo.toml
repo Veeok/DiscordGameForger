@@ -29,3 +29,7 @@ tempfile.workspace = true
 
 [lints]
 workspace = true
+
+[features]
+# Offline parity screenshots: cargo test -p forger-app --features parity-capture capture_parity_fixture -- --ignored
+parity-capture = ["egui_kittest/wgpu"]
